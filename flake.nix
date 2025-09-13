@@ -3,9 +3,9 @@
 
   inputs = {
     flake-parts.url = "github:hercules-ci/flake-parts/main";
-    nixpkgs.url = "github:NixOS/nixpkgs/main";
+    nixpkgs.url = "github:NixOS/nixpkgs/master";
     devenv.url = "github:cachix/devenv/main";
-    git-hooks-nix.url = "github:cachix/git-hooks.nix/main";
+    git-hooks-nix.url = "github:cachix/git-hooks.nix/master";
   };
 
   outputs = inputs @ {flake-parts, ...}:
@@ -29,14 +29,29 @@
           };
           settings = {
             hooks = {
-              treefmt = {
+              check-python = {
                 enable = true;
-                settings = {
-                  formatters = [
-                    "ruff"
-                    "alejandra"
-                  ];
-                };
+              };
+              check-added-large-files = {
+                enable = true;
+              };
+              check-builtin-literals = {
+                enable = true;
+              };
+              check-docstring-first = {
+                enable = true;
+              };
+              check-merge-conflicts = {
+                enable = true;
+              };
+              alejandra = {
+                enable = true;
+              };
+              ruff = {
+                enable = true;
+              };
+              ruff-fmt = {
+                enable = true;
               };
             };
           };
@@ -44,9 +59,12 @@
         devenv = {
           shells = {
             default = {
+              name = "ambiance-shell";
+              packages = [pkgs.python313Packages.pydantic];
               languages = {
                 python = {
                   enable = true;
+                  package = pkgs.python313;
                   venv = {
                     enable = true;
                     quiet = {
@@ -57,9 +75,6 @@
                     enable = true;
                     sync = {
                       enable = true;
-                      allExtras = {
-                        enable = true;
-                      };
                     };
                   };
                 };
@@ -67,11 +82,6 @@
             };
           };
         };
-      };
-      flake = {
-        # The usual flake attributes can be defined here, including system-
-        # agnostic ones like nixosModule and system-enumerating ones, although
-        # those are more easily expressed in perSystem.
       };
     };
 }
