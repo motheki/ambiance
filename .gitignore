@@ -2,4 +2,5 @@
 .direnv/
 .devenv/
 data/
+*.pyc
 
