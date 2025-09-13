@@ -1,2 +1,4 @@
 ./.envrc
-./.direnv
+./.direnv/
+./.devenv/
+./data/
