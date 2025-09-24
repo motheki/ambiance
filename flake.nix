@@ -60,7 +60,10 @@
           shells = {
             default = {
               name = "ambiance-shell";
-              packages = [pkgs.python313Packages.pydantic];
+              packages = [];
+              secretspec = {
+                enable = true;
+              };
               languages = {
                 python = {
                   enable = true;
