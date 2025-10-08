@@ -12,6 +12,24 @@ from nflreadpy import (
 )
 
 
+def show_tables() -> None:
+    """
+    Show all tables in database
+    """
+    with duckdb.connect(database="./data/nfl_data.db") as con:
+        con.table(table_name="depth_charts").show()
+        con.table(table_name="fantasy_opportunity").show()
+        con.table(table_name="fantasy_rankings").show()
+        con.table(table_name="participation").show()
+        con.table(table_name="passing_stats").show()
+        con.table(table_name="receiving_stats").show()
+        con.table(table_name="rushing_stats").show()
+        con.table(table_name="fantasy_charts").show()
+        con.table(table_name="snap_counts").show()
+        con.table(table_name="annual_receivers").show()
+        print(con.table(table_name="rushing_stats").columns)
+
+
 def create_nfl_data_db() -> None:
     """
     Create the NFL Database with the latest values
@@ -47,6 +65,7 @@ def create_nfl_data_db() -> None:
                 CREATE TABLE IF NOT EXISTS snap_counts AS SELECT * FROM snap_counts_dataframe;;
                 """
         )
+    show_tables()
 
 
 def refresh_nfl_data_db() -> None:
@@ -84,71 +103,41 @@ def refresh_nfl_data_db() -> None:
                 CREATE OR REPLACE TABLE snap_counts AS SELECT * FROM snap_counts_dataframe;
                 """
         )
+    show_tables()
 
 
-def show_tables() -> None:
+def update_annual_receiving_table(query_season: int = datetime.now().year) -> None:
     """
-    Show all tables in database
-    """
-    with duckdb.connect(database="./data/nfl_data.db") as con:
-        con.table(table_name="depth_charts").show()
-        con.table(table_name="fantasy_opportunity").show()
-        con.table(table_name="fantasy_rankings").show()
-        con.table(table_name="participation").show()
-        con.table(table_name="passing_stats").show()
-        con.table(table_name="receiving_stats").show()
-        con.table(table_name="rushing_stats").show()
-        con.table(table_name="fantasy_charts").show()
-        con.table(table_name="snap_counts").show()
-
-
-def update_best_receivers_table(query_season: int = datetime.now().year) -> None:
-    """
-    Create a table of viable fantasy football receivers based on statistical performance for the given year
+    Create a table of viable fantasy football receivers based on statistical performance for the current year
     """
     with duckdb.connect(database="./data/nfl_data.db") as con:
         con.execute(
             query="""
-                CREATE OR REPLACE TABLE annual_receivers AS
-                FROM receiving_stats;
-                DELETE FROM annual_receivers where season <> ?;
-
-                WITH
-                    avg_targets AS (
-                        SELECT
-                                ROUND(AVG(targets),1) AS avg_targets
-                            FROM
-                                annual_receivers
-                    ),
-                    avg_recs AS (
-                        SELECT
-                                ROUND(AVG(receptions),1) AS avg_recs
-                            FROM
-                                annual_receivers                                
-                    ),
-                    avg_yards AS (
-                        SELECT
-                                ROUND(AVG(yards),1) AS avg_yards
-                            FROM
-                                annual_receivers
-                    ),
-                    avg_tds AS (
-                        SELECT
-                                ROUND(AVG(rec_touchdowns),1) AS avg_tds
-                            FROM
-                                annual_receivers
-                    )
-                CREATE OR REPLACE TABLE best_receivers AS
-                    SELECT player_short_name, targets, receptions, yards, rec_touchdowns, catch_percentage, team_abbr
-                    FROM annual_receivers
-                    WHERE targets > (SELECT avg_targets FROM avg_targets)
-                        AND receptions > (SELECT avg_recs FROM avg_recs)
-                        AND yards > (SELECT avg_yards FROM avg_yards)
-                        AND rec_touchdowns > (SELECT avg_tds FROM avg_tds)
-                    ORDER BY targets DESC, receptions DESC, yards DESC, rec_touchdowns DESC, catch_percentage DESC; 
+                CREATE OR REPLACE TABLE annual_receiving AS
+                FROM receiving_stats
+                ORDER BY targets, percent_share_of_intended_air_yards, avg_cushion, avg_separation, catch_percentage, receptions, yards, avg_yac, avg_expected_yac, avg_yac_above_expectation;
+                DELETE FROM annual_receiving where season <> ?;
                 """,
             parameters=[
                 query_season,
             ],
         )
-        con.table(table_name="best_receivers").show()
+        con.table(table_name="annual_receivers").show()
+
+
+def update_annual_rushing_table(query_season: int = datetime.now().year) -> None:
+    """
+    Create a table of viable fantasy football running backs based on statistical performance for the current year
+    """
+    with duckdb.connect(database="./data/nfl_data.db") as con:
+        con.execute(
+            query="""
+                CREATE OR REPLACE TABLE annual_rushing AS
+                FROM rushing_stats
+                DELETE FROM annual_rushing where season <> ?;
+                """,
+            parameters=[
+                query_season,
+            ],
+        )
+        con.table(table_name="annual_rushing").show()
