@@ -59,8 +59,8 @@
         devenv = {
           shells = {
             default = {
-              name = "ambiance-shell";
-              packages = [];
+              name = "ambiance";
+              packages = [pkgs.duckdb];
               secretspec = {
                 enable = true;
               };
