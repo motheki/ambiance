@@ -5,6 +5,7 @@
     flake-parts.url = "github:hercules-ci/flake-parts/main";
     nixpkgs.url = "github:NixOS/nixpkgs/master";
     devenv.url = "github:cachix/devenv/main";
+    treefmt-nix.url = "github:numtide/treefmt-nix/main";
     nix2container.url = "github:nlewo/nix2container/master";
     mk-shell-bin.url = "github:rrbutani/nix-mk-shell-bin/main";
   };
@@ -13,6 +14,7 @@
     flake-parts.lib.mkFlake {inherit inputs;} {
       imports = [
         inputs.devenv.flakeModule
+        inputs.treefmt-nix.flakeModule
       ];
       systems = ["x86_64-linux" "aarch64-linux" "aarch64-darwin" "x86_64-darwin"];
       perSystem = {
@@ -46,6 +48,37 @@
                   };
                 };
               };
+            };
+          };
+        };
+        treefmt = {
+          flakeFormatter = true;
+          programs = {
+            ruff-check = {
+              enable = true;
+              includes = [
+                "*.py"
+                "*.pyi"
+              ];
+            };
+            alejandra = {
+              enable = true;
+              includes = [
+                "*.nix"
+              ];
+            };
+            taplo = {
+              enable = true;
+              includes = [
+                "*.toml"
+              ];
+            };
+            ruff-format = {
+              enable = true;
+              includes = [
+                "*.py"
+                "*.pyi"
+              ];
             };
           };
         };
