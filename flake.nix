@@ -8,6 +8,7 @@
     treefmt-nix.url = "github:numtide/treefmt-nix/main";
     nix2container.url = "github:nlewo/nix2container/master";
     mk-shell-bin.url = "github:rrbutani/nix-mk-shell-bin/main";
+    git-hooks-nix.url = "github:cachix/git-hooks.nix/master";
   };
 
   outputs = inputs @ {flake-parts, ...}:
@@ -15,6 +16,7 @@
       imports = [
         inputs.devenv.flakeModule
         inputs.treefmt-nix.flakeModule
+        inputs.git-hooks-nix.flakeModule
       ];
       systems = ["x86_64-linux" "aarch64-linux" "aarch64-darwin" "x86_64-darwin"];
       perSystem = {
@@ -51,6 +53,33 @@
             };
           };
         };
+        pre-commit = {
+          check = {
+            enable = true;
+          };
+          settings = {
+            hooks = {
+              check-added-large-files = {
+                enable = true;
+              };
+              check-docstring-first = {
+                enable = true;
+              };
+              check-merge-conflicts = {
+                enable = true;
+              };
+              check-toml = {
+                enable = true;
+              };
+              statix = {
+                enable = true;
+              };
+              mdformat = {
+                enable = true;
+              };
+            };
+          };
+        };
         treefmt = {
           flakeFormatter = true;
           programs = {
@@ -62,6 +91,12 @@
               ];
             };
             alejandra = {
+              enable = true;
+              includes = [
+                "*.nix"
+              ];
+            };
+            statix = {
               enable = true;
               includes = [
                 "*.nix"
