@@ -2,13 +2,13 @@
   description = "Trevor's Python Development Environment";
 
   inputs = {
-    flake-parts.url = "github:hercules-ci/flake-parts/main";
-    nixpkgs.url = "github:NixOS/nixpkgs/master";
-    devenv.url = "github:cachix/devenv/main";
-    treefmt-nix.url = "github:numtide/treefmt-nix/main";
-    nix2container.url = "github:nlewo/nix2container/master";
-    mk-shell-bin.url = "github:rrbutani/nix-mk-shell-bin/main";
-    git-hooks-nix.url = "github:cachix/git-hooks.nix/master";
+    flake-parts.url = "github:hercules-ci/flake-parts";
+    nixpkgs.url = "github:NixOS/nixpkgs";
+    devenv.url = "github:cachix/devenv";
+    treefmt-nix.url = "github:numtide/treefmt-nix";
+    nix2container.url = "github:nlewo/nix2container";
+    mk-shell-bin.url = "github:rrbutani/nix-mk-shell-bin";
+    git-hooks-nix.url = "github:cachix/git-hooks.nix";
   };
 
   outputs = inputs @ {flake-parts, ...}:
@@ -46,6 +46,8 @@
                     enable = true;
                     sync = {
                       enable = true;
+                      allGroups = true;
+                      allPackages = true;
                     };
                   };
                 };
