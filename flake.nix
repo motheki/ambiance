@@ -19,14 +19,7 @@
         inputs.git-hooks-nix.flakeModule
       ];
       systems = ["x86_64-linux" "aarch64-linux" "aarch64-darwin" "x86_64-darwin"];
-      perSystem = {
-        config,
-        self,
-        inputs,
-        pkgs,
-        system,
-        ...
-      }: {
+      perSystem = {pkgs, ...}: {
         devenv = {
           shells = {
             default = {
@@ -73,7 +66,25 @@
               check-toml = {
                 enable = true;
               };
+              check-python = {
+                enable = true;
+              };
+              flynt = {
+                enable = true;
+              };
+              isort = {
+                enable = true;
+              };
               statix = {
+                enable = true;
+              };
+              ruff = {
+                enable = true;
+              };
+              uv-check = {
+                enable = true;
+              };
+              uv-lock = {
                 enable = true;
               };
               mdformat = {
