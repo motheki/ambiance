@@ -1,4 +1,6 @@
 data/
 *.pyc
 .envrc
+.direnv/
+.devenv/
 
