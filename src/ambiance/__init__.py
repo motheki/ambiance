@@ -224,7 +224,7 @@ def update_annual_passing_table(query_season: int = datetime.now().year) -> None
             query="""
                 CREATE OR REPLACE TABLE annual_passing AS
                 FROM passing_stats
-                ORDER BY pass_yards DESC, completions DESC, attempts DESC, completion_percentage DESC, pass_touchdowns DESC, avg_air_yards DESC, avg_completed_air_yards DESC, avg_intended_air_yards DESC, aggressiveness DESC, avg_time_to_throw DESC;
+                ORDER BY pass_yards DESC, completions DESC, attempts DESC, completion_percentage DESC, pass_touchdowns DESC, avg_air_distance DESC, avg_completed_air_yards DESC, avg_intended_air_yards DESC, aggressiveness DESC, avg_time_to_throw DESC;
                 DELETE FROM annual_passing where season <> ?;
                 """,
             parameters=[
@@ -243,6 +243,6 @@ def update_weekly_passing_table() -> None:
                 CREATE OR REPLACE TABLE weekly_passing AS
                 SELECT * FROM annual_passing
                 WHERE week = (SELECT MAX(week) FROM annual_passing)
-                ORDER BY pass_yards DESC, completions DESC, attempts DESC, completion_percentage DESC, pass_touchdowns DESC, avg_air_yards DESC, avg_completed_air_yards DESC, avg_intended_air_yards DESC, aggressiveness DESC, avg_time_to_throw DESC;
+                ORDER BY pass_yards DESC, completions DESC, attempts DESC, completion_percentage DESC, pass_touchdowns DESC, avg_air_distance DESC, avg_completed_air_yards DESC, avg_intended_air_yards DESC, aggressiveness DESC, avg_time_to_throw DESC;
                 """,
         )
