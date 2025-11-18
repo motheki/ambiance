@@ -12,7 +12,6 @@ dependencies = [
 ]
 
 [project.scripts]
-create_nfl_data_db = "ambiance:create_nfl_data_db"
 sync_nfl_data_db = "ambiance:sync_nfl_data_db"
 show_tables = "ambiance:show_tables"
 export_tables = "ambiance:export_tables"
