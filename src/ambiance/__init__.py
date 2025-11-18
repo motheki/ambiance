@@ -1,5 +1,5 @@
 import duckdb
-from datetime import datetime
+from datetime import datetime, date
 from polars import DataFrame
 from nflreadpy import (
     load_depth_charts,
@@ -33,9 +33,11 @@ def show_tables(table_list: list[str] | None = None) -> None:
             con.table(table_name="snap_counts").show()
             con.table(table_name="annual_receiving").show()
             con.table(table_name="annual_rushing").show()
+            con.table(table_name="weekly_receiving").show()
+            con.table(table_name="weekly_rushing").show()
         else:
-            for x in table_list:
-                con.table(table_name=x).show()
+            for table in table_list:
+                con.table(table_name=table).show()
 
 
 def export_tables(table_list: list[str] | None = None) -> None:
@@ -79,128 +81,52 @@ def export_tables(table_list: list[str] | None = None) -> None:
                 file_name="./data/annual_receiving.csv"
             )
         else:
-            for x in table_list:
-                con.table(table_name=x).write_csv(file_name="./data/" + x + ".csv")
-
-
-def create_nfl_data_db() -> None:
-    """
-    Create the NFL Database with the latest values
-    """
-    update_base_table(
-        table_name="depth_charts", intercepted_frame=load_depth_charts(seasons=True)
-    )
-    update_base_table(
-        table_name="fantasy_opportunity",
-        intercepted_frame=load_ff_opportunity(
-            seasons=True, stat_type="weekly", model_version="latest"
-        ),
-    )
-    update_base_table(
-        table_name="fantasy_rankings", intercepted_frame=load_ff_rankings(type="all")
-    )
-    update_base_table(
-        table_name="participation", intercepted_frame=load_participation(seasons=True)
-    )
-    update_base_table(
-        table_name="passing_stats",
-        intercepted_frame=load_nextgen_stats(stat_type="passing", seasons=True),
-    )
-    update_base_table(
-        table_name="receiving_stats",
-        intercepted_frame=load_nextgen_stats(stat_type="receiving", seasons=True),
-    )
-    update_base_table(
-        table_name="rushing_stats",
-        intercepted_frame=load_nextgen_stats(stat_type="rushing", seasons=True),
-    )
-    update_base_table(
-        table_name="fantasy_charts",
-        intercepted_frame=load_ftn_charting(seasons=True),
-    )
-    update_base_table(
-        table_name="snap_counts", intercepted_frame=load_snap_counts(seasons=True)
-    )
-    update_annual_receiving_table()
-    update_annual_rushing_table()
-    show_tables()
+            for table in table_list:
+                con.table(table_name=table).write_csv(
+                    file_name="./data/" + table + ".csv"
+                )
 
 
 def sync_nfl_data_db() -> None:
     """
     Create the NFL Database with the latest values
     """
-    update_base_table(
-        table_name="depth_charts", intercepted_frame=load_depth_charts(seasons=True)
-    )
-    update_base_table(
-        table_name="fantasy_opportunity",
-        intercepted_frame=load_ff_opportunity(
+    with duckdb.connect(database="./data/nfl_data.db") as con:
+        depth_charts_frame: DataFrame = load_depth_charts(seasons=True)
+        fantasy_opportunity_frame: DataFrame = load_ff_opportunity(
             seasons=True, stat_type="weekly", model_version="latest"
-        ),
-    )
-    update_base_table(
-        table_name="fantasy_rankings",
-        intercepted_frame=load_ff_rankings(type="all"),
-        refresh_table=True,
-    )
-    update_base_table(
-        table_name="participation",
-        intercepted_frame=load_participation(seasons=True),
-        refresh_table=True,
-    )
-    update_base_table(
-        table_name="passing_stats",
-        intercepted_frame=load_nextgen_stats(stat_type="passing", seasons=True),
-        refresh_table=True,
-    )
-    update_base_table(
-        table_name="receiving_stats",
-        intercepted_frame=load_nextgen_stats(stat_type="receiving", seasons=True),
-        refresh_table=True,
-    )
-    update_base_table(
-        table_name="rushing_stats",
-        intercepted_frame=load_nextgen_stats(stat_type="rushing", seasons=True),
-        refresh_table=True,
-    )
-    update_base_table(
-        table_name="fantasy_charts",
-        intercepted_frame=load_ftn_charting(seasons=True),
-        refresh_table=True,
-    )
-    update_base_table(
-        table_name="snap_counts",
-        intercepted_frame=load_snap_counts(seasons=True),
-        refresh_table=True,
-    )
+        )
+        fantasy_rankings_frame: DataFrame = load_ff_rankings(type="all")
+        participation_frame: DataFrame = load_participation(seasons=True)
+        passing_stats_frame: DataFrame = load_nextgen_stats(
+            stat_type="passing", seasons=True
+        )
+        receiving_stats_frame: DataFrame = load_nextgen_stats(
+            stat_type="receiving", seasons=True
+        )
+        rushing_stats_frame: DataFrame = load_nextgen_stats(
+            stat_type="rushing", seasons=True
+        )
+        fantasy_charts_frame: DataFrame = load_ftn_charting(seasons=True)
+        snap_counts_frame: DataFrame = load_snap_counts(seasons=True)
+        con.execute(
+            query="""
+                CREATE OR REPLACE TABLE depth_charts AS SELECT * FROM depth_charts_frame;
+                CREATE OR REPLACE TABLE fantasy_opportunity AS SELECT * FROM fantasy_opportunity_frame;
+                CREATE OR REPLACE TABLE fantasy_rankings AS SELECT * FROM fantasy_rankings_frame;
+                CREATE OR REPLACE TABLE participation AS SELECT * FROM participation_frame;
+                CREATE OR REPLACE TABLE passing_stats AS SELECT * FROM passing_stats_frame;
+                CREATE OR REPLACE TABLE receiving_stats AS SELECT * FROM receiving_stats_frame;
+                CREATE OR REPLACE TABLE rushing_stats AS SELECT * FROM rushing_stats_frame;
+                CREATE OR REPLACE TABLE fantasy_charts AS SELECT * FROM fantasy_charts_frame;
+                CREATE OR REPLACE TABLE snap_counts AS SELECT * FROM snap_counts_frame;
+            """,
+        )
     update_annual_receiving_table()
     update_annual_rushing_table()
+    update_weekly_receiving_table()
+    update_weekly_rushing_table()
     show_tables()
-
-
-def update_base_table(
-    table_name: str, intercepted_frame: DataFrame, refresh_table: bool = False
-) -> None:
-    with duckdb.connect(database="./data/nfl_data.db") as con:
-        if refresh_table:
-            con.execute(
-                query="""
-                    CREATE OR REPLACE TABLE ? AS SELECT * FROM intercepted_frame;
-                """,
-                parameters=[
-                    table_name,
-                ],
-            )
-        else:
-            con.execute(
-                query="""
-                    CREATE TABLE IF NOT EXISTS ? AS SELECT * FROM intercepted_frame;
-                """,
-                parameters=[
-                    table_name,
-                ],
-            )
 
 
 def update_annual_receiving_table(query_season: int = datetime.now().year) -> None:
@@ -219,7 +145,6 @@ def update_annual_receiving_table(query_season: int = datetime.now().year) -> No
                 query_season,
             ],
         )
-        con.table(table_name="annual_receiving").show()
 
 
 def update_annual_rushing_table(query_season: int = datetime.now().year) -> None:
@@ -239,3 +164,33 @@ def update_annual_rushing_table(query_season: int = datetime.now().year) -> None
             ],
         )
         con.table(table_name="annual_rushing").show()
+
+
+def update_weekly_receiving_table() -> None:
+    """
+    Create a table of viable fantasy football receivers based on statistical performance for the current week
+    """
+    with duckdb.connect(database="./data/nfl_data.db") as con:
+        con.execute(
+            query="""
+                CREATE OR REPLACE TABLE weekly_receiving AS
+                SELECT * FROM annual_receiving
+                WHERE week = (SELECT MAX(week) FROM annual_receiving)
+                ORDER BY yards DESC, receptions DESC, targets DESC, catch_percentage DESC, avg_yac DESC, avg_separation DESC, percent_share_of_intended_air_yards DESC, avg_cushion DESC, avg_expected_yac DESC, avg_yac_above_expectation DESC;
+                """,
+        )
+
+
+def update_weekly_rushing_table() -> None:
+    """
+    Create a table of viable fantasy football running backs based on statistical performance for the current week
+    """
+    with duckdb.connect(database="./data/nfl_data.db") as con:
+        con.execute(
+            query="""
+                CREATE OR REPLACE TABLE weekly_rushing AS
+                SELECT * FROM annual_rushing
+                WHERE week = (SELECT MAX(week) FROM annual_rushing)
+                ORDER BY avg_rush_yards DESC, rush_yards DESC, efficiency DESC, rush_attempts DESC, rush_touchdowns DESC, expected_rush_yards DESC, percent_attempts_gte_eight_defenders DESC, avg_time_to_los DESC, rush_yards_over_expected DESC, rush_yards_over_expected_per_att DESC, rush_pct_over_expected DESC;
+                """,
+        )
