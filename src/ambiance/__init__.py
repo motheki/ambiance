@@ -33,8 +33,10 @@ def show_tables(table_list: list[str] | None = None) -> None:
             con.table(table_name="snap_counts").show()
             con.table(table_name="annual_receiving").show()
             con.table(table_name="annual_rushing").show()
+            con.table(table_name="annual_passing").show()
             con.table(table_name="weekly_receiving").show()
             con.table(table_name="weekly_rushing").show()
+            con.table(table_name="weekly_passing").show()
         else:
             for table in table_list:
                 con.table(table_name=table).show()
@@ -80,6 +82,21 @@ def export_tables(table_list: list[str] | None = None) -> None:
             con.table(table_name="annual_receiving").write_csv(
                 file_name="./data/annual_receiving.csv"
             )
+            con.table(table_name="annual_rushing").write_csv(
+                file_name="./data/annual_rushing.csv"
+            )
+            con.table(table_name="annual_passing").write_csv(
+                file_name="./data/annual_passing.csv"
+            )
+            con.table(table_name="weekly_receiving").write_csv(
+                file_name="./data/weekly_receiving.csv"
+            )
+            con.table(table_name="weekly_rushing").write_csv(
+                file_name="./data/weekly_rushing.csv"
+            )
+            con.table(table_name="weekly_passing").write_csv(
+                file_name="./data/weekly_passing.csv"
+            )
         else:
             for table in table_list:
                 con.table(table_name=table).write_csv(
@@ -124,8 +141,10 @@ def sync_nfl_data_db() -> None:
         )
     update_annual_receiving_table()
     update_annual_rushing_table()
+    update_annual_passing_table()
     update_weekly_receiving_table()
     update_weekly_rushing_table()
+    update_weekly_passing_table()
     show_tables()
 
 
@@ -192,5 +211,38 @@ def update_weekly_rushing_table() -> None:
                 SELECT * FROM annual_rushing
                 WHERE week = (SELECT MAX(week) FROM annual_rushing)
                 ORDER BY avg_rush_yards DESC, rush_yards DESC, efficiency DESC, rush_attempts DESC, rush_touchdowns DESC, expected_rush_yards DESC, percent_attempts_gte_eight_defenders DESC, avg_time_to_los DESC, rush_yards_over_expected DESC, rush_yards_over_expected_per_att DESC, rush_pct_over_expected DESC;
+                """,
+        )
+
+
+def update_annual_passing_table(query_season: int = datetime.now().year) -> None:
+    """
+    Create a table of viable fantasy football quarterbacks based on statistical performance for the current year
+    """
+    with duckdb.connect(database="./data/nfl_data.db") as con:
+        con.execute(
+            query="""
+                CREATE OR REPLACE TABLE annual_passing AS
+                FROM passing_stats
+                ORDER BY pass_yards DESC, completions DESC, attempts DESC, completion_percentage DESC, pass_touchdowns DESC, avg_air_yards DESC, avg_completed_air_yards DESC, avg_intended_air_yards DESC, aggressiveness DESC, avg_time_to_throw DESC;
+                DELETE FROM annual_passing where season <> ?;
+                """,
+            parameters=[
+                query_season,
+            ],
+        )
+
+
+def update_weekly_passing_table() -> None:
+    """
+    Create a table of viable fantasy football quarterbacks based on statistical performance for the current week
+    """
+    with duckdb.connect(database="./data/nfl_data.db") as con:
+        con.execute(
+            query="""
+                CREATE OR REPLACE TABLE weekly_passing AS
+                SELECT * FROM annual_passing
+                WHERE week = (SELECT MAX(week) FROM annual_passing)
+                ORDER BY pass_yards DESC, completions DESC, attempts DESC, completion_percentage DESC, pass_touchdowns DESC, avg_air_yards DESC, avg_completed_air_yards DESC, avg_intended_air_yards DESC, aggressiveness DESC, avg_time_to_throw DESC;
                 """,
         )
