@@ -1,5 +1,5 @@
 import duckdb
-from datetime import datetime, date
+from datetime import datetime
 from polars import DataFrame
 from nflreadpy import (
     load_depth_charts,
@@ -7,6 +7,8 @@ from nflreadpy import (
     load_ff_rankings,
     load_participation,
     load_nextgen_stats,
+    load_pfr_advstats,
+    load_player_stats,
     load_ftn_charting,
     load_snap_counts,
 )
@@ -246,3 +248,27 @@ def update_weekly_passing_table() -> None:
                 ORDER BY pass_yards DESC, completions DESC, attempts DESC, completion_percentage DESC, pass_touchdowns DESC, avg_air_distance DESC, avg_completed_air_yards DESC, avg_intended_air_yards DESC, aggressiveness DESC, avg_time_to_throw DESC;
                 """,
         )
+
+
+def test_fetch() -> None:
+    """
+    Test data fetching
+    """
+    passing_stats_frame_nextgen: DataFrame = load_nextgen_stats(
+        seasons=True, stat_type="passing"
+    )
+    passing_stats_frame_pfr: DataFrame = load_pfr_advstats(
+        seasons=True, stat_type="pass", summary_level="week"
+    )
+    player_stats_frame_nflverse: DataFrame = load_player_stats(
+        seasons=True, summary_level="reg+post"
+    )
+    print("\nPassing Stats Nextgen\n")
+    print(passing_stats_frame_nextgen)
+    print(passing_stats_frame_nextgen.columns)
+    print("\nPassing Stats PFR\n")
+    print(passing_stats_frame_pfr)
+    print(passing_stats_frame_pfr.columns)
+    print("\nPlayer Stats Nflverse\n")
+    print(player_stats_frame_nflverse)
+    print(player_stats_frame_nflverse.columns)
