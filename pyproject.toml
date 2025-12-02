@@ -5,16 +5,13 @@ description = "NFL DATABASE"
 readme = "README.md"
 authors = [{ name = "trevoropiyo", email = "trevoropiyo@trevoropiyo.com" }]
 requires-python = ">=3.13"
-dependencies = [
-  "duckdb>=1.4.2",
-  "nflreadpy>=0.1.3",
-  "polars[pyarrow]>=1.34.0",
-]
+dependencies = ["duckdb>=1.4.2", "nflreadpy>=0.1.5", "polars[pyarrow]>=1.34.0"]
 
 [project.scripts]
 sync_nfl_data_db = "ambiance:sync_nfl_data_db"
 show_tables = "ambiance:show_tables"
 export_tables = "ambiance:export_tables"
+test_fetch = "ambiance:test_fetch"
 
 [build-system]
 requires = ["uv_build>=0.8.14"]
