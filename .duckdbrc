@@ -1,0 +1,4 @@
+INSTALL ui;
+LOAD ui;
+SET autoinstall_known_extensions=1;
+SET autoload_known_extensions=1;

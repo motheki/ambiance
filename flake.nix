@@ -37,7 +37,7 @@
                 languages = {
                   python = {
                     enable = true;
-                    package = pkgs.python313;
+                    package = pkgs.python314;
                     venv = {
                       enable = true;
                       quiet = {

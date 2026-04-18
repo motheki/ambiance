@@ -4,8 +4,8 @@ version = "0.1.0"
 description = "NFL DATABASE"
 readme = "README.md"
 authors = [{ name = "trevoropiyo", email = "trevoropiyo@trevoropiyo.com" }]
-requires-python = ">=3.13"
-dependencies = ["duckdb>=1.4.2", "nflreadpy>=0.1.5", "polars[pyarrow]>=1.34.0"]
+requires-python = ">=3.14"
+dependencies = ["duckdb>=1.5.0", "nflreadpy>=0.1.5", "polars[pyarrow]>=1.34.0"]
 
 [project.scripts]
 sync_nfl_data_db = "ambiance:sync_nfl_data_db"
