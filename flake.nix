@@ -14,9 +14,8 @@
     };
   };
 
-  outputs =
-    inputs@{ flake-parts, ... }:
-    flake-parts.lib.mkFlake { inherit inputs; } {
+  outputs = inputs @ {flake-parts, ...}:
+    flake-parts.lib.mkFlake {inherit inputs;} {
       imports = [
         inputs.devenv.flakeModule
       ];
@@ -26,32 +25,29 @@
         "aarch64-darwin"
         "x86_64-darwin"
       ];
-      perSystem =
-        { pkgs, ... }:
-        {
-          devenv = {
-            shells = {
-              default = {
-                name = "ambiance";
-                packages = with pkgs; [ duckdb ];
-                languages = {
-                  python = {
+      perSystem = {pkgs, ...}: {
+        devenv = {
+          shells = {
+            default = {
+              name = "ambiance";
+              packages = with pkgs; [duckdb];
+              languages = {
+                python = {
+                  enable = true;
+                  package = pkgs.python314;
+                  venv = {
                     enable = true;
-                    package = pkgs.python314;
-                    venv = {
+                    quiet = {
                       enable = true;
-                      quiet = {
-                        enable = true;
-                      };
                     };
-                    uv = {
+                  };
+                  uv = {
+                    enable = true;
+                    sync = {
                       enable = true;
-                      sync = {
-                        enable = true;
-                        allExtras = true;
-                        allGroups = true;
-                        allPackages = true;
-                      };
+                      allExtras = true;
+                      allGroups = true;
+                      allPackages = true;
                     };
                   };
                 };
@@ -59,5 +55,6 @@
             };
           };
         };
+      };
     };
 }
