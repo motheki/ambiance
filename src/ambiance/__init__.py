@@ -1,16 +1,17 @@
-import duckdb
 from datetime import datetime
-from polars import DataFrame
+
+import duckdb
 from nflreadpy import (
     load_depth_charts,
     load_ff_opportunity,
     load_ff_rankings,
-    load_participation,
-    load_nextgen_stats,
-    load_player_stats,
     load_ftn_charting,
+    load_nextgen_stats,
+    load_participation,
+    load_player_stats,
     load_snap_counts,
 )
+from polars import DataFrame
 
 
 def show_tables(table_list: list[str] | None = None) -> None:
