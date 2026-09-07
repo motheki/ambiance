@@ -1,0 +1,17 @@
+# Local secrets, datasets, databases, and tool state must never be uploaded.
+.env*
+!.env.example
+.git
+.jj
+.convex
+.devenv
+.direnv
+.vercel
+node_modules
+.next*
+/data
+test-results
+playwright-report
+*.tsbuildinfo
+*.log
+.DS_Store
