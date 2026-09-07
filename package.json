@@ -1,0 +1,58 @@
+{
+  "name": "ambiance",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "next typegen && tsc --noEmit",
+    "lint": "eslint .",
+    "test:e2e": "playwright test",
+    "data:build": "tsx scripts/build-board.ts",
+    "convex:dev": "convex dev",
+    "data:import": "node --env-file=.env.local --import tsx scripts/import-motherduck.ts",
+    "test:e2e:build": "EXPOSE_TESTING_API=1 NEXT_DIST_DIR=.next-test next build"
+  },
+  "dependencies": {
+    "@base-ui/react": "^1.9.0",
+    "@tailwindcss/postcss": "^4.1.0",
+    "cheerio": "1.2.0",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "cn": "^0.5.1",
+    "convex": "1.49.0",
+    "csv-parse": "7.0.3",
+    "hyparquet": "1.32.0",
+    "hyparquet-compressors": "1.1.2",
+    "lucide-react": "^0.577.0",
+    "next": "16.4.3",
+    "pdfjs-dist": "6.4.299",
+    "pg": "^8.23.1",
+    "radix-ui": "^1.4.0",
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "shadcn": "^4.23.0",
+    "tailwind-merge": "^3.0.0",
+    "tailwindcss": "^4.1.0",
+    "tw-animate-css": "^1.4.0"
+  },
+  "devDependencies": {
+    "@next/playwright": "16.4.3",
+    "@playwright/test": "^1.58.0",
+    "@types/node": "^24.0.0",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "convex-test": "^0.0.41",
+    "eslint-config-next": "16.4.3",
+    "prettier": "^3.0.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0",
+    "vitest": "^4.0.0"
+  }
+}

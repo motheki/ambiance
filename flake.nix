@@ -1,5 +1,5 @@
 {
-  description = "Trevor's Python Development Environment";
+  description = "Ambiance Next.js and Convex development environment";
 
   inputs = {
     nixpkgs = {
@@ -37,10 +37,7 @@
             alejandra.enable = true;
             deadnix.enable = true;
             statix.enable = true;
-            mdformat.enable = true;
-            ruff-format.enable = true;
-            ruff-check.enable = true;
-            taplo.enable = true;
+            prettier.enable = true;
           };
         };
         devenv = {
@@ -56,26 +53,15 @@
                   "cachix"
                 ];
               };
-              packages = with pkgs; [duckdb];
+              packages = with pkgs; [];
               languages = {
-                python = {
+                javascript = {
                   enable = true;
-                  package = pkgs.python314;
-                  venv = {
+                  lsp = {
                     enable = true;
-                    quiet = {
-                      enable = true;
-                    };
                   };
-                  uv = {
-                    enable = true;
-                    sync = {
-                      enable = true;
-                      allExtras = true;
-                      allGroups = true;
-                      allPackages = true;
-                    };
-                  };
+                  package = pkgs.nodejs_24;
+                  npm.enable = true;
                 };
               };
             };
