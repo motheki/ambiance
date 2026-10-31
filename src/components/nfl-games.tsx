@@ -26,7 +26,8 @@ import {
   teamName,
   teamHref,
 } from "@/components/nfl-ui";
-import { splitGames } from "@/components/nfl-order";
+import { defaultGameWeeks, splitGames } from "@/components/nfl-order";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 function GameGroup({
   title,
@@ -40,7 +41,7 @@ function GameGroup({
   upcoming?: boolean;
 }) {
   const [offset, setOffset] = useState(0);
-  const pageSize = upcoming ? 6 : 12;
+  const pageSize = 16;
   const teamById = new Map(teams.map((team) => [team.id, team]));
   const Icon = upcoming ? CalendarDays : Trophy;
   return (
@@ -146,27 +147,63 @@ export function NflGames({
   teams: NflTeam[];
   asOfDate?: string;
 }) {
-  const [week, setWeek] = useState("");
-  const [type, setType] = useState("");
+  const [view, setView] = useState<"scores" | "schedule">("scores");
+  const [selections, setSelections] = useState(() =>
+    defaultGameWeeks(games, asOfDate),
+  );
+  const { type, week } = selections[view];
+  const selectWeek = (value: { type?: string; week?: string }) =>
+    setSelections((previous) => ({
+      ...previous,
+      [view]: { ...previous[view], ...value },
+    }));
   const [team, setTeam] = useState("");
-  const types = [...new Set(games.map((game) => game.seasonType))];
+  const allGroups = splitGames(games, asOfDate);
+  const candidates =
+    view === "schedule"
+      ? allGroups.upcoming
+      : [...allGroups.previous, ...allGroups.unresolved];
+  const types = [...new Set(candidates.map((game) => game.seasonType))];
   const weeks = [
     ...new Set(
-      games
+      candidates
         .filter((game) => !type || game.seasonType === type)
         .map((game) => game.week),
     ),
   ].sort((a, b) => a - b);
-  const visible = games.filter(
+  const visible = candidates.filter(
     (game) =>
       (!week || game.week === Number(week)) &&
       (!type || game.seasonType === type) &&
       (!team || game.homeTeam === team || game.awayTeam === team),
   );
   const groups = splitGames(visible, asOfDate);
-  const filterKey = `${type}:${week}:${team}`;
+  const filterKey = `${view}:${type}:${week}:${team}`;
   return (
     <div className="flex flex-col gap-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <ToggleGroup
+          aria-label="Games view"
+          variant="outline"
+          value={[view]}
+          onValueChange={(values) => {
+            const next = values[0];
+            if (next === "scores" || next === "schedule") setView(next);
+          }}
+        >
+          <ToggleGroupItem value="scores">
+            <Trophy aria-hidden="true" data-icon="inline-start" />
+            Scores
+          </ToggleGroupItem>
+          <ToggleGroupItem value="schedule">
+            <CalendarDays aria-hidden="true" data-icon="inline-start" />
+            Schedule
+          </ToggleGroupItem>
+        </ToggleGroup>
+        <p className="text-sm text-muted-foreground" role="status">
+          {type || "All season types"} · {week ? `Week ${week}` : "All weeks"}
+        </p>
+      </div>
       <FieldGroup className="grid gap-4 sm:grid-cols-3">
         {types.length > 1 && (
           <Field>
@@ -175,8 +212,7 @@ export function NflGames({
               id="game-type"
               value={type}
               onChange={(event) => {
-                setType(event.target.value);
-                setWeek("");
+                selectWeek({ type: event.target.value, week: "" });
               }}
             >
               <NativeSelectOption value="">All types</NativeSelectOption>
@@ -194,7 +230,7 @@ export function NflGames({
             <NativeSelect
               id="game-week"
               value={week}
-              onChange={(event) => setWeek(event.target.value)}
+              onChange={(event) => selectWeek({ week: event.target.value })}
             >
               <NativeSelectOption value="">All weeks</NativeSelectOption>
               {weeks.map((value) => (
@@ -237,7 +273,7 @@ export function NflGames({
       {groups.previous.length > 0 && (
         <GameGroup
           key={`previous:${filterKey}`}
-          title="Previous games"
+          title="Scores"
           games={groups.previous}
           teams={teams}
         />
@@ -252,7 +288,9 @@ export function NflGames({
       )}
       {visible.length === 0 && (
         <NoData
-          title="No games found"
+          title={
+            view === "scores" ? "No scores found" : "No upcoming games found"
+          }
           detail="Try a different week, team, or season."
         />
       )}

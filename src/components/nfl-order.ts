@@ -164,3 +164,16 @@ export function splitGames(games: NflGame[], asOfDate?: string) {
     .sort((a, b) => b.date.localeCompare(a.date));
   return { previous, upcoming, unresolved };
 }
+
+/** Use schedule dates rather than calendar week numbers (PRE/REG/POST restart). */
+export function defaultGameWeeks(games: NflGame[], asOfDate?: string) {
+  const { previous, upcoming, unresolved } = splitGames(games, asOfDate);
+  const selection = (game?: NflGame) => ({
+    type: game?.seasonType ?? "",
+    week: game ? String(game.week) : "",
+  });
+  return {
+    scores: selection(previous[0] ?? unresolved[0]),
+    schedule: selection(upcoming[0]),
+  };
+}

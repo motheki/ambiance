@@ -7,6 +7,7 @@ import {
   orderMetrics,
   orderPlayers,
   splitGames,
+  defaultGameWeeks,
 } from "../../src/components/nfl-order";
 import { NflGameProfile } from "../../src/components/nfl-game-profile";
 import { NflPlayerProfile } from "../../src/components/nfl-player-profile";
@@ -62,14 +63,60 @@ describe("relevant, complete football exploration", () => {
     const html = renderToStaticMarkup(
       h(NflGames, { games: rows, teams: [home, away], asOfDate: "2026-10-31" }),
     );
-    for (const title of [
-      "Upcoming games",
-      "Previous games",
-      "Results unavailable",
-    ])
+    for (const title of ["Scores", "Results unavailable"])
       expect(html).toContain(`aria-label="${title}"`);
-    expect(html).toContain("/games/future-soon");
+    expect(html).not.toContain("/games/future-soon");
+    expect(html).not.toContain('aria-label="Upcoming games"');
     expect(html).not.toContain('id="game-type"');
+  });
+
+  test("weekly defaults follow game dates across season phases and retain remaining current-week fixtures", () => {
+    const rows = [
+      {
+        ...games[0],
+        week: 18,
+        seasonType: "REG",
+        date: "2027-01-03",
+        completed: true,
+      },
+      {
+        ...games[0],
+        week: 1,
+        seasonType: "POST",
+        date: "2027-01-09",
+        completed: true,
+      },
+      {
+        ...games[0],
+        week: 1,
+        seasonType: "POST",
+        date: "2027-01-10",
+        completed: false,
+      },
+      {
+        ...games[0],
+        week: 2,
+        seasonType: "POST",
+        date: "2027-01-17",
+        completed: false,
+      },
+    ];
+    expect(defaultGameWeeks(rows, "2027-01-10")).toEqual({
+      scores: { type: "POST", week: "1" },
+      schedule: { type: "POST", week: "1" },
+    });
+    expect(defaultGameWeeks(rows, "2027-01-11").schedule).toEqual({
+      type: "POST",
+      week: "2",
+    });
+    expect(defaultGameWeeks(rows.slice(0, 1), "2027-01-06")).toEqual({
+      scores: { type: "REG", week: "18" },
+      schedule: { type: "", week: "" },
+    });
+    expect(defaultGameWeeks([], "2027-01-10")).toEqual({
+      scores: { type: "", week: "" },
+      schedule: { type: "", week: "" },
+    });
   });
 
   test("advanced role metrics preserve units and distinguish after-contact from after-catch", () => {
