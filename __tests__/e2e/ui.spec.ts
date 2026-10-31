@@ -107,15 +107,13 @@ for (const path of [
     await expect(page.locator("body")).not.toContainText(leakPattern);
     await expect(page.locator("body")).not.toContainText(fixtureLabel);
     await expect(
-      page.locator(
-        'a[href*="draft"], a[href*="login"], a[href="/sources"], a[href="/methodology"]',
-      ),
+      page.locator('a[href*="draft"], a[href*="login"]'),
     ).toHaveCount(0);
     expect(await page.content()).not.toMatch(leakPattern);
   });
 }
 
-test("invalid page parameters render not-found; retired explanatory URLs redirect", async ({
+test("invalid page parameters render not-found; data information remains available", async ({
   page,
 }) => {
   for (const path of [
@@ -130,11 +128,147 @@ test("invalid page parameters render not-found; retired explanatory URLs redirec
       page.getByRole("heading", { name: "Not in the playbook." }),
     ).toBeVisible();
   }
-  for (const path of ["/sources", "/methodology"]) {
+  for (const [path, heading] of [
+    ["/sources", "Behind the numbers"],
+    ["/methodology", "Read the numbers clearly"],
+  ]) {
     await page.goto(path);
-    await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByTestId("nfl-shell")).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`${path}$`));
+    await expect(
+      page.getByRole("heading", { name: heading, exact: true }),
+    ).toBeVisible();
   }
+});
+
+test("stat questions display grounded answers, chart, source-native links, and recover from errors", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/api/nfl/players?*", (route) =>
+    route.fulfill({ json: { players: [player], total: 1, hasMore: false } }),
+  );
+  const questions: URL[] = [];
+  await page.route("**/api/nfl/ask?*", (route) => {
+    const url = new URL(route.request().url());
+    questions.push(url);
+    const question = url.searchParams.get("question");
+    if (question === "unsupported")
+      return route.fulfill({
+        status: 400,
+        json: {
+          code: "UNSUPPORTED_QUESTION",
+          message: "Try passing yards leaders in 2023.",
+        },
+      });
+    if (question === "unavailable")
+      return route.fulfill({
+        status: 503,
+        json: { message: "PRIVATE INTERNAL DETAIL MUST NOT LEAK" },
+      });
+    if (question === "malformed")
+      return route.fulfill({
+        json: { title: "Invalid", rows: [null], metric: { label: "Yards" } },
+      });
+    return route.fulfill({
+      json: {
+        title: "TEST passing yards leaders",
+        season: 2023,
+        metric: { key: "passingYards", label: "Passing yards" },
+        explanation: "Synthetic imported regular-season records only.",
+        rows:
+          question === "empty"
+            ? []
+            : [
+                {
+                  playerId: "00-0000001",
+                  name: "TEST Leader",
+                  team: "TEST",
+                  position: "QB",
+                  value: 300,
+                  rank: 1,
+                },
+                {
+                  playerId: "00-0000002",
+                  name: "TEST Zero",
+                  team: "TEST",
+                  position: "QB",
+                  value: 0,
+                  rank: 2,
+                },
+              ],
+        sources: [
+          {
+            name: "TEST source",
+            url: "https://example.com/football",
+            retrievedAt: "2026-10-01T00:00:00Z",
+            rows: 2,
+            license: "Test-only fixture",
+          },
+        ],
+      },
+    });
+  });
+  await page.goto("/ui-fixture/search");
+  const question = page.getByLabel("Your football question", { exact: true });
+  const ask = page.getByRole("button", { name: "Ask", exact: true });
+  await question.fill("passing yards leaders in 2023");
+  await ask.click();
+  await expect(
+    page.getByRole("heading", { name: "TEST passing yards leaders" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "TEST Leader", exact: true }),
+  ).toHaveAttribute("href", "/players/00-0000001?season=2023");
+  await expect(
+    page.getByRole("group", { name: "Passing yards by player bar chart" }),
+  ).toBeVisible();
+  await expect(page.locator("#football-answer .recharts-surface")).toHaveCount(
+    1,
+  );
+  await expect(page.locator("#football-answer tbody tr").last()).toContainText(
+    "0",
+  );
+  await expect(page.getByRole("link", { name: "TEST source" })).toHaveAttribute(
+    "href",
+    "https://example.com/football",
+  );
+  expect(questions[0].searchParams.get("season")).toBe("2026");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await question.fill("unsupported");
+  await ask.click();
+  await expect(
+    page.getByText("Try passing yards leaders in 2023.", { exact: true }),
+  ).toBeVisible();
+  await expect(question).toHaveAttribute("aria-invalid", "true");
+  for (const value of ["unavailable", "malformed"]) {
+    await question.fill(value);
+    await ask.click();
+    await expect(
+      page.getByText("Answer unavailable", { exact: true }),
+    ).toBeVisible();
+    await expect(page.locator("body")).not.toContainText(
+      "PRIVATE INTERNAL DETAIL",
+    );
+  }
+  await question.fill("empty");
+  await ask.click();
+  await expect(
+    page.getByText("No matching statistics", { exact: true }),
+  ).toBeVisible();
+  await expect(page.locator("#football-answer table")).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Passing yards leaders", exact: true })
+    .click();
+  await expect(
+    page.getByRole("link", { name: "TEST Leader", exact: true }),
+  ).toBeVisible();
+  expect(questions.at(-1)?.searchParams.get("question")).toBe(
+    "Passing yards leaders in 2026",
+  );
 });
 
 test("brand assets, both system themes, keyboard skip link and mobile shell", async ({
@@ -522,6 +656,11 @@ test("client GET search handles pagination, filters, unavailable, retry and empt
   await expect(page.getByRole("link", { name: player.name })).toBeVisible();
   expect(calls.at(-1)?.searchParams.get("offset")).toBe("0");
   expect(calls.at(-1)?.searchParams.get("position")).toBe("QB");
+  await page.getByLabel("Team", { exact: true }).selectOption("991");
+  await expect.poll(() => calls.at(-1)?.searchParams.get("team")).toBe("991");
+  await expect(
+    page.getByRole("link", { name: "TSTH", exact: true }),
+  ).toHaveAttribute("href", "/teams/991?season=2026");
   fail = true;
   await page.getByLabel("Search players", { exact: true }).fill("failure");
   await expect(

@@ -39,11 +39,9 @@ const { GET: player } =
   await import("../../src/app/api/nfl/players/[id]/route");
 const { GET: team } = await import("../../src/app/api/nfl/teams/[id]/route");
 const { GET: game } = await import("../../src/app/api/nfl/games/[id]/route");
-const { GET: cron, maxDuration } =
-  await import("../../src/app/api/cron/nfl/route");
+const { GET: cron } = await import("../../src/app/api/cron/nfl/route");
 const { POST: revalidate } =
   await import("../../src/app/api/nfl/revalidate/route");
-const { NflError } = await import("../../src/lib/nflread");
 const request = (path: string, authorization?: string) =>
   new Request(`http://localhost${path}`, {
     headers: authorization === undefined ? {} : { authorization },
@@ -214,54 +212,18 @@ test("cron fails closed for missing, malformed, oversized and incorrect bearer s
   expect(importer).not.toHaveBeenCalled();
   expect(historical).not.toHaveBeenCalled();
 });
-test("valid cron authorization alone NEVER enables writes; both operator gates are required", async () => {
-  process.env.CRON_SECRET = "synthetic-secret";
-  for (const [enabled, database] of [
-    [undefined, undefined],
-    ["false", "my_db"],
-    ["1", "my_db"],
-    ["true", undefined],
-    ["true", "other_db"],
-  ]) {
-    if (enabled === undefined) delete process.env.FOOTBALL_IMPORT_ENABLED;
-    else process.env.FOOTBALL_IMPORT_ENABLED = enabled;
-    if (database === undefined) delete process.env.FOOTBALL_CONFIRM_DATABASE;
-    else process.env.FOOTBALL_CONFIRM_DATABASE = database;
-    const response = await cron(
-      request("/api/cron/nfl", "Bearer synthetic-secret"),
-    );
-    expect(response.status).toBe(503);
-    expect(await response.json()).toEqual({ code: "IMPORT_DISABLED" });
-  }
-  expect(importer).not.toHaveBeenCalled();
-  expect(historical).not.toHaveBeenCalled();
-});
-test("explicitly enabled cron calls only the fake importer with bounded batches and sanitizes conflicts", async () => {
+test("legacy cron cannot write even with valid authorization and old enable flags", async () => {
   process.env.CRON_SECRET = "synthetic-secret";
   process.env.FOOTBALL_IMPORT_ENABLED = "true";
   process.env.FOOTBALL_CONFIRM_DATABASE = "my_db";
   const response = await cron(
     request("/api/cron/nfl", "Bearer synthetic-secret"),
   );
-  expect(response.status).toBe(200);
+  expect(response.status).toBe(410);
   expect(response.headers.get("cache-control")).toBe("no-store");
-  expect(importer).toHaveBeenCalledTimes(3);
-  expect(importer.mock.calls[0][0]).toMatchObject({
-    maxGames: 6,
-    resume: true,
-    recent: true,
-  });
-  expect(importer.mock.calls[2][0]).toMatchObject({
-    from: 1922,
-    to: 1922,
-    maxGames: 2,
-  });
-  expect(maxDuration).toBe(240);
-  importer.mockRejectedValueOnce(new NflError("IMPORT_CONFLICT", 409));
-  await safeFailure(
-    await cron(request("/api/cron/nfl", "Bearer synthetic-secret")),
-    409,
-  );
+  expect((await response.json()).code).toBe("REFRESH_MOVED");
+  expect(importer).not.toHaveBeenCalled();
+  expect(historical).not.toHaveBeenCalled();
 });
 test("cache invalidation requires exact authorization and never imports data", async () => {
   await safeFailure(await revalidate(request("/api/nfl/revalidate")), 401);

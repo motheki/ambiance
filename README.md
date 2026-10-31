@@ -1,18 +1,38 @@
 # Ambiance
 
-A read-only NFL explorer built with Next.js 16, React 19, MotherDuck, Tailwind CSS 4, shadcn/ui, and Recharts. TypeScript throughout; Bun runs tooling and native tests, Node runs Next.js. No Python, browser DuckDB/WASM, accounts, or public data writes.
+An NFL statistics explorer built with Next.js 16, React 19, MotherDuck, shadcn/ui and Recharts. NFLverse data is imported into a central warehouse; browsing never downloads source datasets or exposes database credentials.
 
-## Status: finish code, pause ingestion
+## What works
 
-New direct-source ingestion is paused following ESPN's terms restriction, NFL Next Gen Stats returning 401, and Pro Football Reference returning 403. No historical or current direct-source data has been imported into the new football warehouse. Production remains at `19535f33`; this work is not deployed, and the PR stays unmerged while the football warehouse is empty.
+- Ask bounded statistical questions such as **Who had the most passing yards in 2023?**, **Rushing touchdowns leaders in 2024**, or **Patrick Mahomes passing yards in 2023**.
+- Search players by name, season, team and position with server-side pagination.
+- Explore player season/career observations, team schedules and records, game box scores and play-by-play.
+- Inspect source attribution, retrieval times and coverage. Missing statistics remain unknown; regular season and postseason are kept separate.
 
-The existing production daily cron is still enabled; pausing this branch does not disable it. To stop that legacy refresh without redeploying, use [Vercel → Settings → Cron Jobs → Disable Cron Jobs](https://vercel.com/docs/cron-jobs/manage-cron-jobs).
+The question box supports passing, rushing and receiving yards or touchdowns for one regular season. It is a deterministic query interface, not arbitrary natural-language-to-SQL: unsupported questions are rejected with guidance. Leaderboards return at most ten rows, with shared ranks for ties. Career views describe observed data, not a promise of complete careers.
 
-Future imports require approved source permission **and** explicit operator write flags. Endpoint availability is not permission. Do not bypass access restrictions or substitute NFLverse/GitHub datasets. Synthetic tests and same-source consistency checks are not independent corroboration.
+## Data architecture
 
-## Local development
+The importer follows the published loaders and assets in [nflreadpy](https://github.com/nflverse/nflreadpy), pinned to a reviewed revision. It inventories release assets, retains source bytes and checksums, writes Parquet, builds an immutable local DuckDB publication, validates it, and copies it into MotherDuck `my_db`.
 
-Use Node 24 and Bun 1.4.4 to match CI (`engines` supports Node 22.13+).
+| Schema | Purpose |
+| --- | --- |
+| `nflverse_raw` | All imported source variants, kept separate to prevent double counting |
+| `nflverse_meta` | Asset provenance, licenses, exclusions, validation and publication identity |
+| `football_staging` | Schedule-backed games, players, teams, metrics and coverage |
+| `football_analytics` | Searchable player seasons and aggregates used by the app |
+| `football_raw` | Compatibility schema; the retired direct-source importer is disabled |
+| `nfl` | Retained legacy production tables, untouched by this importer |
+
+“All historical data” means all available assets in the discovered source inventory, not every NFL fact since the league began. Coverage varies by dataset. The public explorer uses schedule-backed seasons; older roster-only history and additional datasets remain queryable in the raw warehouse. Weekly player/team facts drive aggregates; weekly and seasonal summary variants are never added together.
+
+Games use NFLverse game IDs and players use GSIS IDs, with explicit source fallbacks. Team IDs retain the existing franchise mapping. Historical team branding/alignment is not reconstructed. Source-native IDs avoid missing or colliding ESPN IDs dropping historical games.
+
+Core NFLverse data is attributed under its published CC-BY terms. FTN/share-alike and datasets with unverified data licenses remain in private raw tables and are not served through public routes. See `/sources` and `/methodology` for attribution and interpretation.
+
+## Development
+
+Use Node 24 and Bun 1.4.4 (Node 22.13+ is supported):
 
 ```sh
 bun install --frozen-lockfile
@@ -20,60 +40,29 @@ cp -n .env.example .env.local
 bun run dev
 ```
 
-Open the URL printed by Next.js. Without configured/published data, expect empty or unavailable states—not sample statistics. Server-only configuration:
+The server needs `AMBIANCE_MOTHERDUCK_TOKEN`, `AMBIANCE_MOTHERDUCK_HOST=pg.us-east-1-aws.motherduck.com`, and `AMBIANCE_MOTHERDUCK_DATABASE=my_db`. Existing `.env.local` encryption is loaded through dotenvx and `.env.keys`. Keep credentials and encryption keys private, never in `NEXT_PUBLIC_*` or git.
 
-- `AMBIANCE_MOTHERDUCK_TOKEN`: database credential.
-- `AMBIANCE_MOTHERDUCK_HOST`: `pg.us-east-1-aws.motherduck.com`.
-- `AMBIANCE_MOTHERDUCK_DATABASE`: `my_db`.
-- Keep `FOOTBALL_IMPORT_ENABLED=false`; browsing needs no import enablement.
+MotherDuck reads use a certificate-verified PostgreSQL connection. Next.js caches successful reads for short bounded periods; a successful data publication is visible after cache expiry (at most 15 minutes), or authenticated `POST /api/nfl/revalidate` with `CRON_SECRET`.
 
-Package scripts load `.env.local` through dotenvx and allow a missing file. For owner-managed [dotenvx encryption](https://dotenvx.com/docs/quickstart/):
+## Import and refresh
 
-```sh
-# Owner-only setup; changes the env file, not the database.
-bunx dotenvx encrypt -f .env.local
-bun run dev
-```
+Python 3.12 handles ingestion; Node handles the application. Full setup and recovery commands are in [scripts/README.md](scripts/README.md).
 
-Keep `.env.keys` private; supply `DOTENV_PRIVATE_KEY_LOCAL` through a secure environment when the key file is unavailable. Never put credentials in `NEXT_PUBLIC_*`, command arguments, URLs, logs, or commits. The local environment has been encrypted and round-trip verified; deploy keys are not committed. Each checkout still needs its own secure key setup.
+The [data-refresh workflow](.github/workflows/data-refresh.yml) runs daily at **10:17 UTC** and can be dispatched manually. It refreshes release metadata, re-downloads changed assets, validates a complete publication, and atomically publishes owned tables. Failed acquisition or validation leaves the last published database available. A repository `AMBIANCE_MOTHERDUCK_TOKEN` secret is required. Download cache is an optimization, not durable database state.
 
-## App and architecture
+The schedule becomes active once this workflow is on `master`. Vercel automatically deploys pushes to `master`; feature branches produce preview deployments. The old Vercel ingestion schedule is removed, and its authenticated endpoint returns `410 REFRESH_MOVED` to prevent competing ESPN writes. The existing production deployment keeps its old configuration until the new code is deployed.
 
-| Surface                 | Implemented behavior when data is available                             |
-| ----------------------- | ----------------------------------------------------------------------- |
-| `/`                     | Server-backed player search, season/team/position filters, 25-row pages |
-| `/players/[id]`         | Biography, recent-game and season charts, partial career history        |
-| `/teams`, `/teams/[id]` | Directory, roster, schedule, score trends and season history            |
-| `/games`, `/games/[id]` | Schedule, scores, comparison charts, box scores and scoring plays       |
-
-Profiles use source-provided team colors, logos, and player images with fallbacks. Missing statistics remain unknown, not zero; PRE/REG/POST and partial histories stay distinct. Logos/headshots retain third-party rights; no endorsement or redistribution license is asserted.
-
-Next.js server components and `/api/nfl` routes read MotherDuck through a certificate-verified PostgreSQL-compatible connection. Parameterized player search returns at most 50 rows per request; Next cache scopes cache normalized search and bounded profiles. Browsing never fetches upstream football datasets or sends database credentials to the browser. There is no live-feed guarantee. Retired `/api/board` and `/api/draft` return 410.
-
-| Schema in `my_db`    | Responsibility                                                               |
-| -------------------- | ---------------------------------------------------------------------------- |
-| `football_raw`       | Source response observations and import runs                                 |
-| `football_staging`   | Parsed entities, game facts, coverage, validations and resumable checkpoints |
-| `football_analytics` | Searchable players and observed player/team aggregates                       |
-
-Incremental batches publish facts, aggregates, coverage and checkpoints transactionally. Historical backfill is bounded and resumable, not a full-history promise. Coverage distinguishes indexed events, imported summaries, box scores and plays: `complete` means the index scan finished, not that every detail exists. Same-source season totals can flag inconsistencies, not independently verify them. The new path does not serve legacy `my_db.nfl` data. Its nine tables are retained for the existing production app. The seven obsolete `ambiance` draft/archive tables were removed after a checksum-verified private backup under ignored `data/legacy-cleanup-*`.
-
-## Commands and ownership
+## Verification
 
 ```sh
 bun run lint
 bun run typecheck
 bun test
 bun run build
-bunx playwright test --list
-bun run data:refresh --dry-run
+bun run test:e2e:ui        # Isolated synthetic UI regression
+bun run data:verify       # Live read-only warehouse + application checks
 ```
 
-| Area                                | Maintainer entry points                                            |
-| ----------------------------------- | ------------------------------------------------------------------ |
-| UI and charts                       | `src/app`, `src/components`                                        |
-| Public reads/cache/API              | `src/lib/nfl-store.ts`, `src/lib/nfl-server.ts`, `src/app/api/nfl` |
-| Source adapters and warehouse       | `src/lib/football`, [operator commands](scripts/README.md)         |
-| Offline tests and isolated fixtures | [test guide](__tests__/README.md)                                  |
+Default tests strip database credentials and never ingest data. Python ingestion checks run separately as documented in the operator guide. The legacy `test:sql` rollback test is only for an empty warehouse and must not be run against the populated database.
 
-Data owners approve source rights and writes; release owners control merge/deployment. Local checks do not authorize ingestion or release.
+No new production deployment is implied by local code or warehouse updates. Deployment requires the reviewed commit to be pushed through the repository's release flow.

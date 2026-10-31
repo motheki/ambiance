@@ -1,26 +1,56 @@
-# Football operator commands
+# NFLverse import operations
 
-**Ingestion is paused.** See the [release/data hold](../README.md#status-finish-code-pause-ingestion). These TypeScript tools implement a direct ESPN adapter; they do not establish permission to use it. No NFLverse/GitHub dataset fallback or access-control bypass is supported.
+The active data path is NFLverse → source cache/Parquet → validated DuckDB publication → MotherDuck. The old ESPN TypeScript importer is retained for reference and tests; do not run it against this publication.
 
-## Offline planning
+## Set up
+
+Use Python 3.12, git and an authenticated GitHub CLI (`GH_TOKEN` in CI):
 
 ```sh
-bun run data:refresh --help
-bun run data:refresh --from 2025 --to 2026 --max-games 10 --resume --dry-run
-bun scripts/football-backfill.ts --dry-run
+python3.12 -m venv .tooling-verification/nflverse-venv
+source .tooling-verification/nflverse-venv/bin/activate
+python scripts/setup-nflverse.py
+pip install -r scripts/requirements-nflverse.txt -e .tooling-verification/nflreadpy
 ```
 
-Dry-run is the default: validates options and prints a plan without upstream requests, database connections or writes. The backfill wrapper defaults to 1922 through the current year minus two with `--resume`; indexed years do not guarantee historical summaries, rosters or plays.
+The setup script preserves dirty existing clones and pins nflreadpy to a reviewed commit. Dependencies are pinned in `requirements-nflverse.txt`. Downloads are public and anonymous; GitHub authentication is used for release metadata, not to bypass source access restrictions.
 
-## Future authorized operation only
+## Import all available history and publish
 
-The data owner must obtain approved source permission and coordinate the target/writer before enabling any import. No apply command should be run during the hold.
+```sh
+# Downloads and builds locally; does not modify MotherDuck.
+python scripts/sync-nflverse.py
 
-- CLI writes require `--apply --confirm-database my_db` plus server credentials targeting `my_db`. `FOOTBALL_IMPORT_ENABLED=false` does **not** block an explicitly applied CLI command.
-- `--from`/`--to` select years; `--max-games` bounds each invocation to 1–50 game attempts (default 10). `--season-types` accepts `1` (PRE), `2` (REG), `3` (POST).
-- `--resume` uses persisted checkpoints, skipping completed historical scans while current/prior seasons can cycle for corrections. `--recent`, `--rosters`, and `--athlete-stats` opt into bounded enrichment. `--inventory` with apply fetches and persists source metadata; it is not a read-only database inventory.
-- Raw observations, parsed facts, analytics, coverage and checkpoints are published in the `football_*` schemas. Writer fencing rejects conflicting publishers. Inspect persisted state before retrying an unknown COMMIT outcome; do not blindly replay it.
-- After a successful authorized CLI import, use authenticated `POST /api/nfl/revalidate` to invalidate the serving process's cache, or allow cache expiry (up to 15 minutes). A CLI write cannot directly invalidate another process's Next cache.
-- Cron `GET /api/cron/nfl` separately requires a bearer `CRON_SECRET`, `FOOTBALL_IMPORT_ENABLED=true`, and `FOOTBALL_CONFIRM_DATABASE=my_db`. Keep it disabled during the hold. Scheduling/configuration is not proof of execution or deployment.
+# Uses the existing encrypted server credential; modifies owned tables in my_db.
+bunx dotenvx run -f .env.local -- python scripts/sync-nflverse.py --publish --confirm-database my_db
+```
 
-Credentials belong in the server environment; package commands load dotenvx as described in the root README. Source authorization, env encryption/key rollout, and legacy database inventory/cleanup remain owner responsibilities, not actions performed by these instructions.
+The sync command inventories all published assets and requires a complete manifest before modeling. `--max-assets` bounds acquisition work per invocation; the default is 5000. Re-run to resume. It refreshes assets whose upstream metadata changed and checksum-verifies cached files before skipping them. HTTP 401/403 failures are recorded without bypass attempts. New failures prevent publishing; the previous serving snapshot remains available.
+
+For individual steps:
+
+```sh
+python scripts/backfill-nflverse.py --discover --retry-failed --max-assets 5000
+python scripts/model-nflverse.py
+python scripts/publish-nflverse.py                          # Dry-run plan
+bunx dotenvx run -f .env.local -- python scripts/publish-nflverse.py --apply --confirm-database my_db
+bun run data:verify                                        # Read-only smoke test
+```
+
+`data/nflverse-backfill/manifest.json` records assets, checksums, loader exceptions and licenses. `data/nflverse-serving/CURRENT.json` points to an immutable validated publication. `validation.json`, `TABLES.md` and `HANDOFF.md` beside its database record coverage, exclusions and numerical checks. All data artifacts are private/ignored and excluded from Vercel uploads.
+
+The publisher verifies the local checksum, bulk-copies one table at a time over a verified native connection to a uniquely named temporary MotherDuck database, checks table counts, and replaces only owned tables in one transaction. It preserves unrelated schemas, including legacy `my_db.nfl`. Raw tables no longer listed by upstream are retained as history; `nflverse_meta.assets` is the authoritative inventory for the current publication. It removes its temporary database when finished. Repeating the same publication verifies existing table counts. A failed or disconnected COMMIT must be inspected before retrying; do not assume it rolled back.
+
+Offline ingestion regression checks: `python3 -B scripts/test-nflverse.py`.
+
+## Daily operation
+
+`.github/workflows/data-refresh.yml` runs at 10:17 UTC on `master`, with one non-canceling publication job at a time. It restores/checks the source cache, refreshes changed files, rebuilds the serving model and publishes. Manual workflow dispatch uses the same path. GitHub schedules can be delayed; check run status and warehouse publication time instead of promising a live feed.
+
+The repository secret `AMBIANCE_MOTHERDUCK_TOKEN` supplies the database credential; Vercel uses its own server environment with the same variable name. No token is written into cached data, command arguments, reports or source code. Source cache may be evicted safely; a cache miss performs the full download again.
+
+Application caches expire within 15 minutes. Optional `POST /api/nfl/revalidate`, authorized with `Bearer <CRON_SECRET>`, invalidates immediately. No extra cron or source fetch runs inside Vercel. Deploying the workflow to the default branch is necessary before scheduled execution starts.
+
+## Meaning of coverage
+
+Raw tables include multiple releases and grains, so their total row count is **not** a count of unique games or plays. The model selects canonical weekly facts, keeps REG/POST distinct, audits unmatched rows, and checks referential integrity and aggregate consistency. Only schedule-backed seasons appear in the public season picker. Missing metrics are not zero-filled. FTN and unverified-license variants stay private; broad repository licenses are not silently treated as licenses for every underlying dataset.

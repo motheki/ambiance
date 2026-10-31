@@ -1,5 +1,7 @@
 import { Suspense } from "react";
 import { getAvailableSeasons, searchPlayers } from "@/lib/nfl-server";
+import { getNflTeams } from "@/lib/nfl-teams-server";
+import type { NflTeam } from "@/lib/nfl-types";
 import { NflExplorer } from "@/components/nfl-explorer";
 import {
   NflUnavailable,
@@ -13,13 +15,16 @@ async function ExplorerData({ searchParams }: NflPageProps) {
   let seasons: number[];
   let initial;
   let season;
+  let teams: NflTeam[] = [];
   try {
     seasons = await getAvailableSeasons();
     season = requested ?? seasons[0];
-    initial =
-      season === undefined
-        ? null
-        : await searchPlayers({ query: "", season, limit: 25, offset: 0 });
+    if (season !== undefined) {
+      [initial, teams] = await Promise.all([
+        searchPlayers({ query: "", season, limit: 25, offset: 0 }),
+        getNflTeams(season),
+      ]);
+    }
   } catch {
     return <NflUnavailable />;
   }
@@ -36,6 +41,7 @@ async function ExplorerData({ searchParams }: NflPageProps) {
       initial={initial}
       season={season}
       seasons={seasons}
+      teams={teams}
     />
   );
 }
@@ -45,12 +51,13 @@ export default function NflPage({ searchParams }: NflPageProps) {
       <header className="nfl-hero flex flex-col items-start gap-5 py-10 sm:py-16">
         <Badge variant="outline">FOOTBALL, IN FOCUS</Badge>
         <h1 className="max-w-4xl text-5xl leading-[1.05] font-semibold tracking-tight text-balance sm:text-7xl">
-          Every number.
+          Ask a question.
           <br />
-          <span className="text-muted-foreground">A different story.</span>
+          <span className="text-muted-foreground">Follow the numbers.</span>
         </h1>
         <p className="max-w-lg text-base text-muted-foreground sm:text-lg">
-          The players, teams, and games behind the season.
+          Explore NFL history through player statistics, season leaders, and the
+          games behind them. Sourced from nflverse.
         </p>
       </header>
       <Suspense fallback={<NflLoading title="Player explorer" />}>

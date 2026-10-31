@@ -31,6 +31,7 @@ jobs:
       - run: bun run typecheck
       # Direct discovery must never collect Playwright or opt-in live writers.
       - run: bun test
+      - run: mkdir -p data && python3 -B scripts/test-nflverse.py
       - run: bunx playwright test --list
       # No credentials or database writes: request-time data stays under Suspense.
       - run: bun run build

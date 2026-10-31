@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import type { PlayerSearchResult } from "@/lib/nfl-types";
+import type { NflTeam, PlayerSearchResult } from "@/lib/nfl-types";
 import { useNflSearch } from "@/components/use-nfl-search";
 import { PAGE_SIZE } from "@/components/nfl-ui";
 import { NoData, PlayerTable } from "@/components/nfl-shared";
@@ -23,21 +23,25 @@ import {
 } from "@/components/ui/native-select";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
+import { NflQuestion } from "@/components/nfl-question";
 
 export function NflExplorer({
   initial,
   seasons,
   season,
+  teams = [],
 }: {
   initial: PlayerSearchResult;
   seasons: number[];
   season?: number;
+  teams?: NflTeam[];
 }) {
   const [query, setQuery] = useState("");
   const [position, setPosition] = useState("");
+  const [team, setTeam] = useState("");
   const [offset, setOffset] = useState(0);
   const { result, loading, error, retry } = useNflSearch(
-    { query, position, season, offset },
+    { query, position, team, season, offset },
     initial,
   );
   return (
@@ -48,6 +52,7 @@ export function NflExplorer({
         </p>
         <SeasonPicker pathname="/" selected={season} seasons={seasons} />
       </div>
+      <NflQuestion season={season} />
       <Card>
         <CardHeader>
           <CardTitle>
@@ -56,7 +61,7 @@ export function NflExplorer({
           <CardDescription>Season statistics · Regular season</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-6">
-          <FieldGroup className="grid gap-4 sm:grid-cols-[1fr_180px]">
+          <FieldGroup className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_180px_240px]">
             <Field>
               <FieldLabel htmlFor="player-search">Search players</FieldLabel>
               <Input
@@ -106,6 +111,28 @@ export function NflExplorer({
                 ))}
               </NativeSelect>
             </Field>
+            {teams.length > 0 && (
+              <Field>
+                <FieldLabel htmlFor="team-filter">Team</FieldLabel>
+                <NativeSelect
+                  id="team-filter"
+                  value={team}
+                  onChange={(event) => {
+                    setTeam(event.target.value);
+                    setOffset(0);
+                  }}
+                >
+                  <NativeSelectOption value="">All teams</NativeSelectOption>
+                  {[...teams]
+                    .sort((a, b) => a.name.localeCompare(b.name))
+                    .map((item) => (
+                      <NativeSelectOption key={item.id} value={item.id}>
+                        {item.name}
+                      </NativeSelectOption>
+                    ))}
+                </NativeSelect>
+              </Field>
+            )}
           </FieldGroup>
           <div id="player-results" aria-busy={loading} className="min-h-72">
             {loading ? (
@@ -129,6 +156,7 @@ export function NflExplorer({
               <PlayerTable
                 players={result.players}
                 season={season ?? result.players[0].season}
+                teams={teams}
               />
             ) : (
               <NoData

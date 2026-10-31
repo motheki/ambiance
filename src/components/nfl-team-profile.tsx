@@ -19,6 +19,7 @@ import { NflTrends } from "@/components/nfl-trends";
 import { SeasonPicker } from "@/components/season-picker";
 import { teamStyle } from "@/components/nfl-ui";
 import { metricSeries } from "@/components/nfl-series";
+import { SourceNotes } from "@/components/nfl-sources";
 export function NflTeamProfile({
   profile: p,
   seasons,
@@ -126,6 +127,7 @@ export function NflTeamProfile({
           )}
         </CardContent>
       </Card>
+      <SourceNotes sources={p.sources} />
     </div>
   );
 }

@@ -28,6 +28,7 @@ async function FixtureContent({
         initial={{ players: [player], total: 26, hasMore: true }}
         seasons={[2026, 2025]}
         season={2026}
+        teams={[home]}
       />
     );
   if (view === "empty")

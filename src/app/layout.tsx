@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { SiteHeader } from "@/components/site-header";
 import { Separator } from "@/components/ui/separator";
 import { Geist } from "next/font/google";
@@ -29,9 +30,15 @@ export default function RootLayout({
             <span className="mr-2 font-medium text-foreground">ambiance.</span>
             Football, in focus.
           </span>
-          <span>
-            Public NFL statistics. Independent, not affiliated with the NFL.
-          </span>
+          <nav aria-label="Data information" className="flex flex-wrap gap-5">
+            <Link href="/sources" className="hover:underline">
+              Data sources · nflverse
+            </Link>
+            <Link href="/methodology" className="hover:underline">
+              Methodology
+            </Link>
+          </nav>
+          <span>Independent, not affiliated with the NFL.</span>
         </footer>
       </body>
     </html>

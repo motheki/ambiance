@@ -1,4 +1,4 @@
-/** Browser-safe compatibility projection of direct ESPN observations.
+/** Browser-safe projection of published football observations.
  * Null means unavailable, never an inferred zero. Player totals are REG only.
  * Partial coverage is explicit; no independent-source corroboration is implied.
  */
