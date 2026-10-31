@@ -94,7 +94,9 @@ export const playerProfile: PlayerProfile = {
       ],
     }))
     .reverse(),
-  careerMetrics: [metric("yards", 335, "observed REG")],
+  careerMetrics: [
+    { ...metric("passingYards", 335, "passing"), label: "Passing yards" },
+  ],
   careerCoverage: "partial",
   metrics: [metric("yards", 335)],
   games: [...games].reverse(),

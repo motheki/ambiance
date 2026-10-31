@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { EntityAvatar, NoData, Metrics } from "@/components/nfl-shared";
 import { GameComparison } from "@/components/nfl-game-comparison";
 import { SourceNotes } from "@/components/nfl-sources";
+import { relevantMetrics } from "@/lib/football/position-metrics";
 import {
   gameDate,
   gameStatus,
@@ -84,7 +85,16 @@ export function NflGameProfile({ profile: p }: { profile: GameProfile }) {
         inferred.
       </p>
       <GameComparison
-        profile={{ game: g, teams: p.teams, teamStats: p.teamStats }}
+        profile={{
+          game: { awayTeam: g.awayTeam, homeTeam: g.homeTeam },
+          teams: p.teams.map(({ id, name, abbreviation, color }) => ({
+            id,
+            name,
+            abbreviation,
+            color,
+          })),
+          teamStats: p.teamStats,
+        }}
       />
       <div className="grid gap-6 lg:grid-cols-2">
         {p.teamStats.map((s) => (
@@ -122,7 +132,11 @@ export function NflGameProfile({ profile: p }: { profile: GameProfile }) {
                   >
                     View player profile ↗
                   </Link>
-                  <Metrics metrics={metrics} title="Game statistics" />
+                  <Metrics
+                    metrics={relevantMetrics(metrics, player.position)}
+                    title="Game statistics"
+                    description={`Statistics for ${player.position || "this position"}`}
+                  />
                 </div>
               </details>
             ))

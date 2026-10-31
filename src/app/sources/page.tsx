@@ -27,9 +27,11 @@ export default function SourcesPage() {
         <CardContent className="flex flex-col gap-4 text-sm leading-relaxed">
           <p>
             Ambiance imports published NFLverse datasets into its central
-            database. The player, team, and game views combine schedules,
-            rosters, player statistics, team statistics, and play-by-play
-            records where available.
+            database. The player, team, and game views combine schedules, season
+            and weekly rosters, player identities, player and team statistics,
+            and play-by-play records where available. Supplementary records can
+            add snap counts, advanced statistics, draft information, and combine
+            measurements.
           </p>
           <p>
             The import follows the dataset families exposed by{" "}
@@ -39,9 +41,11 @@ export default function SourcesPage() {
             >
               nflreadpy
             </a>
-            . Historical coverage varies by dataset. A season appearing in the
-            schedule does not guarantee player statistics or scoring plays for
-            every game.
+            . Ambiance downloads published datasets; it does not scrape the
+            original provider websites. Historical coverage varies by dataset.
+            Older roster-only seasons can have profiles without game statistics.
+            A season appearing in the schedule does not guarantee player
+            statistics or scoring plays for every game.
           </p>
           <p>
             Credit: nflverse contributors and the original sources documented in

@@ -23,3 +23,5 @@
 # Python ingestion caches
 __pycache__/
 *.py[cod]
+# DuckDB spill files from local diagnostic connections.
+/.tmp/

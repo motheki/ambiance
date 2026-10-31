@@ -22,6 +22,12 @@ import {
   EmptyDescription,
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
+import { playerMetrics } from "@/components/nfl-series";
+import {
+  metricLabel,
+  metricCategoryLabel,
+} from "@/lib/football/position-metrics";
 import {
   Table,
   TableHeader,
@@ -36,10 +42,28 @@ import {
   gameStatus,
   imageUrl,
   number,
+  metricNumber,
   playerHref,
   teamName,
   teamHref,
 } from "@/components/nfl-ui";
+
+export function SeasonFallback({
+  value,
+}: {
+  value?: { requested: number; selected: number };
+}) {
+  if (!value) return null;
+  return (
+    <Alert>
+      <AlertTitle>Showing {value.selected}</AlertTitle>
+      <AlertDescription>
+        No records are available for the requested {value.requested} season.
+        This is the latest available season for this profile.
+      </AlertDescription>
+    </Alert>
+  );
+}
 
 export function EntityAvatar({
   src,
@@ -161,10 +185,14 @@ export function Metrics({
                 className="flex flex-col gap-2"
               >
                 <dt className="text-xs text-muted-foreground">
-                  {m.category ? `${m.label} · ${m.category}` : m.label}
+                  {m.category
+                    ? `${metricLabel(m)} · ${metricCategoryLabel(m.category)}`
+                    : metricLabel(m)}
                 </dt>
                 <dd className="text-2xl font-semibold tabular-nums">
-                  {m.displayValue ?? number(m.value)}
+                  {m.key === "draftYear" && m.value !== null
+                    ? String(m.value)
+                    : metricNumber(m.value, m.displayValue)}
                 </dd>
               </div>
             ))}
@@ -187,6 +215,7 @@ export function PlayerTable({
   teams?: NflTeam[];
   caption?: string;
 }) {
+  const teamById = new Map(teams.map((team) => [team.id, team]));
   return (
     <Table>
       <TableCaption>{caption}</TableCaption>
@@ -196,48 +225,69 @@ export function PlayerTable({
           <TableHead>Team</TableHead>
           <TableHead>Pos</TableHead>
           <TableHead className="text-right">GP</TableHead>
-          <TableHead className="text-right">Pass YDS</TableHead>
-          <TableHead className="text-right">Rush YDS</TableHead>
-          <TableHead className="text-right">Rec YDS</TableHead>
+          <TableHead>Season production</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
-        {players.map((p) => (
-          <TableRow key={p.id}>
-            <TableCell>
-              <Link
-                href={playerHref(p.id, season)}
-                className="flex w-fit items-center gap-3 font-medium hover:underline"
-              >
-                <EntityAvatar name={p.name} src={p.headshot} />
-                {p.name}
-              </Link>
-            </TableCell>
-            <TableCell>
-              {p.team ? (
+        {players.map((p) => {
+          const production = playerMetrics(p)
+            .filter((metric) => metric.key !== "games")
+            .slice(0, 2);
+          return (
+            <TableRow key={p.id}>
+              <TableCell>
                 <Link
-                  className="hover:underline"
-                  href={teamHref(p.team, season)}
+                  href={playerHref(p.id, season)}
+                  className="flex w-fit items-center gap-3 font-medium hover:underline"
                 >
-                  {teams.find((t) => t.id === p.team)?.abbreviation ??
-                    teamName(p.team, teams)}
+                  <EntityAvatar name={p.name} src={p.headshot} />
+                  {p.name}
                 </Link>
-              ) : (
-                "—"
-              )}
-            </TableCell>
-            <TableCell>
-              <Badge variant="secondary">{p.position || "—"}</Badge>
-            </TableCell>
-            {[p.games, p.passingYards, p.rushingYards, p.receivingYards].map(
-              (v, i) => (
-                <TableCell className="text-right tabular-nums" key={i}>
-                  {number(v)}
-                </TableCell>
-              ),
-            )}
-          </TableRow>
-        ))}
+              </TableCell>
+              <TableCell>
+                {p.team ? (
+                  <Link
+                    className="hover:underline"
+                    href={teamHref(p.team, season)}
+                  >
+                    {teamById.get(p.team)?.abbreviation ??
+                      teamById.get(p.team)?.name ??
+                      `Team ${p.team}`}
+                  </Link>
+                ) : (
+                  "—"
+                )}
+              </TableCell>
+              <TableCell>
+                <Badge variant="secondary">{p.position || "—"}</Badge>
+              </TableCell>
+              <TableCell className="text-right tabular-nums">
+                {number(p.games)}
+              </TableCell>
+              <TableCell>
+                {production.length ? (
+                  <dl className="flex flex-wrap gap-x-5 gap-y-1">
+                    {production.map((metric) => (
+                      <div className="flex gap-2" key={metric.key}>
+                        <dt className="text-muted-foreground">
+                          {metric.label}
+                        </dt>
+                        <dd className="tabular-nums">{number(metric.value)}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                ) : (
+                  <Link
+                    className="text-muted-foreground hover:underline"
+                    href={playerHref(p.id, season)}
+                  >
+                    View position statistics
+                  </Link>
+                )}
+              </TableCell>
+            </TableRow>
+          );
+        })}
       </TableBody>
     </Table>
   );

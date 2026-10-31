@@ -20,7 +20,7 @@ export function validateNflSeason(season: unknown): number {
   if (
     typeof season !== "number" ||
     !Number.isInteger(season) ||
-    season < 1922 ||
+    season < 1920 ||
     season > new Date().getUTCFullYear()
   )
     throw new NflError("INVALID_SEASON", 400);

@@ -14,6 +14,7 @@ export default function TeamsPage({ searchParams }: NflPageProps) {
         <NflDataBoundary
           searchParams={searchParams}
           title="Teams"
+          kind="teams"
           contentTestId="teams-content"
         >
           {(d) => (

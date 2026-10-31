@@ -46,9 +46,9 @@ describe("UI data safety", () => {
     expect(file("src/app/globals.css")).toContain("--team-chart: color-mix");
   });
   test("season and numeric ESPN identifiers validate strictly", () => {
-    expect(seasonValue("1922", 2026)).toBe(1922);
+    expect(seasonValue("1920", 2026)).toBe(1920);
     expect(seasonValue(undefined, 2026)).toBeUndefined();
-    for (const season of ["1921", "2027", "2026x", "", ["2025", "2026"]])
+    for (const season of ["1919", "2027", "2026x", "", ["2025", "2026"]])
       expect(() => seasonValue(season, 2026)).toThrow();
     expect(validId("3139477")).toBe(true);
     expect(validId("KC")).toBe(false);

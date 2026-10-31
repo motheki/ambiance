@@ -72,7 +72,7 @@ async function safeFailure(response: Response, status: number) {
 test("dataset validates bounds and duplicate/unknown arguments before touching storage", async () => {
   for (const query of [
     "season=2025&season=2026",
-    "season=1921",
+    "season=1919",
     "season=9999",
     "season=2025.0",
     "season=",

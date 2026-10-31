@@ -1,6 +1,7 @@
 import { NflError, validateNflSeason } from "../nflread";
 import type { PlayerSearchInput } from "../nfl-types";
 import { ANALYTICS } from "./sql";
+import { footballTeamId } from "./ids";
 export function normalizePlayerSearch(input: PlayerSearchInput) {
   if (
     !input ||
@@ -24,8 +25,7 @@ export function normalizePlayerSearch(input: PlayerSearchInput) {
     offset > 4000
   )
     throw new NflError("INVALID_SEARCH", 400);
-  if (input.team !== undefined && !/^\d{1,12}$/.test(input.team))
-    throw new NflError("INVALID_SEARCH", 400);
+  const team = input.team === undefined ? null : footballTeamId(input.team);
   if (input.position !== undefined && !/^[A-Z]{1,5}$/.test(input.position))
     throw new NflError("INVALID_SEARCH", 400);
   return {
@@ -36,7 +36,7 @@ export function normalizePlayerSearch(input: PlayerSearchInput) {
       .replace(/\s+/g, " ")
       .trim(),
     season: input.season,
-    team: input.team ?? null,
+    team,
     position: input.position ?? null,
     limit,
     offset,

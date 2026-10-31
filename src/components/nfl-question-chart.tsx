@@ -1,7 +1,7 @@
 "use client";
 
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
-import type { NflQuestionResult } from "@/lib/nfl-question-types";
+import { number } from "@/components/nfl-ui";
 import {
   ChartContainer,
   ChartTooltip,
@@ -12,7 +12,7 @@ export default function QuestionChart({
   rows,
   label,
 }: {
-  rows: NflQuestionResult["rows"];
+  rows: { name: string; value: number }[];
   label: string;
 }) {
   return (
@@ -29,7 +29,12 @@ export default function QuestionChart({
         margin={{ left: 0, right: 24, top: 4, bottom: 4 }}
       >
         <CartesianGrid horizontal={false} />
-        <XAxis type="number" tickLine={false} axisLine={false} />
+        <XAxis
+          type="number"
+          tickLine={false}
+          axisLine={false}
+          tickFormatter={number}
+        />
         <YAxis
           dataKey="name"
           type="category"

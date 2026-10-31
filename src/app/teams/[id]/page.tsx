@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { getAvailableSeasons, getTeamProfile } from "@/lib/nfl-server";
+import { getTeamProfile } from "@/lib/nfl-server";
 import { NflTeamProfile } from "@/components/nfl-team-profile";
 import {
   NflUnavailable,
@@ -8,26 +8,31 @@ import {
   type NflPageProps,
 } from "@/components/nfl-data-boundary";
 import { NflLoading } from "@/components/nfl-shared";
-import { validId } from "@/components/nfl-ui";
+import { footballTeamId } from "@/lib/football/ids";
 export const metadata = { title: "Team profile" };
 type Props = NflPageProps & { params: Promise<{ id: string }> };
 async function TeamContent({ params, searchParams }: Props) {
   const season = await readSeason(searchParams);
   const { id } = await params;
-  if (!validId(id)) notFound();
-  let profile, seasons;
+  let canonicalId;
   try {
-    [profile, seasons] = await Promise.all([
-      getTeamProfile(id, season),
-      getAvailableSeasons(),
-    ]);
+    canonicalId = footballTeamId(id);
+  } catch {
+    notFound();
+  }
+  let profile;
+  try {
+    profile = await getTeamProfile(canonicalId, season);
   } catch {
     return <NflUnavailable title="Team profile" />;
   }
   if (!profile) notFound();
   return (
     <div data-testid="team-content">
-      <NflTeamProfile profile={profile} seasons={seasons} />
+      <NflTeamProfile
+        profile={profile}
+        seasons={profile.seasons ?? [profile.season]}
+      />
     </div>
   );
 }

@@ -22,7 +22,7 @@ test("bounded literal search uses bind values, no LIKE wildcard expansion or SQL
     { query: "a", limit: 51 },
     { query: "a", offset: 4001 },
     { query: "a", offset: -1 },
-    { query: "a", season: 1921 },
+    { query: "a", season: 1919 },
     { query: "a", team: "21 OR 1=1" },
     { query: "x".repeat(129) },
   ])

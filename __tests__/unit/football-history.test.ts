@@ -76,7 +76,7 @@ function fixture(overrides = new Map<string, Record<string, unknown>[]>()) {
       if (sql.includes(".players WHERE id=$1 AND season=$2"))
         return { rows: values?.[1] === 2025 ? [{ payload: player }] : [] };
       if (sql.includes(".teams WHERE id=$1"))
-        return { rows: [{ payload: parsed.teams[0] }] };
+        return { rows: [{ season: 2025, payload: parsed.teams[0] }] };
       if (sql.includes("SELECT payload FROM") && sql.includes(".games"))
         return { rows: [{ payload: parsed.game }] };
       if (sql.includes("SELECT metrics,source_url"))
@@ -162,8 +162,11 @@ test("history overflow fails closed rather than silently presenting truncated ca
     expect(f.statements.at(-1)?.sql).toBe("ROLLBACK");
   }
 });
-test("missing requested season is null; empty observed history produces empty arrays", async () => {
-  expect(await fixture().store.getPlayerProfile("1", 2020)).toBeNull();
+test("missing requested player season explicitly falls back; empty observed history produces empty arrays", async () => {
+  expect(await fixture().store.getPlayerProfile("1", 2020)).toMatchObject({
+    player: { season: 2025 },
+    seasonFallback: { requested: 2020, selected: 2025 },
+  });
   const f = fixture(
     new Map([
       [PLAYER_GAMES_SQL, []],

@@ -27,7 +27,10 @@ import shutil
 import sys
 import uuid
 
+import nflverse_enrichment as enrichment
+
 ROOT = Path(__file__).resolve().parents[1]
+RAW_FORMAT_VERSION = 2
 CORE = {"schedules", "teams", "players", "rosters", "stats_player", "stats_team", "pbp"}
 # Verified 2026-10-31 against the public ESPN teams endpoint. These are NOT the
 # NFL/GSIS team_id column in teams_colors_logos. Relocations retain franchise IDs.
@@ -105,6 +108,15 @@ def variant(record):
     stem = re.sub(r"(?<!\d)(?:19|20)\d{2}(?!\d)", "year", Path(record["name"]).stem)
     return re.sub(r"[^a-z0-9_]+", "_", "__".join(
         [record["repository"], record["family"], stem]).lower())
+
+
+def raw_table_fingerprints(records):
+    grouped = collections.defaultdict(list)
+    for record in records:
+        for output in record["outputs"]:
+            grouped[variant(record)].append([record["id"], output["path"], output["sha256"], output["bytes"], output["rows"]])
+    return {name: hashlib.sha256(json.dumps({"format": RAW_FORMAT_VERSION, "files": sorted(files)},sort_keys=True).encode()).hexdigest()
+            for name,files in grouped.items()}
 
 
 def log(message):
@@ -192,7 +204,7 @@ def land_raw(db, records, raw_root, results):
             paths.add(path)
             if path.stat().st_size != output["bytes"] or sha(path) != output["sha256"]:
                 raise ValueError(f"Parquet integrity failure: {path}")
-            files.append((str(path), record["id"], output["rows"], output["bytes"], output["sha256"]))
+            files.append((output["path"], record["id"], output["rows"], output["bytes"], output["sha256"]))
     db.executemany("INSERT INTO nflverse_meta.assets VALUES (?,?,?,?,?,?,?,?,?)", assets)
     db.executemany("INSERT INTO nflverse_meta.files VALUES (?,?,?,?,?)", files)
     db.execute("CREATE TABLE nflverse_meta.metadata_files(path VARCHAR PRIMARY KEY, sha256 VARCHAR, content VARCHAR)")
@@ -203,9 +215,9 @@ def land_raw(db, records, raw_root, results):
     for table, members in sorted(groups.items()):
         file_list = [str((raw_root / output["path"]).resolve()) for r in members for output in r["outputs"]]
         db.execute(f"CREATE TABLE nflverse_raw.{ident(table)} AS SELECT p.* EXCLUDE(filename), "
-                   "f.asset_id AS _asset_id, p.filename AS _source_path "
+                   "f.asset_id AS _asset_id, f.path AS _source_path "
                    f"FROM read_parquet([{','.join(map(q,file_list))}], union_by_name=true, "
-                   "hive_partitioning=false, filename=true) p JOIN nflverse_meta.files f ON p.filename=f.path")
+                   f"hive_partitioning=false, filename=true) p JOIN nflverse_meta.files f ON p.filename={q(str(raw_root) + '/')}||f.path")
         check(db, f"raw_asset_counts:{table}", f"SELECT count(*) FROM (SELECT a.asset_id FROM "
               f"nflverse_meta.assets a LEFT JOIN nflverse_raw.{ident(table)} r ON r._asset_id=a.asset_id "
               f"WHERE a.variant={q(table)} GROUP BY a.asset_id,a.rows HAVING count(r._asset_id)<>a.rows)", results)
@@ -249,7 +261,7 @@ def build_serving(db, records, run_id, results):
                "SELECT a.* FROM a JOIN b USING(espn_id)")
     db.execute("CREATE TABLE nflverse_meta.exclusions(kind VARCHAR, season INTEGER, entity_id VARCHAR, reason VARCHAR, rows BIGINT)")
     db.execute("CREATE TABLE nflverse_meta.espn_identity_gaps AS SELECT 'player_identity' AS kind,NULL::INTEGER AS season,p.gsis_id AS entity_id,"
-               "CASE WHEN count(c.espn_id)=0 THEN 'no_real_espn_crosswalk_raw_only' ELSE 'ambiguous_crosswalk' END AS reason,1 AS rows "
+               "CASE WHEN count(c.espn_id)=0 THEN 'no_espn_alias' ELSE 'ambiguous_crosswalk' END AS reason,1 AS rows "
                "FROM players p LEFT JOIN nflverse_meta.player_crosswalk x USING(gsis_id) "
                "LEFT JOIN nflverse_meta.identity_candidates c USING(gsis_id) WHERE x.espn_id IS NULL GROUP BY p.gsis_id")
     db.execute("CREATE TEMP TABLE schedule AS SELECT s.*,s.game_id AS id,stype(game_type) AS season_type,"
@@ -269,7 +281,7 @@ def build_serving(db, records, run_id, results):
                "'completed',home_score IS NOT NULL AND away_score IS NOT NULL,"
                "'status',CASE WHEN home_score IS NOT NULL AND away_score IS NOT NULL THEN 'Final' ELSE 'Scheduled / result unavailable' END) AS payload "
                "FROM schedule WHERE id IS NOT NULL AND home_id IS NOT NULL AND away_id IS NOT NULL")
-    # Only schedule-backed seasons are served. Never infer current season from rosters.
+    # Game-backed team seasons; historical roster teams are added separately below.
     db.execute("CREATE TEMP TABLE team_seasons AS SELECT season,home_team AS abbr FROM games UNION SELECT season,away_team FROM games")
     db.execute("INSERT INTO football_staging.teams SELECT teamid(t.abbr),t.season,"
                "json_object('id',teamid(t.abbr),'name',r.team_name,'abbreviation',t.abbr,'conference',r.team_conf,"
@@ -287,29 +299,10 @@ def build_serving(db, records, run_id, results):
                "CASE WHEN id IS NULL THEN 'missing_native_player_id' WHEN serving_game_id IS NULL THEN 'no_serving_schedule' "
                "ELSE 'unmapped_team' END,count(*) FROM player_games "
                "WHERE id IS NULL OR serving_game_id IS NULL OR team_id IS NULL GROUP BY ALL")
-    db.execute("CREATE TEMP TABLE roster_candidates AS SELECT r.*,coalesce(playerid(r.gsis_id),CASE WHEN espn(r.espn_id) IS NOT NULL THEN 'espn-'||espn(r.espn_id) END) AS id,"
-               "teamid(r.team) AS team_id FROM rosters r LEFT JOIN nflverse_meta.player_crosswalk x USING(gsis_id)")
-    db.execute("INSERT INTO nflverse_meta.exclusions SELECT 'roster',season,coalesce(gsis_id,full_name,'NULL'),"
-               "CASE WHEN season NOT IN (SELECT season FROM games) THEN 'season_without_schedule' "
-               "WHEN id IS NULL THEN 'missing_native_player_id' ELSE 'unmapped_team' END,count(*) "
-               "FROM roster_candidates WHERE season NOT IN (SELECT season FROM games) OR id IS NULL OR team_id IS NULL GROUP BY ALL")
-    # Statistical participants absent from roster still get a real player dimension.
-    # Most recent roster week wins; latest observed game resolves traded-team ties.
     db.execute("CREATE TEMP TABLE latest_player_game AS SELECT * FROM player_games WHERE id IS NOT NULL AND serving_game_id IS NOT NULL "
                "QUALIFY row_number() OVER(PARTITION BY season,id ORDER BY week DESC,game_id DESC,team)=1")
-    db.execute("CREATE TEMP TABLE player_candidates AS SELECT r.id,r.season,coalesce(l.team_id,r.team_id) AS team_id,"
-               "r.full_name AS name,r.position,r.jersey_number AS jersey,"
-               "CASE WHEN r.height IS NOT NULL THEN (r.height//12)::VARCHAR||chr(39)||' '||(r.height%12)::VARCHAR||chr(34) END AS height,"
-               "r.weight,r.college,r.headshot_url AS headshot,r.status,coalesce(r.week,0) AS week,0 AS priority "
-               "FROM roster_candidates r LEFT JOIN latest_player_game l ON l.id=r.id AND l.season=r.season "
-               "WHERE r.id IS NOT NULL AND r.team_id IS NOT NULL AND r.season IN (SELECT season FROM games) "
-               "UNION ALL SELECT l.id,l.season,l.team_id,coalesce(l.player_display_name,p.display_name,l.player_name),"
-               "coalesce(l.position,p.position),try_cast(p.jersey_number AS INTEGER),"
-               "CASE WHEN p.height IS NOT NULL THEN (p.height//12)::VARCHAR||chr(39)||' '||(p.height%12)::VARCHAR||chr(34) END,"
-               "p.weight,p.college_name,coalesce(l.headshot_url,p.headshot),p.status,l.week,1 "
-               "FROM latest_player_game l LEFT JOIN players p ON p.gsis_id=l.player_id WHERE l.team_id IS NOT NULL")
-    db.execute("INSERT INTO football_staging.players SELECT id,season,team_id," + player_json() + ", 'roster',current_timestamp "
-               "FROM player_candidates QUALIFY row_number() OVER(PARTITION BY season,id ORDER BY priority,week DESC,team_id,name)=1")
+    enrichment.prepare(db)
+    enrichment.build_players(db, player_json)
     db.execute("INSERT INTO football_staging.game_players SELECT s.serving_game_id,s.season,stype(s.season_type),s.id,s.team_id,"
                "json_merge_patch(p.payload,json_object('team',s.team_id))," + metric_json() + " FROM player_games s "
                "JOIN football_staging.players p ON p.id=s.id AND p.season=s.season WHERE s.serving_game_id IS NOT NULL AND s.team_id IS NOT NULL")
@@ -317,6 +310,7 @@ def build_serving(db, records, run_id, results):
                " FROM stats_team s JOIN games g ON g.game_id=s.game_id WHERE teamid(s.team) IS NOT NULL")
     db.execute("INSERT INTO nflverse_meta.exclusions SELECT 'team_game',s.season,s.game_id||':'||s.team,'no_serving_schedule_or_team',1 "
                "FROM stats_team s LEFT JOIN games g ON g.game_id=s.game_id WHERE g.id IS NULL OR teamid(s.team) IS NULL")
+    enrichment.add_snaps(db)
     # Play IDs are source play IDs, not athlete/game identities; game_id scopes them.
     # Retain source score columns in private raw. Serve the authoritative schedule
     # result and flag disagreement rather than fill missing final scores with zero.
@@ -331,13 +325,14 @@ def build_serving(db, records, run_id, results):
                "FROM games g LEFT JOIN plays p ON p.game_id=g.game_id GROUP BY ALL")
     db.execute("INSERT INTO nflverse_meta.exclusions SELECT 'play_cap',season,nflverse_game_id,'bounded_first_1000_chronological_plays',"
                "source_plays-served_plays FROM nflverse_meta.play_coverage WHERE capped")
-    db.execute("CREATE TEMP TABLE sources AS SELECT g.season,to_json(list(json_object('name','nflverse '||a.family,"
-               "'url',a.source_url,'retrievedAt',a.retrieved_at::VARCHAR,'rows',a.rows,"
-               "'license','CC-BY-4.0; attribution: nflverse and original sources in retained release metadata. Images retain third-party rights.') "
-               "ORDER BY a.family,a.asset_id)) AS payload FROM (SELECT DISTINCT season FROM games) g "
+    db.execute("CREATE TEMP TABLE sources AS WITH inputs AS (SELECT g.season,a.asset_id FROM (SELECT DISTINCT season FROM games) g "
                "JOIN nflverse_meta.assets a ON a.repository='nflverse-data' JOIN nflverse_meta.serving_inputs i ON i.variant=a.variant "
-               "WHERE a.family IN ('players','teams','schedules') OR json_contains(a.record->'seasons',to_json(g.season)) GROUP BY g.season")
-    seasons = [r[0] for r in db.execute("SELECT DISTINCT season FROM games ORDER BY season").fetchall()]
+               "WHERE a.family IN ('players','teams','schedules') OR json_contains(a.record->'seasons',to_json(g.season)) "
+               "UNION SELECT season,asset_id FROM nflverse_meta.biography_provenance UNION SELECT season,_asset_id FROM snap_metrics) "
+               "SELECT i.season,to_json(list(DISTINCT json_object('name','nflverse '||a.family,'url',a.source_url,'retrievedAt',a.retrieved_at::VARCHAR,'rows',a.rows,"
+               "'license','CC-BY-4.0; attribution: nflverse and original sources in retained release metadata. Images retain third-party rights.'))) payload "
+               "FROM inputs i JOIN nflverse_meta.assets a USING(asset_id) GROUP BY i.season")
+    seasons = [r[0] for r in db.execute("SELECT season FROM games UNION SELECT season FROM football_staging.players ORDER BY season").fetchall()]
     for season in seasons:
         log(f"profiles + app models: {season}")
         db.execute(f"INSERT INTO football_staging.games WITH pp AS (SELECT p.game_id,"
@@ -369,7 +364,7 @@ def build_serving(db, records, run_id, results):
     db.execute("INSERT INTO football_staging.coverage WITH counts AS (SELECT s.season,s.season_type,count(*) AS expected,"
                "count(g.id) AS imported,count(*) FILTER(WHERE g.has_boxscore) AS boxes,count(*) FILTER(WHERE g.has_plays) AS plays "
                "FROM schedule s LEFT JOIN football_staging.games g ON g.id=s.id GROUP BY 1,2), "
-               "scope AS (SELECT DISTINCT season,t AS season_type FROM games CROSS JOIN unnest([1,2,3]) u(t)) "
+               "scope AS (SELECT DISTINCT season,t AS season_type FROM football_staging.players CROSS JOIN unnest([1,2,3]) u(t)) "
                "SELECT s.season,s.season_type,CASE WHEN c.expected IS NULL THEN 'unavailable' WHEN c.imported=c.expected "
                "AND c.boxes=c.expected AND c.plays=c.expected THEN 'complete' ELSE 'partial' END,c.expected,coalesce(c.imported,0),"
                "coalesce(c.boxes,0),coalesce(c.plays,0),current_timestamp FROM scope s LEFT JOIN counts c USING(season,season_type)")
@@ -393,6 +388,8 @@ def build_serving(db, records, run_id, results):
         "football_analytics.team_boxscore_metrics": "Canonical NFLverse WEEK team totals only; no overlapping summary variants. Additive fields only.",
     }.items():
         db.execute(f"COMMENT ON TABLE {table} IS {q(comment)}")
+    enrichment.enrich(db)
+    enrichment.finalize(db, results)
     check(db, "app_VALIDATE_SQL", app_validation, results)
     return seasons
 
@@ -405,12 +402,17 @@ def validate(db, results):
         "football_analytics.player_metrics": "season,season_type,player_id,category,key",
         "football_analytics.team_metrics": "season,season_type,team_id",
         "football_analytics.team_boxscore_metrics": "season,season_type,team_id,key",
+        "football_analytics.player_aliases": "alias_id",
+        "football_analytics.game_aliases": "alias_id",
+        "football_analytics.player_enrichment": "season,player_id",
+        "football_analytics.season_catalog": "season",
+        "football_analytics.team_players": "season,team_id,player_id",
     }
     for table, key in grains.items():
         check(db, "unique:" + table, f"SELECT count(*) FROM (SELECT {key} FROM {table} GROUP BY {key} HAVING count(*)>1)", results)
     queries = {
         "all_schedule_games_served": "SELECT abs((SELECT count(*) FROM games)-(SELECT count(*) FROM football_staging.games))",
-        "player_week_rows_accounted": "SELECT abs((SELECT count(*) FROM stats_player)-(SELECT count(*) FROM football_staging.game_players)-(SELECT coalesce(sum(rows),0) FROM nflverse_meta.exclusions WHERE kind='player_game'))",
+        "player_week_rows_accounted": "SELECT abs((SELECT count(*) FROM stats_player)-(SELECT count(*) FROM nflverse_meta.game_player_inputs WHERE source_kind='weekly_stats')-(SELECT coalesce(sum(rows),0) FROM nflverse_meta.exclusions WHERE kind='player_game'))",
         "team_week_rows_accounted": "SELECT abs((SELECT count(*) FROM stats_team)-(SELECT count(*) FROM football_staging.game_teams)-(SELECT coalesce(sum(rows),0) FROM nflverse_meta.exclusions WHERE kind='team_game'))",
         "weekly_schedule_context": "SELECT count(*) FROM player_games p JOIN games g ON g.id=p.serving_game_id WHERE p.season<>g.season OR p.week<>g.week OR stype(p.season_type)<>g.season_type",
         "passing_source_reconciliation": "SELECT count(*) FROM (SELECT s.season,s.id,sum(s.passing_yards) AS yards FROM player_games s JOIN football_staging.game_players p ON p.game_id=s.serving_game_id AND p.player_id=s.id AND p.team_id=s.team_id WHERE s.season_type='REG' GROUP BY s.season,s.id) s JOIN football_analytics.player_metrics m ON m.season=s.season AND m.player_id=s.id AND m.season_type=2 AND m.category='passing' AND m.key='passingYards' WHERE s.yards IS DISTINCT FROM m.value",
@@ -421,9 +423,9 @@ def validate(db, results):
         "game_player_team_membership": "SELECT count(*) FROM football_staging.game_players p JOIN football_staging.games g ON g.id=p.game_id WHERE p.team_id NOT IN (g.payload->>'homeTeam',g.payload->>'awayTeam')",
         "game_team_membership": "SELECT count(*) FROM football_staging.game_teams p LEFT JOIN football_staging.games g ON g.id=p.game_id AND g.season=p.season AND g.season_type=p.season_type WHERE g.id IS NULL OR p.team_id NOT IN (g.payload->>'homeTeam',g.payload->>'awayTeam')",
         "player_team_join": "SELECT count(*) FROM football_analytics.players p LEFT JOIN football_staging.teams t ON t.id=p.team_id AND t.season=p.season WHERE p.team_id IS NOT NULL AND t.id IS NULL",
-        "real_player_ids": "SELECT count(*) FROM football_analytics.players WHERE NOT regexp_full_match(id,'(00-[0-9]{7}|espn-[0-9]{1,12})')",
+        "real_player_ids": "SELECT count(*) FROM football_analytics.players WHERE NOT regexp_full_match(id,'(00-[0-9]{7}|espn-[0-9]{1,12}|pfr-[A-Za-z0-9]{1,20}|roster-[a-f0-9]{20})')",
         "real_game_ids": "SELECT count(*) FROM football_staging.games WHERE NOT regexp_full_match(id,'[0-9]{4}_[0-9]{2}_[A-Z]{2,3}_[A-Z]{2,3}')",
-        "team_colors": "SELECT count(*) FROM football_staging.teams WHERE NOT coalesce(regexp_full_match(payload->>'color','#[0-9A-Fa-f]{6}') AND regexp_full_match(payload->>'alternateColor','#[0-9A-Fa-f]{6}'),false)",
+        "team_colors": "SELECT count(*) FROM football_staging.teams WHERE NOT starts_with(id,'historical-') AND NOT coalesce(regexp_full_match(payload->>'color','#[0-9A-Fa-f]{6}') AND regexp_full_match(payload->>'alternateColor','#[0-9A-Fa-f]{6}'),false)",
         "dataset_player_cap": "SELECT count(*) FROM (SELECT season FROM football_analytics.players GROUP BY season HAVING count(*)>4000)",
         "dataset_team_cap": "SELECT count(*) FROM (SELECT season FROM football_staging.teams GROUP BY season HAVING count(*)>64)",
         "dataset_game_cap": "SELECT count(*) FROM (SELECT season FROM football_staging.games GROUP BY season HAVING count(*)>600)",
@@ -437,12 +439,29 @@ def validate(db, results):
         "unknown_rating_fantasy": "SELECT count(*) FROM football_analytics.players WHERE (payload->>'rating') IS NOT NULL OR (payload->>'fantasyPoints') IS NOT NULL",
         "unknown_stats_not_zero": "SELECT count(*) FROM football_analytics.players p WHERE NOT EXISTS (SELECT 1 FROM football_analytics.player_metrics m WHERE m.player_id=p.id AND m.season=p.season AND m.season_type=2 AND m.key='passingYards') AND (p.payload->>'passingYards') IS NOT NULL",
         "scheduled_scores_unknown": "SELECT count(*) FROM football_staging.games WHERE NOT completed AND ((payload->>'homeScore') IS NOT NULL OR (payload->>'awayScore') IS NOT NULL)",
-        "schedule_season_scope": "SELECT count(*) FROM football_analytics.players WHERE season NOT IN (SELECT season FROM football_staging.games)",
+        "catalog_season_scope": "SELECT count(*) FROM football_analytics.players WHERE season NOT IN (SELECT season FROM football_analytics.season_catalog)",
         "core_license_boundary": "SELECT count(*) FROM nflverse_meta.serving_inputs WHERE license<>'CC-BY-4.0'",
         "regular_player_aggregate_reconciliation": "SELECT count(*) FROM (SELECT season,player_id,sum(value) AS total FROM football_analytics.player_metrics WHERE season_type=2 AND key='passingYards' GROUP BY ALL) m JOIN football_analytics.players p ON p.id=m.player_id AND p.season=m.season WHERE try_cast(p.payload->>'passingYards' AS DOUBLE) IS DISTINCT FROM m.total",
+        "team_roster_cap": "SELECT count(*) FROM (SELECT season,team_id FROM football_analytics.team_players GROUP BY ALL HAVING count(*)>200)",
+        "player_alias_orphans": "SELECT count(*) FROM football_analytics.player_aliases a WHERE NOT EXISTS(SELECT 1 FROM football_analytics.players p WHERE p.id=a.player_id)",
+        "game_alias_orphans": "SELECT count(*) FROM football_analytics.game_aliases a WHERE NOT EXISTS(SELECT 1 FROM football_staging.games g WHERE g.id=a.game_id)",
+        "enrichment_orphans": "SELECT count(*) FROM football_analytics.player_enrichment e LEFT JOIN football_analytics.players p ON p.id=e.player_id AND p.season=e.season WHERE p.id IS NULL",
+        "enrichment_finite": "SELECT count(*) FROM football_analytics.player_enrichment e,json_each(e.metrics) j WHERE NOT coalesce(isfinite(try_cast(j.value->>'value' AS DOUBLE)),false)",
+        "enrichment_metric_cap": "SELECT count(*) FROM football_analytics.player_enrichment WHERE json_array_length(metrics)>200",
+        "enrichment_keys_unique": "SELECT count(*) FROM (SELECT player_id,season,j.value->>'category',j.value->>'key' FROM football_analytics.player_enrichment,json_each(metrics) j GROUP BY ALL HAVING count(*)>1)",
+        "summary_metric_cap": "SELECT count(*) FROM football_analytics.players WHERE json_array_length(payload->'summaryMetrics')>10",
+        "team_summary_metric_cap": "SELECT count(*) FROM football_analytics.team_players WHERE json_array_length(payload->'summaryMetrics')>10",
+        "master_state_season_scope": "SELECT count(*) FROM nflverse_meta.biography_provenance b JOIN mapped_players p ON p.resolved_id=b.player_id AND p._asset_id=b.asset_id WHERE b.family='players' AND b.field IN('jersey','status','team_id') AND b.season<>p.last_season",
+        "roster_identity_accounting": "SELECT count(*) FROM resolved_rosters r WHERE r.id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM football_analytics.players p WHERE p.id=r.id AND p.season=r.season)",
+        "historical_game_coverage": "SELECT count(*) FROM football_analytics.season_catalog s JOIN football_staging.coverage c USING(season) WHERE NOT s.has_schedule AND (c.status<>'unavailable' OR c.expected_games IS NOT NULL OR c.imported_games<>0)",
+        "team_payload_identity": "SELECT count(*) FROM football_analytics.team_players WHERE (payload->>'team') IS DISTINCT FROM team_id OR (payload->>'id') IS DISTINCT FROM player_id",
+        "snap_appearance_positive": "SELECT count(*) FROM nflverse_meta.game_player_inputs i JOIN matched_snaps s ON s.game_id=i.game_id AND s.player_id=i.player_id AND s.team_id=i.team_id WHERE i.source_kind='snap_counts' AND coalesce(s.offense_snaps,0)=0 AND coalesce(s.defense_snaps,0)=0 AND coalesce(s.st_snaps,0)=0",
         "wins_losses_ties": "SELECT count(*) FROM football_analytics.team_metrics WHERE games<>wins+losses+ties",
         "team_points_balance": "SELECT count(*) FROM (SELECT season,season_type FROM football_analytics.team_metrics GROUP BY ALL HAVING sum(points_for)<>sum(points_against))",
     }
+    for field in enrichment.STATS:
+        queries["team_stat_reconciliation:"+field] = (f"SELECT count(*) FROM football_analytics.team_players p LEFT JOIN team_player_stats s USING(season,team_id,player_id) "
+            f"WHERE try_cast(p.payload->>{q(field)} AS DOUBLE) IS DISTINCT FROM s.{ident(field)}")
     # A profile can contain hundreds of play descriptions. Multiple JSON path
     # extractions over 28 seasons can exceed even a 4GB cap. Filter a physical
     # season column before parsing JSON, so validation has bounded working memory.
@@ -501,7 +520,7 @@ def publish(args):
             raise ValueError("Manifest must contain unique completed assets only")
         if len(records) != manifest["planned_assets"] or sum(r["rows"] for r in records) != manifest["rows"]:
             raise ValueError("Manifest totals do not reconcile")
-        hashes = {"manifest": manifest_hash, "script": sha(__file__), "sql_contract": sha(ROOT / "src/lib/football/sql.ts"),
+        hashes = {"manifest": manifest_hash, "script": sha(__file__), "enrichment": sha(ROOT / "scripts/nflverse_enrichment.py"), "sql_contract": sha(ROOT / "src/lib/football/sql.ts"),
                   "types_contract": sha(ROOT / "src/lib/nfl-types.ts"), "store_contract": sha(ROOT / "src/lib/nfl-store.ts"),
                   "history_contract": sha(ROOT / "src/lib/football/history.ts")}
         run_id = hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()[:24]
@@ -534,10 +553,14 @@ def publish(args):
                 receipt = {"status": "passed", "publication": run_id, "created_at": dt.datetime.now(dt.timezone.utc).isoformat(),
                            "duckdb_version": duckdb.__version__, "input_hashes": hashes, "assets": len(records),
                            "parquet_files": sum(len(r["outputs"]) for r in records), "raw_rows": manifest["rows"],
+                           "raw_format_version": RAW_FORMAT_VERSION, "raw_table_fingerprints": raw_table_fingerprints(records),
                            "serving_seasons": seasons, "checks": results, "tables": inventory,
                            "source_retrieved_at": max(r["retrievals"][0]["retrieved_at"] for r in records),
                            "coverage": dict_rows(db, "SELECT * EXCLUDE(updated_at) FROM football_staging.coverage ORDER BY season,season_type"),
                            "exclusions": dict_rows(db, "SELECT kind,reason,sum(rows) AS rows FROM nflverse_meta.exclusions GROUP BY ALL ORDER BY 1,2"),
+                           "data_coverage": dict_rows(db, "SELECT * FROM nflverse_meta.publication_counts ORDER BY metric"),
+                           "biography_coverage": dict_rows(db, "SELECT * FROM nflverse_meta.coverage_audit ORDER BY season"),
+                           "source_usage": dict_rows(db, "SELECT * FROM nflverse_meta.source_usage ORDER BY repository,family,variant"),
                            "validation_warnings": dict_rows(db, "SELECT code,count(*) AS rows FROM football_staging.validations GROUP BY code ORDER BY code"),
                            "season_counts": dict_rows(db, "SELECT g.season,count(*) AS games,count(*) FILTER(WHERE completed) AS completed,"
                              "count(*) FILTER(WHERE has_boxscore) AS boxes,count(*) FILTER(WHERE has_plays) AS plays,"
@@ -548,7 +571,7 @@ def publish(args):
                 db.execute("CHECKPOINT")
                 db.close()
                 db = None
-                current_hashes = {"manifest": sha(manifest_path), "script": sha(__file__),
+                current_hashes = {"manifest": sha(manifest_path), "script": sha(__file__), "enrichment": sha(ROOT / "scripts/nflverse_enrichment.py"),
                     "sql_contract": sha(ROOT / "src/lib/football/sql.ts"), "types_contract": sha(ROOT / "src/lib/nfl-types.ts"),
                     "store_contract": sha(ROOT / "src/lib/nfl-store.ts"), "history_contract": sha(ROOT / "src/lib/football/history.ts")}
                 if current_hashes != hashes:
@@ -569,11 +592,11 @@ def publish(args):
                     "CC-BY-SA FTN/participation and fantasy rights-unverified sources NEVER feed serving.\n"
                     "- Public serving derives only from selected nflverse-data schedules, teams, players, rosters, stats_player WEEK, stats_team WEEK and PBP (CC-BY-4.0). "
                     "Retain attribution and image/trademark rights caveats.\n"
-                    "- Player IDs use native GSIS identifiers, with espn-<id> fallback for roster-only identities. Games use native NFLverse game IDs. "
+                    "- Player IDs prefer native GSIS, then safely crosswalked PFR/ESPN; roster- IDs are local deterministic identities from exact name+DOB or scoped source rows. Games use native NFLverse game IDs. "
                     "ESPN crosswalks remain metadata only, so missing/colliding ESPN IDs do not remove historical games or players.\n"
                     "- Team IDs use a verified ESPN crosswalk, NOT the raw NFL/GSIS team_id. Historical relocations share franchise IDs. "
-                    "Team names/colors/divisions are source snapshots, not reconstructed historical branding/alignment.\n"
-                    "- Only schedule-backed seasons serve. Season selection in nfl-store.ts already comes from games, not max roster year.\n"
+                    "Historical roster-only teams use historical- source-abbreviation IDs, without asserted modern-franchise continuity. Names/colors/divisions are source snapshots.\n"
+                    "- Observed roster seasons also serve through season_catalog. Pre-schedule seasons have unavailable game coverage and unknown game totals; no schedule is fabricated.\n"
                     "- Profile plays are chronological, at most 1000; any truncation is audited. Scores come from schedules; PBP disagreement is audited. "
                     "Missing metrics stay null, never synthetic zero. Player categories without activity are absent; within active categories observed zero components remain zero.\n"
                     "- Missing PRE/unpublished POST coverage has expected_games=NULL and status=unavailable. "

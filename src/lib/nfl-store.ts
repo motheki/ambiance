@@ -12,6 +12,7 @@ import type {
   FootballMetric,
   GameProfile,
   NflDataset,
+  NflDirectory,
   NflGame,
   NflPlayer,
   NflSource,
@@ -21,9 +22,10 @@ import type {
   PlayerSearchResult,
   TeamProfile,
 } from "./nfl-types";
-import { footballId } from "./football/ids";
+import { footballId, footballTeamId } from "./football/ids";
 import { ANALYTICS, STAGE } from "./football/sql";
 import { passerRating } from "./football/parse";
+import { contextMetrics, relevantMetrics } from "./football/position-metrics";
 import { normalizePlayerSearch, playerSearchPlan } from "./football/queries";
 import {
   CAREER_METRICS_SQL,
@@ -57,17 +59,39 @@ export function createNflStore(
   options: { environment?: Environment; clientFactory?: ClientFactory } = {},
 ) {
   const operation = createConnection(options);
+  // Catalog results live only for this transaction, never across publications.
+  const capabilities = new WeakMap<SqlClient, Set<string>>();
+  async function hasAnalyticsTable(client: SqlClient, table: string) {
+    if (!capabilities.has(client)) await ready(client);
+    return capabilities.get(client)?.has(table) ?? false;
+  }
   async function ready(client: SqlClient) {
+    const known = capabilities.get(client);
+    if (known) return known.has("players");
     const { rows } = await client.query(
-      `SELECT count(*) AS count FROM duckdb_tables() WHERE database_name='my_db' AND schema_name='football_analytics' AND table_name='players'`,
+      `SELECT count(*) FILTER (WHERE table_name='players') AS count,to_json(list(table_name)) AS tables FROM duckdb_tables() WHERE database_name='my_db' AND schema_name='football_analytics'`,
     );
-    return Number(rows[0]?.count) === 1;
+    const exists = Number(rows[0]?.count) === 1;
+    capabilities.set(
+      client,
+      new Set(
+        rows[0]?.tables
+          ? (decode<string[]>(rows[0].tables) ?? [])
+          : exists
+            ? ["players"]
+            : [],
+      ),
+    );
+    return exists;
   }
   async function seasons(client: SqlClient): Promise<number[]> {
     if (!(await ready(client))) return [];
+    const relation = capabilities.get(client)?.has("season_catalog")
+      ? `${ANALYTICS}.season_catalog`
+      : `(SELECT season FROM ${STAGE}.games UNION ALL SELECT season FROM ${ANALYTICS}.players)`;
     return (
       await client.query(
-        `SELECT DISTINCT season FROM ${STAGE}.games ORDER BY season DESC LIMIT 110`,
+        `SELECT DISTINCT season FROM ${relation} ORDER BY season DESC LIMIT 110`,
       )
     ).rows.map((r) => Number(r.season));
   }
@@ -107,6 +131,15 @@ export function createNflStore(
     client: SqlClient,
     season: number,
   ): Promise<NflSource[]> {
+    if (await hasAnalyticsTable(client, "season_catalog")) {
+      const catalog = (
+        await client.query(
+          `SELECT sources FROM ${ANALYTICS}.season_catalog WHERE season=$1 LIMIT 1`,
+          [season],
+        )
+      ).rows[0];
+      if (catalog) return decode<NflSource[]>(catalog.sources);
+    }
     const row = (
       await client.query(
         `SELECT profile->'sources' AS sources FROM ${STAGE}.games WHERE season=$1 ORDER BY observed_at DESC,id LIMIT 1`,
@@ -134,12 +167,73 @@ export function createNflStore(
     }));
   }
   const scoped = <T>(work: (client: SqlClient) => Promise<T>) =>
-    operation((client, database) => {
+    operation(async (client, database) => {
       if (database !== "my_db") throw new NflError("INVALID_DATABASE");
-      return atomic(client, () => work(client));
+      try {
+        return await atomic(client, () => work(client));
+      } finally {
+        capabilities.delete(client);
+      }
     });
   return {
     getAvailableSeasons: () => scoped(seasons),
+    async getTeams(season: number): Promise<NflTeam[]> {
+      validateNflSeason(season);
+      return scoped(async (client) => {
+        if (!(await ready(client))) return [];
+        const { rows } = await client.query(
+          `SELECT payload FROM ${STAGE}.teams WHERE season=$1 ORDER BY id LIMIT 65`,
+          [season],
+        );
+        if (rows.length > 64) throw new NflError("PROJECTION_LIMIT");
+        return rows.map((row) => decode<NflTeam>(row.payload));
+      });
+    },
+    async getTeam(id: string, season: number): Promise<NflTeam | null> {
+      id = footballTeamId(id);
+      validateNflSeason(season);
+      return scoped(async (client) => {
+        if (!(await ready(client))) return null;
+        const row = (
+          await client.query(
+            `SELECT payload FROM ${STAGE}.teams WHERE id=$1 AND season=$2 LIMIT 1`,
+            [id, season],
+          )
+        ).rows[0];
+        return row ? decode<NflTeam>(row.payload) : null;
+      });
+    },
+    async getDirectory(
+      requested?: number,
+      kind: "teams" | "games" = "games",
+    ): Promise<NflDirectory | null> {
+      if (requested !== undefined) validateNflSeason(requested);
+      return scoped(async (client) => {
+        const { season, available } = await selected(client, requested);
+        if (season === undefined) return null;
+        const teams = await client.query(
+          `SELECT payload FROM ${STAGE}.teams WHERE season=$1 ORDER BY id LIMIT 65`,
+          [season],
+        );
+        const games =
+          kind === "games"
+            ? await client.query(
+                `SELECT payload FROM ${STAGE}.games WHERE season=$1 ORDER BY payload->>'date',id LIMIT 601`,
+                [season],
+              )
+            : { rows: [] };
+        if (teams.rows.length > 64 || games.rows.length > 600)
+          throw new NflError("PROJECTION_LIMIT");
+        return {
+          season,
+          seasons: available,
+          teams: teams.rows.map((row) => decode<NflTeam>(row.payload)),
+          games: games.rows.map((row) => decode<NflGame>(row.payload)),
+          coverage: await coverage(client, season),
+          sources: await sources(client, season),
+        };
+      });
+    },
     getCoverage: (season: number) => {
       validateNflSeason(season);
       return scoped((c) => coverage(c, season));
@@ -208,16 +302,29 @@ export function createNflStore(
       if (requested !== undefined) validateNflSeason(requested);
       return scoped(async (client) => {
         if (!(await ready(client))) return null;
-        const history = await client.query(PLAYER_SEASONS_SQL, [id]);
+        let history = await client.query(PLAYER_SEASONS_SQL, [id]);
+        if (
+          !history.rows.length &&
+          (await hasAnalyticsTable(client, "player_aliases"))
+        ) {
+          const aliases = await client.query(
+            `SELECT DISTINCT player_id FROM ${ANALYTICS}.player_aliases WHERE alias_id=$1 LIMIT 2`,
+            [id],
+          );
+          if (aliases.rows.length === 1) {
+            id = String(aliases.rows[0].player_id);
+            history = await client.query(PLAYER_SEASONS_SQL, [id]);
+          }
+        }
         if (history.rows.length > 110) throw new NflError("PROJECTION_LIMIT");
         const years = history.rows.map((r) => Number(r.season));
-        const season = requested ?? years[0];
+        const season =
+          requested !== undefined && years.includes(requested)
+            ? requested
+            : years[0];
         if (season === undefined) return null;
-        const row = await client.query(
-          `SELECT payload FROM ${ANALYTICS}.players WHERE id=$1 AND season=$2 LIMIT 1`,
-          [id, season],
-        );
-        if (!row.rows.length) return null;
+        const row = history.rows.find((r) => Number(r.season) === season)!;
+        const player = players([row])[0];
         const games = await client.query(
           `SELECT payload FROM ${STAGE}.games WHERE season=$1 AND id IN (SELECT game_id FROM ${STAGE}.game_players WHERE player_id=$2 AND season=$1) ORDER BY payload->>'date',id LIMIT 40`,
           [season, id],
@@ -233,7 +340,7 @@ export function createNflStore(
             gameId: String(r.game_id),
             date: String(r.date),
             season: Number(r.season),
-            metrics,
+            metrics: relevantMetrics(metrics, player.position),
           };
         });
         const official = (
@@ -250,7 +357,7 @@ export function createNflStore(
         ).rows[0];
         const provenance: NflSource[] = observedSources
           ? decode<NflSource[]>(observedSources.sources)
-          : [];
+          : await sources(client, season);
         const metrics = await playerMetrics(client, id, season);
         const passing = [
           "completions",
@@ -292,14 +399,43 @@ export function createNflStore(
               "ESPN upstream observations; no redistribution license asserted.",
           });
         }
+        if (await hasAnalyticsTable(client, "player_enrichment")) {
+          const enrichment = (
+            await client.query(
+              `SELECT metrics,sources FROM ${ANALYTICS}.player_enrichment WHERE player_id=$1 AND season=$2 LIMIT 1`,
+              [id, season],
+            )
+          ).rows[0];
+          if (enrichment) {
+            const extra = decode<FootballMetric[]>(enrichment.metrics);
+            if (extra.length > 200) throw new NflError("PROJECTION_LIMIT");
+            // These include non-additive rates and career draft/combine context.
+            // Never feed them into the additive career query above.
+            metrics.push(...extra);
+            const seen = new Set(provenance.map((source) => source.url));
+            for (const source of decode<NflSource[]>(enrichment.sources)) {
+              if (!seen.has(source.url)) provenance.push(source);
+              seen.add(source.url);
+            }
+          }
+        }
         return {
-          player: players(row.rows)[0],
+          player,
+          ...(requested !== undefined && requested !== season
+            ? { seasonFallback: { requested, selected: season } }
+            : {}),
           seasons: years,
           seasonStats: players(history.rows),
           gameStats,
-          careerMetrics: metricRows(career.rows),
+          careerMetrics: relevantMetrics(
+            metricRows(career.rows),
+            player.position,
+          ),
           careerCoverage: "partial",
-          metrics,
+          metrics: [
+            ...relevantMetrics(metrics, player.position),
+            ...contextMetrics(metrics),
+          ],
           games: games.rows.map((r) => decode<NflGame>(r.payload)),
           coverage: await coverage(client, season),
           sources: provenance,
@@ -310,22 +446,29 @@ export function createNflStore(
       id: string,
       requested?: number,
     ): Promise<TeamProfile | null> {
-      footballId(id);
+      id = footballTeamId(id);
       if (requested !== undefined) validateNflSeason(requested);
       return scoped(async (client) => {
-        const { season } = await selected(client, requested);
-        if (season === undefined) return null;
-        const row = (
+        if (!(await ready(client))) return null;
+        const records = (
           await client.query(
-            `SELECT payload FROM ${STAGE}.teams WHERE id=$1 AND season=$2 LIMIT 1`,
-            [id, season],
+            `SELECT season,payload FROM ${STAGE}.teams WHERE id=$1 ORDER BY season DESC LIMIT 111`,
+            [id],
           )
-        ).rows[0];
+        ).rows;
+        if (records.length > 110) throw new NflError("PROJECTION_LIMIT");
+        const row =
+          records.find((r) => Number(r.season) === requested) ?? records[0];
         if (!row) return null;
+        const season = Number(row.season);
+        const teamScoped = await hasAnalyticsTable(client, "team_players");
         const p = await client.query(
-          `SELECT payload FROM ${ANALYTICS}.players WHERE team_id=$1 AND season=$2 ORDER BY name_key,id LIMIT 200`,
+          teamScoped
+            ? `SELECT payload FROM ${ANALYTICS}.team_players WHERE team_id=$1 AND season=$2 ORDER BY payload->>'name',player_id LIMIT 201`
+            : `SELECT payload FROM ${ANALYTICS}.players WHERE team_id=$1 AND season=$2 ORDER BY name_key,id LIMIT 201`,
           [id, season],
         );
+        if (p.rows.length > 200) throw new NflError("PROJECTION_LIMIT");
         const g = await client.query(
           `SELECT payload FROM ${STAGE}.games WHERE season=$1 AND ((payload->>'homeTeam')=$2 OR (payload->>'awayTeam')=$2) ORDER BY payload->>'date',id LIMIT 40`,
           [season, id],
@@ -361,16 +504,23 @@ export function createNflStore(
         return {
           team: decode<NflTeam>(row.payload),
           season,
+          seasons: records.map((record) => Number(record.season)),
+          ...(requested !== undefined && requested !== season
+            ? { seasonFallback: { requested, selected: season } }
+            : {}),
           seasonHistory: history.rows.map((r) => ({
             season: Number(r.season),
             metrics: recordMetrics(r),
           })),
           historyCoverage: "partial",
+          rosterStatsScope: teamScoped ? "team" : "season",
           players: players(p.rows),
           games: g.rows.map((r) => decode<NflGame>(r.payload)),
           metrics,
           coverage: await coverage(client, season),
-          sources: provenance ? decode<NflSource[]>(provenance.sources) : [],
+          sources: provenance
+            ? decode<NflSource[]>(provenance.sources)
+            : await sources(client, season),
         };
       });
     },
@@ -378,12 +528,25 @@ export function createNflStore(
       footballId(id);
       return scoped(async (client) => {
         if (!(await ready(client))) return null;
-        const row = (
+        let row = (
           await client.query(
             `SELECT profile FROM ${STAGE}.games WHERE id=$1 LIMIT 1`,
             [id],
           )
         ).rows[0];
+        if (!row && (await hasAnalyticsTable(client, "game_aliases"))) {
+          const aliases = await client.query(
+            `SELECT DISTINCT game_id FROM ${ANALYTICS}.game_aliases WHERE alias_id=$1 LIMIT 2`,
+            [id],
+          );
+          if (aliases.rows.length === 1)
+            row = (
+              await client.query(
+                `SELECT profile FROM ${STAGE}.games WHERE id=$1 LIMIT 1`,
+                [String(aliases.rows[0].game_id)],
+              )
+            ).rows[0];
+        }
         if (!row) return null;
         const profile = decode<GameProfile>(row.profile);
         if (profile.plays.length > 1000 || profile.playerStats.length > 200)
@@ -392,7 +555,10 @@ export function createNflStore(
         return {
           game: profile.game,
           teams: profile.teams,
-          playerStats: profile.playerStats,
+          playerStats: profile.playerStats.map((row) => ({
+            ...row,
+            metrics: relevantMetrics(row.metrics, row.player.position),
+          })),
           teamStats: profile.teamStats,
           plays: profile.plays,
           sources: profile.sources,

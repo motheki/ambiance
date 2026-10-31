@@ -13,6 +13,7 @@ import {
   CoverageNote,
   Metrics,
   Schedule,
+  SeasonFallback,
 } from "@/components/nfl-shared";
 import { SeasonPicker } from "@/components/season-picker";
 import { NflTrends } from "@/components/nfl-trends";
@@ -21,8 +22,12 @@ import {
   playerGameSeries,
   playerMetrics,
 } from "@/components/nfl-series";
-import { teamStyle, teamHref } from "@/components/nfl-ui";
+import { teamStyle, teamHref, height, number } from "@/components/nfl-ui";
 import { SourceNotes } from "@/components/nfl-sources";
+import {
+  contextMetrics,
+  relevantMetrics,
+} from "@/lib/football/position-metrics";
 export function NflPlayerProfile({
   profile,
   team,
@@ -31,6 +36,7 @@ export function NflPlayerProfile({
   team?: NflTeam | null;
 }) {
   const p = profile.player;
+  const background = contextMetrics(profile.metrics);
   const recent = [...profile.games]
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, 5);
@@ -42,6 +48,7 @@ export function NflPlayerProfile({
       >
         ← All players
       </Link>
+      <SeasonFallback value={profile.seasonFallback} />
       <Card className="profile-card">
         <CardHeader>
           <CardDescription>PLAYER PROFILE / {p.season}</CardDescription>
@@ -78,8 +85,8 @@ export function NflPlayerProfile({
         <CardContent>
           <dl className="grid grid-cols-2 gap-5 text-sm sm:grid-cols-4">
             {[
-              ["Height", p.height],
-              ["Weight", p.weight === null ? null : `${p.weight} lb`],
+              ["Height", height(p.height)],
+              ["Weight", p.weight === null ? null : `${number(p.weight)} lb`],
               ["College", p.college],
               ["Season", p.season],
             ].map(([label, value]) => (
@@ -100,7 +107,7 @@ export function NflPlayerProfile({
         />
       </div>
       <Metrics
-        metrics={playerMetrics(p)}
+        metrics={playerMetrics(p, profile.metrics)}
         title={`${p.season} at a glance`}
         description="Observed regular-season totals"
       />
@@ -119,23 +126,30 @@ export function NflPlayerProfile({
       <NflTrends
         title="Career, season by season"
         description="Available regular-season totals · Partial career coverage"
-        series={careerSeries(profile.seasonStats ?? [])}
+        series={careerSeries(profile.seasonStats ?? [], p.position)}
       />
       <Metrics
         title="Career totals"
         description="Observed regular-season totals · Not a complete career"
-        metrics={profile.careerMetrics ?? []}
+        metrics={relevantMetrics(profile.careerMetrics ?? [], p.position)}
       />
       <Metrics
         title="Season detail"
-        description="Available metrics; observed totals and source season totals are labeled separately."
-        metrics={profile.metrics}
+        description={`Statistics for ${p.position || "this position"} · Observed and source season totals are labeled separately.`}
+        metrics={relevantMetrics(profile.metrics, p.position)}
       />
       <Schedule
         title="Recent appearances"
         games={recent}
         teams={team ? [team] : []}
       />
+      {background.length > 0 && (
+        <Metrics
+          title="Draft & combine"
+          description="Career entry and testing context · Event years and units are shown separately from season performance"
+          metrics={background}
+        />
+      )}
       <SourceNotes sources={profile.sources} />
     </div>
   );
