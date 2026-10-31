@@ -12,6 +12,11 @@ const nextConfig: NextConfig = {
       },
       {
         protocol: "https",
+        hostname: "static.www.nfl.com",
+        pathname: "/image/upload/**",
+      },
+      {
+        protocol: "https",
         hostname: "a.espncdn.com",
         pathname: "/i/teamlogos/nfl/**",
       },
