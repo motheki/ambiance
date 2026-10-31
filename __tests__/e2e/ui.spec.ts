@@ -710,7 +710,7 @@ test("fixture profiles remain usable at mobile widths in both themes", async ({
   }
 });
 
-test("game records separate future fixtures, completed results, and unresolved past games", async ({
+test("games default to recent weekly scores and toggle to the next schedule", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -719,31 +719,64 @@ test("game records separate future fixtures, completed results, and unresolved p
     name: "Upcoming games",
     exact: true,
   });
-  const previous = page.getByRole("region", {
-    name: "Previous games",
-    exact: true,
-  });
+  const scores = page.getByRole("region", { name: "Scores", exact: true });
   const unresolved = page.getByRole("region", {
     name: "Results unavailable",
     exact: true,
   });
+  const scoresToggle = page.getByRole("button", {
+    name: "Scores",
+    exact: true,
+  });
+  const scheduleToggle = page.getByRole("button", {
+    name: "Schedule",
+    exact: true,
+  });
+  await expect(scoresToggle).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    scores.getByRole("link", { name: "Game details" }),
+  ).toHaveAttribute("href", "/games/99016");
+  await expect(upcoming).toHaveCount(0);
+  await expect(page.getByLabel("Season type", { exact: true })).toHaveValue(
+    "POST",
+  );
+  await expect(page.getByLabel("Week", { exact: true })).toHaveCount(0);
+
+  await scheduleToggle.click();
+  await expect(scheduleToggle).toHaveAttribute("aria-pressed", "true");
   await expect(
     upcoming.getByRole("link", { name: "Game preview" }),
   ).toHaveAttribute("href", "/games/99099");
-  await expect(
-    previous.getByRole("link", { name: "Game details" }),
-  ).toHaveCount(6);
+  await expect(scores).toHaveCount(0);
+  await expect(unresolved).toHaveCount(0);
+  // Clicking the selected mode must not leave the view without a selection.
+  await scheduleToggle.click();
+  await expect(scheduleToggle).toHaveAttribute("aria-pressed", "true");
+
+  await scoresToggle.click();
+  await expect(scores.getByRole("link", { name: "Game details" })).toHaveCount(
+    1,
+  );
+  await page.getByLabel("Season type", { exact: true }).selectOption("");
+  await expect(scores.getByRole("link", { name: "Game details" })).toHaveCount(
+    6,
+  );
   await expect(
     unresolved.getByRole("link", { name: "Game details" }),
   ).toHaveAttribute("href", "/games/99015");
-  await page.getByLabel("Season type", { exact: true }).selectOption("POST");
+  await page.getByLabel("Week", { exact: true }).selectOption("2");
   await expect(
-    page.getByRole("region", { name: "Upcoming games", exact: true }),
-  ).toHaveCount(0);
-  await expect(page.getByLabel("Week", { exact: true })).toHaveCount(0);
+    scores.getByRole("link", { name: "Game details" }),
+  ).toHaveAttribute("href", "/games/99011");
+  await scheduleToggle.click();
   await expect(
-    previous.getByRole("link", { name: "Game details" }),
-  ).toHaveCount(1);
+    upcoming.getByRole("link", { name: "Game preview" }),
+  ).toHaveAttribute("href", "/games/99099");
+  await scoresToggle.click();
+  await expect(page.getByLabel("Week", { exact: true })).toHaveValue("2");
+  await expect(
+    scores.getByRole("link", { name: "Game details" }),
+  ).toHaveAttribute("href", "/games/99011");
   for (const control of await page
     .locator("main select, main button, header nav a")
     .all()) {
