@@ -77,10 +77,14 @@ async function FixtureContent({
   return (
     <>
       <section aria-label="Test player profile">
-        <NflPlayerProfile profile={playerProfile} team={home} />
+        <NflPlayerProfile profile={playerProfile} teams={[home, away]} />
       </section>
       <section aria-label="Test team profile">
-        <NflTeamProfile profile={teamProfile} seasons={[2026, 2025, 2024]} />
+        <NflTeamProfile
+          profile={teamProfile}
+          teams={[home, away]}
+          seasons={[2026, 2025, 2024]}
+        />
       </section>
       <section aria-label="Test game profile">
         <NflGameProfile profile={gameProfile} />

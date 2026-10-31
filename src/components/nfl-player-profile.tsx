@@ -30,14 +30,15 @@ import {
 } from "@/lib/football/position-metrics";
 export function NflPlayerProfile({
   profile,
-  team,
+  teams,
   asOfDate,
 }: {
   profile: PlayerProfile;
-  team?: NflTeam | null;
+  teams: NflTeam[];
   asOfDate?: string;
 }) {
   const p = profile.player;
+  const team = teams.find((candidate) => candidate.id === p.team);
   const background = contextMetrics(profile.metrics);
   const advanced = advancedMetrics(profile.metrics, p.position);
   const seasonDetail = orderMetrics(
@@ -162,7 +163,7 @@ export function NflPlayerProfile({
         asOfDate={asOfDate}
         title="Recent appearances"
         games={recent}
-        teams={team ? [team] : []}
+        teams={teams}
       />
       {background.length > 0 && (
         <Metrics

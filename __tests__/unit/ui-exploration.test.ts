@@ -169,7 +169,7 @@ describe("relevant, complete football exploration", () => {
             prefetch() {},
           },
         },
-        h(NflPlayerProfile, { profile, team: home }),
+        h(NflPlayerProfile, { profile, teams: [home, away] }),
       ),
     );
     expect(html.indexOf("Advanced statistics")).toBeLessThan(
