@@ -1,26 +1,24 @@
-import { motherduck } from "../../../lib/motherduck-server";
-import {
-  errorResponse,
-  jsonResponse,
-  readJson,
-} from "../../../lib/motherduck-http";
+/** Retired public endpoint. Historical private records are left untouched. */
+function gone(): Response {
+  return Response.json(
+    { code: "GONE", message: "The public draft API has been retired." },
+    {
+      status: 410,
+      headers: {
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+      },
+    },
+  );
+}
 
-/** Capability only in the JSON body, never URLs, cookies, headers, or logs. */
-export async function POST(request: Request): Promise<Response> {
-  try {
-    const { secret } = await readJson(request);
-    return jsonResponse(await motherduck.getDraft(secret));
-  } catch (error) {
-    return errorResponse(error);
-  }
-}
-export async function PUT(request: Request): Promise<Response> {
-  try {
-    const { secret, state, expectedRevision } = await readJson(request);
-    return jsonResponse(
-      await motherduck.saveDraft(secret, state, expectedRevision),
-    );
-  } catch (error) {
-    return errorResponse(error);
-  }
-}
+// No request/body parsing, capability handling, database imports, or mutations.
+export {
+  gone as GET,
+  gone as POST,
+  gone as PUT,
+  gone as PATCH,
+  gone as DELETE,
+  gone as HEAD,
+  gone as OPTIONS,
+};

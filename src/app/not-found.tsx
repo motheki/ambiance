@@ -1,18 +1,51 @@
-import Link from "next/link";
+/* eslint-disable @next/next/no-html-link-for-pages -- Recovery must discard retained same-path not-found state, including invalid season queries. */
 import { buttonVariants } from "@/components/ui/button";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@/components/ui/empty";
+
 export default function NotFound() {
   return (
-    <section className="py-20 text-center">
-      <p className="font-mono text-sm text-primary">404 / OUT OF BOUNDS</p>
-      <h1 className="my-4 text-3xl font-semibold">
-        This page isn’t on the board.
-      </h1>
-      <p className="mb-7 text-muted-foreground">
-        Head back to the draft room to make your next pick.
-      </p>
-      <Link href="/" className={buttonVariants()}>
-        Back to draft room
-      </Link>
+    <section data-testid="nfl-not-found" className="py-12">
+      <Empty>
+        <EmptyHeader>
+          <EmptyTitle>
+            <h1>Page, player, or season not found.</h1>
+          </EmptyTitle>
+          <EmptyDescription>
+            That page or player is not in the selected public dataset, or the
+            season query is invalid. Supported seasons are 2025 and 2026; use a
+            single four-digit season value. We do not substitute another player
+            or season.
+          </EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <a href="/" className={buttonVariants()}>
+            Back to NFL explorer
+          </a>
+          <div className="flex flex-wrap justify-center gap-3">
+            <a
+              href="/?season=2025"
+              className={buttonVariants({ variant: "outline" })}
+            >
+              2025 season
+            </a>
+            <a
+              href="/?season=2026"
+              className={buttonVariants({ variant: "outline" })}
+            >
+              2026 season
+            </a>
+            <a href="/sources" className={buttonVariants({ variant: "ghost" })}>
+              Data sources
+            </a>
+          </div>
+        </EmptyContent>
+      </Empty>
     </section>
   );
 }

@@ -1,4 +1,5 @@
-import { BoardSkeleton } from "@/components/board-primitives";
+import { NflLoading } from "@/components/nfl-data-boundary";
+
 export default function Loading() {
-  return <BoardSkeleton />;
+  return <NflLoading title="NFL explorer" />;
 }

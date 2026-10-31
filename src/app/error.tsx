@@ -1,5 +1,7 @@
 "use client";
+
 import Link from "next/link";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 
 export default function ErrorPage({
@@ -10,27 +12,36 @@ export default function ErrorPage({
 }) {
   return (
     <section
-      role="alert"
-      className="mx-auto max-w-xl rounded-xl border bg-card p-8"
+      data-testid="nfl-route-error"
+      className="mx-auto flex max-w-xl flex-col gap-6 py-12"
     >
-      <p className="text-xs uppercase tracking-widest text-destructive">
-        Connection interrupted
-      </p>
-      <h1 className="mt-3 text-2xl font-semibold">
-        The board could not be loaded.
+      <h1 className="text-3xl font-semibold tracking-tight">
+        NFL data could not be displayed.
       </h1>
-      <p className="my-5 text-sm leading-6 text-muted-foreground">
-        Your saved draft has not been reset. Check your connection and
-        MotherDuck configuration, then try again. No substitute data is
-        displayed.
-      </p>
-      <div className="flex gap-3">
+      <Alert variant="destructive">
+        <AlertTitle>Please try again</AlertTitle>
+        <AlertDescription>
+          This page is temporarily unavailable. No substitute statistics are
+          displayed. You can retry or read about the public data sources and
+          methodology.
+        </AlertDescription>
+      </Alert>
+      <div className="flex flex-wrap gap-3">
         <Button onClick={reset}>Try again</Button>
+        <Link href="/" className={buttonVariants({ variant: "outline" })}>
+          NFL explorer
+        </Link>
         <Link
-          href="/methodology"
+          href="/sources"
           className={buttonVariants({ variant: "outline" })}
         >
-          Read methodology
+          Data sources
+        </Link>
+        <Link
+          href="/methodology"
+          className={buttonVariants({ variant: "ghost" })}
+        >
+          Methodology
         </Link>
       </div>
     </section>

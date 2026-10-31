@@ -9,6 +9,7 @@ export default defineConfig([
     ".next-test/**",
     ".next-preview/**",
     "data/**",
+    "public/duckdb/**",
     "convex/_generated/**",
     "next-env.d.ts",
   ]),
