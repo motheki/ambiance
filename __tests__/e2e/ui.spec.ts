@@ -31,6 +31,16 @@ test.beforeEach(async ({ page }) => {
   });
   await page.route("**/*", (route) => {
     const url = new URL(route.request().url());
+    // Synthetic avatar response: never fetch a provider image in fixture tests.
+    if (
+      url.pathname === "/_next/image" &&
+      url.searchParams.get("url")?.includes("/ambiance-test-only/")
+    ) {
+      return route.fulfill({
+        contentType: "image/svg+xml",
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="tan"/></svg>',
+      });
+    }
     return url.hostname === "127.0.0.1"
       ? route.continue()
       : route.abort("blockedbyclient");
@@ -546,6 +556,55 @@ test("game comparison switches metrics, preserves missing versus zero, exposes b
   await expect(
     comparison.getByRole("group", { name: "Touchdowns team comparison" }),
   ).toBeVisible();
+  const boxScore = game.getByRole("region", {
+    name: "Player box score",
+    exact: true,
+  });
+  const awayStats = boxScore.getByRole("region", {
+    name: "TEST Away Club player statistics",
+  });
+  const homeStats = boxScore.getByRole("region", {
+    name: "TEST Home Club player statistics",
+  });
+  await expect(boxScore.getByRole("heading", { level: 3 })).toHaveText([
+    "TEST Away Club",
+    "TEST Home Club",
+    "Unassigned players",
+  ]);
+  await expect(awayStats.locator("summary")).toContainText(
+    "TEST Away Receiver",
+  );
+  await expect(awayStats.locator("summary")).not.toContainText(
+    "TEST Quarterback",
+  );
+  await expect(homeStats.locator("summary")).toContainText("TEST Quarterback");
+  await expect(homeStats.locator("summary")).not.toContainText(
+    "TEST Away Receiver",
+  );
+  await expect(
+    boxScore
+      .getByRole("region", { name: "Unassigned players player statistics" })
+      .locator("summary"),
+  ).toContainText("TEST Unknown Team");
+  await homeStats.scrollIntoViewIfNeeded();
+  const headshot = homeStats.locator('img[alt="TEST Quarterback"]');
+  await expect(headshot).toBeVisible();
+  await expect
+    .poll(() =>
+      headshot.evaluate((image: HTMLImageElement) => image.naturalWidth),
+    )
+    .toBeGreaterThan(0);
+  await expect(
+    awayStats.locator(
+      '[data-slot="avatar-fallback"][aria-label="TEST Away Receiver"]',
+    ),
+  ).toBeVisible();
+  const teamBoxes = game.getByRole("region", { name: "Team box scores" });
+  await expect(teamBoxes.getByRole("heading")).toHaveText([
+    "TEST Away Club",
+    "TEST Home Club",
+  ]);
+  await expect(teamBoxes.locator("dd")).toHaveText(["200", "—", "300", "0"]);
   await game.locator("summary").filter({ hasText: "TEST Quarterback" }).click();
   await expect(
     game.getByRole("link", { name: "View player profile" }),
@@ -562,6 +621,55 @@ test("game comparison switches metrics, preserves missing versus zero, exposes b
   await expect(
     game.getByText("TEST non-scoring play", { exact: true }),
   ).toBeVisible();
+});
+
+test("box scores retain both teams when statistics are unavailable", async ({
+  page,
+}) => {
+  await page.goto("/ui-fixture/empty-box-score");
+  const boxScore = page.getByRole("region", {
+    name: "Player box score",
+    exact: true,
+  });
+  await expect(boxScore.getByRole("heading", { level: 3 })).toHaveText([
+    "TEST Away Club",
+    "TEST Home Club",
+  ]);
+  await expect(
+    boxScore.getByText("Player box score unavailable", { exact: true }),
+  ).toHaveCount(2);
+  await expect(
+    page
+      .getByRole("region", { name: "Team box scores" })
+      .getByText("Metrics unavailable", { exact: true }),
+  ).toHaveCount(2);
+});
+
+test("player box scores fit expanded statistics and avatars on mobile", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(profiles);
+  const boxScore = page.getByRole("region", {
+    name: "Player box score",
+    exact: true,
+  });
+  for (const summary of await boxScore.locator("summary").all()) {
+    await summary.click();
+    const bounds = await summary.boundingBox();
+    expect(bounds!.height).toBeGreaterThanOrEqual(44);
+  }
+  await expect(
+    boxScore.getByRole("link", { name: "View player profile" }),
+  ).toHaveCount(3);
+  await expect(
+    boxScore.getByRole("heading", { name: "Game statistics", exact: true }),
+  ).toHaveCount(3);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
 });
 
 test("fixture profiles remain usable at mobile widths in both themes", async ({

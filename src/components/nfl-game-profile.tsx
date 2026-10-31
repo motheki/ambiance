@@ -31,9 +31,33 @@ export function NflGameProfile({ profile: p }: { profile: GameProfile }) {
     rows.push(play);
     periods.set(play.period, rows);
   }
+  const sides = [
+    { id: g.awayTeam, score: g.awayScore, side: "Away" },
+    { id: g.homeTeam, score: g.homeScore, side: "Home" },
+  ];
+  // Game projections carry the player's team at game time, including trades.
   const playerStats = [...p.playerStats].sort((a, b) =>
     comparePlayers(a.player, b.player),
   );
+  const playerGroups = sides.map(({ id, side }) => ({
+    id,
+    side,
+    name: teamName(id, p.teams),
+    team: p.teams.find((team) => team.id === id),
+    rows: playerStats.filter(({ player }) => player.team === id),
+  }));
+  const unassigned = playerStats.filter(
+    ({ player }) => !sides.some(({ id }) => id === player.team),
+  );
+  if (unassigned.length) {
+    playerGroups.push({
+      id: "unassigned",
+      side: "Team unavailable",
+      name: "Unassigned players",
+      team: undefined,
+      rows: unassigned,
+    });
+  }
   return (
     <div className="flex flex-col gap-7">
       <Link
@@ -56,10 +80,7 @@ export function NflGameProfile({ profile: p }: { profile: GameProfile }) {
         <Badge variant="outline">{gameStatus(g)}</Badge>
       </header>
       <div className="grid grid-cols-2 gap-3 sm:gap-6">
-        {[
-          { id: g.awayTeam, score: g.awayScore, side: "Away" },
-          { id: g.homeTeam, score: g.homeScore, side: "Home" },
-        ].map(({ id, score, side }) => {
+        {sides.map(({ id, score, side }) => {
           const team = p.teams.find((t) => t.id === id);
           return (
             <Card
@@ -124,65 +145,104 @@ export function NflGameProfile({ profile: p }: { profile: GameProfile }) {
           teamStats: p.teamStats,
         }}
       />
-      <div className="grid gap-6 lg:grid-cols-2">
-        {p.teamStats.map((s) => (
+      <section
+        aria-label="Team box scores"
+        className="grid gap-6 lg:grid-cols-2"
+      >
+        {sides.map(({ id, side }) => (
           <Metrics
-            key={s.teamId}
-            title={teamName(s.teamId, p.teams)}
-            metrics={orderMetrics(s.metrics)}
-            description="Team box score"
+            key={id}
+            title={teamName(id, p.teams)}
+            metrics={orderMetrics(
+              p.teamStats.find((stats) => stats.teamId === id)?.metrics ?? [],
+            )}
+            description={`${side} · Team box score`}
           />
         ))}
-      </div>
-      <Card id="player-box-score">
-        <CardHeader>
-          <CardTitle>
-            <h2>Player box score</h2>
-          </CardTitle>
-          <CardDescription>
-            Game statistics, grouped by position
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-5">
-          {playerStats.length ? (
-            playerStats.map(({ player, metrics }) => (
-              <details key={player.id} className="rounded-lg border p-4">
-                <summary className="min-h-11 cursor-pointer py-3 font-medium">
-                  {player.name}{" "}
-                  <span className="text-muted-foreground">
-                    · {player.position}
-                  </span>
-                  {player.team && (
-                    <span className="text-muted-foreground">
-                      {" "}
-                      · {teamName(player.team, p.teams)}
-                    </span>
-                  )}
-                </summary>
-                <div className="mt-4 flex flex-col gap-4">
-                  <Link
-                    href={playerHref(player.id, g.season)}
-                    transitionTypes={["nav-forward"]}
-                    className="inline-flex min-h-11 w-fit items-center gap-2 text-sm underline underline-offset-4"
-                  >
-                    View player profile{" "}
-                    <ArrowUpRight aria-hidden="true" className="size-4" />
-                  </Link>
-                  <Metrics
-                    metrics={orderMetrics(
-                      relevantMetrics(metrics, player.position),
-                    )}
-                    title="Game statistics"
-                    description={`Statistics for ${player.position || "this position"}`}
+      </section>
+      <section
+        id="player-box-score"
+        aria-labelledby="player-box-score-title"
+        className="flex flex-col gap-4"
+      >
+        <div className="flex flex-col gap-2">
+          <h2 id="player-box-score-title" className="text-xl font-semibold">
+            Player box score
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Game statistics by team, ordered by position
+          </p>
+        </div>
+        <div className="grid items-start gap-6 lg:grid-cols-2">
+          {playerGroups.map(({ id, side, name, team, rows }) => (
+            <Card
+              key={id}
+              role="region"
+              aria-label={`${name} player statistics`}
+              className="min-w-0"
+            >
+              <CardHeader>
+                <CardDescription>{side}</CardDescription>
+                <CardTitle>
+                  <div className="flex items-center gap-3">
+                    <EntityAvatar name={name} src={team?.logo} />
+                    <h3>{name}</h3>
+                  </div>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-3">
+                {rows.length ? (
+                  rows.map(({ player, metrics }) => (
+                    <details key={player.id} className="rounded-lg border p-3">
+                      <summary className="min-h-11 cursor-pointer font-medium">
+                        <span className="ml-2 inline-flex max-w-[calc(100%-2rem)] items-center gap-3 align-middle">
+                          <EntityAvatar
+                            name={player.name}
+                            src={player.headshot}
+                          />
+                          <span className="min-w-0">
+                            <span className="block break-words">
+                              {player.name}
+                            </span>
+                            <span className="text-sm text-muted-foreground">
+                              {player.position || "Position unavailable"}
+                            </span>
+                          </span>
+                        </span>
+                      </summary>
+                      <div className="mt-4 flex flex-col gap-4">
+                        <Link
+                          href={playerHref(player.id, g.season)}
+                          transitionTypes={["nav-forward"]}
+                          className="inline-flex min-h-11 w-fit items-center gap-2 text-sm underline underline-offset-4"
+                        >
+                          View player profile{" "}
+                          <ArrowUpRight aria-hidden="true" className="size-4" />
+                        </Link>
+                        <Metrics
+                          metrics={orderMetrics(
+                            relevantMetrics(metrics, player.position),
+                            player.position,
+                          )}
+                          title="Game statistics"
+                          headingLevel={4}
+                          description={`Statistics for ${player.position || "this position"}`}
+                          compact
+                        />
+                      </div>
+                    </details>
+                  ))
+                ) : (
+                  <NoData
+                    title="Player box score unavailable"
+                    detail={`No player statistics are available for ${name} in this game.`}
                   />
-                </div>
-              </details>
-            ))
-          ) : (
-            <NoData title="Player box score unavailable" />
-          )}
-        </CardContent>
-      </Card>
+                )}
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      </section>
       <Card id="scoring-plays">
         <CardHeader>
           <CardTitle>

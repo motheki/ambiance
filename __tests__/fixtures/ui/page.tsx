@@ -25,6 +25,12 @@ async function FixtureContent({
   params: Promise<{ view: string }>;
 }) {
   const { view } = await params;
+  if (view === "empty-box-score")
+    return (
+      <NflGameProfile
+        profile={{ ...gameProfile, playerStats: [], teamStats: [] }}
+      />
+    );
   if (view === "games")
     return (
       <NflGames

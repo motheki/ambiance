@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getImageProps } from "next/image";
+import { cn } from "@/lib/utils";
 import type {
   Coverage,
   FootballMetric,
@@ -181,22 +182,34 @@ export function Metrics({
   metrics,
   title = "Season metrics",
   description,
+  compact = false,
+  headingLevel = 2,
 }: {
   metrics: FootballMetric[];
   title?: string;
   description?: string;
+  compact?: boolean;
+  headingLevel?: 2 | 3 | 4;
 }) {
+  const Heading = `h${headingLevel}` as "h2" | "h3" | "h4";
   return (
     <Card>
       <CardHeader>
         <CardTitle>
-          <h2>{title}</h2>
+          <Heading>{title}</Heading>
         </CardTitle>
         {description && <CardDescription>{description}</CardDescription>}
       </CardHeader>
       <CardContent>
         {metrics.length ? (
-          <dl className="grid grid-cols-2 gap-x-6 gap-y-7 sm:grid-cols-3 lg:grid-cols-4">
+          <dl
+            className={cn(
+              "grid grid-cols-2",
+              compact
+                ? "gap-x-4 gap-y-5"
+                : "gap-x-6 gap-y-7 sm:grid-cols-3 lg:grid-cols-4",
+            )}
+          >
             {metrics.map((m, i) => (
               <div
                 key={`${m.category}-${m.key}-${i}`}
