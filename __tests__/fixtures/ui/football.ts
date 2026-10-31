@@ -121,7 +121,30 @@ export const teamProfile: TeamProfile = {
 export const gameProfile: GameProfile = {
   game: games[3],
   teams: [home, away],
-  playerStats: [{ player, metrics: [metric("yards", 300), metric("tds", 0)] }],
+  playerStats: [
+    {
+      player: {
+        ...player,
+        headshot:
+          "https://static.www.nfl.com/image/upload/ambiance-test-only/headshot.png",
+      },
+      metrics: [metric("yards", 300), metric("tds", 0)],
+    },
+    {
+      player: {
+        ...player,
+        id: "99002",
+        name: "TEST Away Receiver",
+        team: away.id,
+        position: "WR",
+      },
+      metrics: [metric("receivingYards", 75, "receiving")],
+    },
+    {
+      player: { ...player, id: "99003", name: "TEST Unknown Team", team: null },
+      metrics: [metric("yards", 10)],
+    },
+  ],
   teamStats: [
     { teamId: away.id, metrics: [metric("yards", 200), metric("tds", null)] },
     { teamId: home.id, metrics: [metric("yards", 300), metric("tds", 0)] },
