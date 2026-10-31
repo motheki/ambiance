@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
 
-// Read-only production-server checks. These require a populated ESPN warehouse;
+// Read-only production-server checks. These require a published NFLverse warehouse;
 // no test imports data, enables cron, retries a mutation, or accepts a fallback.
-test("published data uses direct ESPN identities and explicit coverage", async ({
+test("published data uses native NFLverse identities and explicit coverage", async ({
   request,
 }) => {
   const response = await request.get("/api/nfl", { maxRedirects: 0 });
@@ -14,21 +14,23 @@ test("published data uses direct ESPN identities and explicit coverage", async (
   expect(data.players.length).toBeGreaterThan(0);
   expect(data.games.length).toBeGreaterThan(0);
   expect(data.coverage).toBeInstanceOf(Array);
-  for (const item of [...data.players, ...data.teams, ...data.games]) {
-    expect(item.id).toMatch(/^\d{1,12}$/);
-  }
+  for (const player of data.players)
+    expect(player.id).toMatch(/^(?:\d{2}-\d{7}|espn-\d{1,12})$/);
+  for (const team of data.teams) expect(team.id).toMatch(/^\d{1,12}$/);
+  for (const game of data.games)
+    expect(game.id).toMatch(/^\d{4}_\d{2}_[A-Z]{2,3}_[A-Z]{2,3}$/);
   expect(data.sources.length).toBeGreaterThan(0);
   for (const source of data.sources) {
     const url = new URL(source.url);
     expect(url.protocol).toBe("https:");
-    expect(url.hostname).toMatch(/(^|\.)espn\.com$/);
+    expect(["github.com", "raw.githubusercontent.com"]).toContain(url.hostname);
   }
   expect(JSON.stringify(data)).not.toMatch(
-    /AMBIANCE_MOTHERDUCK|secret_hash|capability|nflverse/i,
+    /AMBIANCE_MOTHERDUCK|secret_hash|capability/i,
   );
   expect(response.headers()["cache-control"]).toContain("s-maxage=300");
 });
-test("search and detail APIs agree on the published ESPN player identity", async ({
+test("search and detail APIs agree on the published NFLverse player identity", async ({
   request,
 }) => {
   const response = await request.get("/api/nfl/players?query=&limit=1");
@@ -37,7 +39,7 @@ test("search and detail APIs agree on the published ESPN player identity", async
   expect(search.total).toBeGreaterThan(0);
   expect(search.players).toHaveLength(1);
   const player = search.players[0];
-  expect(player.id).toMatch(/^\d{1,12}$/);
+  expect(player.id).toMatch(/^(?:\d{2}-\d{7}|espn-\d{1,12})$/);
   const detail = await request.get(
     `/api/nfl/players/${player.id}?season=${player.season}`,
   );
@@ -54,7 +56,7 @@ test("invalid public arguments are uncacheable, and cron remains unauthorized", 
     "/api/nfl?season=1921",
     "/api/nfl?season=2025&season=2026",
     "/api/nfl/players?limit=0",
-    "/api/nfl/players/not-an-espn-id",
+    "/api/nfl/players/not-a-football-id",
     "/api/nfl/games/123?unexpected=x",
   ]) {
     const response = await request.get(path);
@@ -64,4 +66,29 @@ test("invalid public arguments are uncacheable, and cron remains unauthorized", 
   const cron = await request.get("/api/cron/nfl");
   expect(cron.status()).toBe(401);
   expect(cron.headers()["cache-control"]).toBe("no-store");
+});
+
+test("live question endpoint agrees with native-ID player profiles", async ({
+  request,
+}) => {
+  const response = await request.get(
+    "/api/nfl/ask?question=passing%20yards%20leaders%20in%202023",
+  );
+  expect(response.status()).toBe(200);
+  const answer = await response.json();
+  expect(answer.season).toBe(2023);
+  expect(answer.rows.length).toBeGreaterThan(0);
+  expect(answer.rows.length).toBeLessThanOrEqual(10);
+  expect(answer.sources.length).toBeGreaterThan(0);
+  const leader = answer.rows[0];
+  const detail = await request.get(
+    `/api/nfl/players/${leader.playerId}?season=2023`,
+  );
+  expect(detail.status()).toBe(200);
+  expect((await detail.json()).player.passingYards).toBe(leader.value);
+  const unsupported = await request.get(
+    "/api/nfl/ask?question=career%20passing%20yards",
+  );
+  expect(unsupported.status()).toBe(400);
+  expect((await unsupported.json()).code).toBe("UNSUPPORTED_QUESTION");
 });

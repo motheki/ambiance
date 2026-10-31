@@ -86,7 +86,7 @@ export function CoverageNote({ coverage = [] }: { coverage?: Coverage[] }) {
   return (
     <p className="text-xs text-muted-foreground">
       {complete
-        ? "Imported coverage complete."
+        ? "Schedule import complete. Box scores and plays may be incomplete."
         : "Partial coverage. Available records only."}{" "}
       A dash means unavailable, not zero.
     </p>

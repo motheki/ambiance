@@ -36,7 +36,9 @@ export function seasonValue(
   return Number(value);
 }
 export function validId(id: string): boolean {
-  return /^\d{1,12}$/.test(id);
+  return /^(?:\d{1,12}|\d{2}-\d{7}|espn-\d{1,12}|\d{4}_\d{2}_[A-Z]{2,3}_[A-Z]{2,3})$/.test(
+    id,
+  );
 }
 export function playerHref(id: string, season: number): string {
   return `/players/${encodeURIComponent(id)}?season=${season}`;

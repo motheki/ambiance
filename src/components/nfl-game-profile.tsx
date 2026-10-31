@@ -10,6 +10,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { EntityAvatar, NoData, Metrics } from "@/components/nfl-shared";
 import { GameComparison } from "@/components/nfl-game-comparison";
+import { SourceNotes } from "@/components/nfl-sources";
 import {
   gameDate,
   gameStatus,
@@ -160,6 +161,7 @@ export function NflGameProfile({ profile: p }: { profile: GameProfile }) {
           )}
         </CardContent>
       </Card>
+      <SourceNotes sources={p.sources} />
     </div>
   );
 }

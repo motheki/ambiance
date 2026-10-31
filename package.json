@@ -17,7 +17,8 @@
     "test:sql": "dotenvx run -f .env.local --ignore=MISSING_ENV_FILE -- node --import tsx __tests__/live/warehouse-sql.ts",
     "test:e2e": "dotenvx run -f .env.local --ignore=MISSING_ENV_FILE -- playwright test",
     "test:e2e:build": "NEXT_DIST_DIR=.next-test dotenvx run -f .env.local --ignore=MISSING_ENV_FILE -- next build",
-    "data:refresh": "dotenvx run -f .env.local --ignore=MISSING_ENV_FILE -- bun scripts/import-nfl.ts"
+    "data:refresh": "dotenvx run -f .env.local --ignore=MISSING_ENV_FILE -- python3 scripts/sync-nflverse.py",
+    "data:verify": "dotenvx run -f .env.local --ignore=MISSING_ENV_FILE -- node --import tsx scripts/verify-nflverse.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

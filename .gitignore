@@ -19,3 +19,7 @@
 *.log
 .DS_Store
 .vercel
+
+# Python ingestion caches
+__pycache__/
+*.py[cod]

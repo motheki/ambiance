@@ -2,7 +2,7 @@ import "server-only";
 import { cacheLife, cacheTag, revalidateTag } from "next/cache";
 import { createNflStore } from "./nfl-store";
 import { validateNflSeason } from "./nflread";
-import { espnId } from "./football/espn";
+import { footballId } from "./football/ids";
 import { normalizePlayerSearch } from "./football/queries";
 import { createFootballImporter, type ImportOptions } from "./football/ingest";
 import type { PlayerSearchInput } from "./nfl-types";
@@ -46,7 +46,7 @@ async function player(id: string, season?: number) {
   return store.getPlayerProfile(id, season);
 }
 export async function getPlayerProfile(id: string, season?: number) {
-  return player(espnId(id), seasonArg(season));
+  return player(footballId(id), seasonArg(season));
 }
 async function team(id: string, season?: number) {
   "use cache";
@@ -55,7 +55,7 @@ async function team(id: string, season?: number) {
   return store.getTeamProfile(id, season);
 }
 export async function getTeamProfile(id: string, season?: number) {
-  return team(espnId(id), seasonArg(season));
+  return team(footballId(id), seasonArg(season));
 }
 async function game(id: string) {
   "use cache";
@@ -64,7 +64,7 @@ async function game(id: string) {
   return store.getGameProfile(id);
 }
 export async function getGameProfile(id: string) {
-  return game(espnId(id));
+  return game(footballId(id));
 }
 async function search(input: PlayerSearchInput) {
   "use cache";

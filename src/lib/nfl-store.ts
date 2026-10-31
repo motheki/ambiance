@@ -21,7 +21,7 @@ import type {
   PlayerSearchResult,
   TeamProfile,
 } from "./nfl-types";
-import { espnId } from "./football/espn";
+import { footballId } from "./football/ids";
 import { ANALYTICS, STAGE } from "./football/sql";
 import { passerRating } from "./football/parse";
 import { normalizePlayerSearch, playerSearchPlan } from "./football/queries";
@@ -204,7 +204,7 @@ export function createNflStore(
       id: string,
       requested?: number,
     ): Promise<PlayerProfile | null> {
-      espnId(id);
+      footballId(id);
       if (requested !== undefined) validateNflSeason(requested);
       return scoped(async (client) => {
         if (!(await ready(client))) return null;
@@ -310,7 +310,7 @@ export function createNflStore(
       id: string,
       requested?: number,
     ): Promise<TeamProfile | null> {
-      espnId(id);
+      footballId(id);
       if (requested !== undefined) validateNflSeason(requested);
       return scoped(async (client) => {
         const { season } = await selected(client, requested);
@@ -375,7 +375,7 @@ export function createNflStore(
       });
     },
     async getGameProfile(id: string): Promise<GameProfile | null> {
-      espnId(id);
+      footballId(id);
       return scoped(async (client) => {
         if (!(await ready(client))) return null;
         const row = (

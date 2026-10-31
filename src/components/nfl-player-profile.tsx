@@ -22,6 +22,7 @@ import {
   playerMetrics,
 } from "@/components/nfl-series";
 import { teamStyle, teamHref } from "@/components/nfl-ui";
+import { SourceNotes } from "@/components/nfl-sources";
 export function NflPlayerProfile({
   profile,
   team,
@@ -135,6 +136,7 @@ export function NflPlayerProfile({
         games={recent}
         teams={team ? [team] : []}
       />
+      <SourceNotes sources={profile.sources} />
     </div>
   );
 }
