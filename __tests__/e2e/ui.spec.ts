@@ -498,6 +498,23 @@ test("team roster, schedule, completed REG scores and history are consistent", a
     "href",
     /\/games\/9901\d/,
   );
+  await expect(team).not.toContainText(/Team 99[12]/);
+  await expect(
+    card(page, "Schedule & results").getByRole("link", {
+      name: "TEST Away Club @ TEST Home Club",
+    }),
+  ).toHaveCount(7);
+  const tradedRow = card(page, "Roster")
+    .getByRole("row")
+    .filter({ hasText: "TEST Traded Player" });
+  await expect(
+    tradedRow.getByRole("link", { name: "TSTA", exact: true }),
+  ).toHaveAttribute("href", "/teams/992?season=2026");
+  const appearances = card(page, "Recent appearances");
+  await expect(appearances).not.toContainText(/Team 99[12]/);
+  await expect(
+    appearances.getByRole("link", { name: "TEST Away Club @ TEST Home Club" }),
+  ).toHaveCount(5);
   const scores = card(page, "Game by game");
   await scores.getByText("View chart data", { exact: true }).click();
   await expect(scores.locator("tbody td")).toHaveText([
@@ -577,10 +594,27 @@ test("game comparison switches metrics, preserves missing versus zero, exposes b
   await expect(awayStats.locator("summary")).not.toContainText(
     "TEST Quarterback",
   );
-  await expect(homeStats.locator("summary")).toContainText("TEST Quarterback");
-  await expect(homeStats.locator("summary")).not.toContainText(
-    "TEST Away Receiver",
-  );
+  await expect(homeStats.getByRole("heading", { level: 4 })).toHaveText([
+    "Offense",
+    "Defense",
+    "Special teams",
+    "Other positions",
+  ]);
+  for (const [unit, name] of [
+    ["Offense", "TEST Quarterback"],
+    ["Defense", "TEST Defender"],
+    ["Special teams", "TEST Kicker"],
+    ["Other positions", "TEST Unknown Position"],
+  ]) {
+    await expect(
+      homeStats
+        .getByRole("region", { name: unit, exact: true })
+        .locator("summary"),
+    ).toContainText(name);
+  }
+  await expect(
+    homeStats.locator("summary").filter({ hasText: "TEST Away Receiver" }),
+  ).toHaveCount(0);
   await expect(
     boxScore
       .getByRole("region", { name: "Unassigned players player statistics" })
@@ -654,6 +688,7 @@ test("player box scores fit expanded statistics and avatars on mobile", async ({
     name: "Player box score",
     exact: true,
   });
+  await expect(boxScore.locator("summary")).toHaveCount(6);
   for (const summary of await boxScore.locator("summary").all()) {
     await summary.click();
     const bounds = await summary.boundingBox();
@@ -661,10 +696,10 @@ test("player box scores fit expanded statistics and avatars on mobile", async ({
   }
   await expect(
     boxScore.getByRole("link", { name: "View player profile" }),
-  ).toHaveCount(3);
+  ).toHaveCount(6);
   await expect(
     boxScore.getByRole("heading", { name: "Game statistics", exact: true }),
-  ).toHaveCount(3);
+  ).toHaveCount(6);
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,

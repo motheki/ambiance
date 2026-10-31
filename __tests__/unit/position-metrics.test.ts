@@ -5,6 +5,7 @@ import {
   relevantMetrics,
   contextMetrics,
   positionGroup,
+  footballUnit,
 } from "../../src/lib/football/position-metrics";
 import {
   playerMetrics,
@@ -20,6 +21,37 @@ import {
 import { player, playerProfile, metric } from "../fixtures/ui/football";
 
 describe("position-specific presentation", () => {
+  test("game units recognize position aliases and retain unknown positions", () => {
+    for (const position of [
+      "QB",
+      "RB",
+      "FB",
+      "HB",
+      "WR",
+      "TE",
+      "C",
+      "OT",
+      "LG",
+    ])
+      expect(footballUnit(position)).toBe("Offense");
+    for (const position of [
+      "CB",
+      "DB",
+      "SAF",
+      "SS",
+      "LB",
+      "OLB",
+      "DE",
+      "DT",
+      "EDGE",
+    ])
+      expect(footballUnit(position)).toBe("Defense");
+    for (const position of ["K", "PK", "P", "LS"])
+      expect(footballUnit(position)).toBe("Special teams");
+    expect(footballUnit(" cb ")).toBe("Defense");
+    for (const position of [undefined, null, "", "UNK"])
+      expect(footballUnit(position)).toBe("Other positions");
+  });
   const mixed = [
     metric("passingYards", 10, "passing"),
     metric("receivingYards", 20, "receiving"),

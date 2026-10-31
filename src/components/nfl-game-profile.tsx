@@ -12,7 +12,11 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { EntityAvatar, NoData, Metrics } from "@/components/nfl-shared";
 import { GameComparison } from "@/components/nfl-game-comparison";
-import { relevantMetrics } from "@/lib/football/position-metrics";
+import {
+  FOOTBALL_UNITS,
+  footballUnit,
+  relevantMetrics,
+} from "@/lib/football/position-metrics";
 import {
   gameDate,
   gameStatus,
@@ -22,6 +26,61 @@ import {
   number,
   teamStyle,
 } from "@/components/nfl-ui";
+function GameRoster({
+  rows,
+  season,
+}: {
+  rows: GameProfile["playerStats"];
+  season: number;
+}) {
+  const groups = FOOTBALL_UNITS.map((unit) => ({
+    unit,
+    players: rows.filter(
+      ({ player }) => footballUnit(player.position) === unit,
+    ),
+  })).filter(({ players }) => players.length > 0);
+  return groups.map(({ unit, players }) => (
+    <section key={unit} aria-label={unit} className="flex flex-col gap-3">
+      <h4 className="font-medium">{unit}</h4>
+      {players.map(({ player, metrics }) => (
+        <details key={player.id} className="rounded-lg border p-3">
+          <summary className="min-h-11 cursor-pointer font-medium">
+            <span className="ml-2 inline-flex max-w-[calc(100%-2rem)] items-center gap-3 align-middle">
+              <EntityAvatar name={player.name} src={player.headshot} />
+              <span className="min-w-0">
+                <span className="block break-words">{player.name}</span>
+                <span className="text-sm text-muted-foreground">
+                  {player.position || "Position unavailable"}
+                </span>
+              </span>
+            </span>
+          </summary>
+          <div className="mt-4 flex flex-col gap-4">
+            <Link
+              href={playerHref(player.id, season)}
+              transitionTypes={["nav-forward"]}
+              className="inline-flex min-h-11 w-fit items-center gap-2 text-sm underline underline-offset-4"
+            >
+              View player profile{" "}
+              <ArrowUpRight aria-hidden="true" className="size-4" />
+            </Link>
+            <Metrics
+              metrics={orderMetrics(
+                relevantMetrics(metrics, player.position),
+                player.position,
+              )}
+              title="Game statistics"
+              headingLevel={5}
+              description={`Statistics for ${player.position || "this position"}`}
+              compact
+            />
+          </div>
+        </details>
+      ))}
+    </section>
+  ));
+}
+
 export function NflGameProfile({ profile: p }: { profile: GameProfile }) {
   const g = p.game;
   const scoring = p.plays.filter((play) => play.scoringPlay);
@@ -170,7 +229,7 @@ export function NflGameProfile({ profile: p }: { profile: GameProfile }) {
             Player box score
           </h2>
           <p className="text-sm text-muted-foreground">
-            Game statistics by team, ordered by position
+            Game statistics by team and unit, ordered by position
           </p>
         </div>
         <div className="grid items-start gap-6 lg:grid-cols-2">
@@ -192,46 +251,7 @@ export function NflGameProfile({ profile: p }: { profile: GameProfile }) {
               </CardHeader>
               <CardContent className="flex flex-col gap-3">
                 {rows.length ? (
-                  rows.map(({ player, metrics }) => (
-                    <details key={player.id} className="rounded-lg border p-3">
-                      <summary className="min-h-11 cursor-pointer font-medium">
-                        <span className="ml-2 inline-flex max-w-[calc(100%-2rem)] items-center gap-3 align-middle">
-                          <EntityAvatar
-                            name={player.name}
-                            src={player.headshot}
-                          />
-                          <span className="min-w-0">
-                            <span className="block break-words">
-                              {player.name}
-                            </span>
-                            <span className="text-sm text-muted-foreground">
-                              {player.position || "Position unavailable"}
-                            </span>
-                          </span>
-                        </span>
-                      </summary>
-                      <div className="mt-4 flex flex-col gap-4">
-                        <Link
-                          href={playerHref(player.id, g.season)}
-                          transitionTypes={["nav-forward"]}
-                          className="inline-flex min-h-11 w-fit items-center gap-2 text-sm underline underline-offset-4"
-                        >
-                          View player profile{" "}
-                          <ArrowUpRight aria-hidden="true" className="size-4" />
-                        </Link>
-                        <Metrics
-                          metrics={orderMetrics(
-                            relevantMetrics(metrics, player.position),
-                            player.position,
-                          )}
-                          title="Game statistics"
-                          headingLevel={4}
-                          description={`Statistics for ${player.position || "this position"}`}
-                          compact
-                        />
-                      </div>
-                    </details>
-                  ))
+                  <GameRoster rows={rows} season={g.season} />
                 ) : (
                   <NoData
                     title="Player box score unavailable"

@@ -56,6 +56,22 @@ export function positionGroup(
   );
 }
 
+export const FOOTBALL_UNITS = [
+  "Offense",
+  "Defense",
+  "Special teams",
+  "Other positions",
+] as const;
+export type FootballUnit = (typeof FOOTBALL_UNITS)[number];
+
+/** Group by a player's roster position; unknown positions remain visible. */
+export function footballUnit(position?: string | null): FootballUnit {
+  const group = positionGroup(position);
+  if (group === "DEF") return "Defense";
+  if (group === "K" || group === "P" || group === "LS") return "Special teams";
+  return group ? "Offense" : "Other positions";
+}
+
 const fieldCategory: Record<string, string> = {
   passingYards: "passing",
   passingTds: "passing",

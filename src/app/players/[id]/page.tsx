@@ -1,7 +1,7 @@
 import { PageTransition, DataReveal } from "@/components/page-transition";
 import { notFound } from "next/navigation";
 import { getPlayerProfile } from "@/lib/nfl-server";
-import { getNflTeam } from "@/lib/nfl-teams-server";
+import { getNflTeams } from "@/lib/nfl-teams-server";
 import { NflPlayerProfile } from "@/components/nfl-player-profile";
 import {
   NflUnavailable,
@@ -23,16 +23,17 @@ async function PlayerContent({ params, searchParams }: Props) {
     return <NflUnavailable title="Player profile" />;
   }
   if (!profile) notFound();
-  const team = profile.player.team
-    ? await getNflTeam(profile.player.team, profile.player.season)
-        .then((value) => value ?? undefined)
-        .catch(() => undefined)
-    : undefined;
+  let teams;
+  try {
+    teams = await getNflTeams(profile.player.season);
+  } catch {
+    return <NflUnavailable title="Player profile" />;
+  }
   return (
     <div data-testid="player-content">
       <NflPlayerProfile
         profile={profile}
-        team={team}
+        teams={teams}
         asOfDate={new Date().toISOString().slice(0, 10)}
       />
     </div>

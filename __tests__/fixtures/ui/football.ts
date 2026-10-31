@@ -107,7 +107,10 @@ export const teamProfile: TeamProfile = {
   team: home,
   season: 2026,
   historyCoverage: "partial",
-  players: [player],
+  players: [
+    player,
+    { ...player, id: "99008", name: "TEST Traded Player", team: away.id },
+  ],
   games: [...games].reverse(),
   metrics: [metric("yards", 335)],
   seasonHistory: [
@@ -143,6 +146,23 @@ export const gameProfile: GameProfile = {
     {
       player: { ...player, id: "99003", name: "TEST Unknown Team", team: null },
       metrics: [metric("yards", 10)],
+    },
+    {
+      player: { ...player, id: "99004", name: "TEST Defender", position: "CB" },
+      metrics: [metric("soloTackles", 5, "defensive")],
+    },
+    {
+      player: { ...player, id: "99005", name: "TEST Kicker", position: "K" },
+      metrics: [metric("fieldGoalsMade", 2, "kicking")],
+    },
+    {
+      player: {
+        ...player,
+        id: "99006",
+        name: "TEST Unknown Position",
+        position: "UNK",
+      },
+      metrics: [metric("yards", 1)],
     },
   ],
   teamStats: [

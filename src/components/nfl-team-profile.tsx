@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { orderMetrics, orderPlayers } from "@/components/nfl-order";
-import type { TeamProfile } from "@/lib/nfl-types";
+import type { NflTeam, TeamProfile } from "@/lib/nfl-types";
 import {
   Card,
   CardHeader,
@@ -23,10 +23,12 @@ import { teamStyle } from "@/components/nfl-ui";
 import { metricSeries } from "@/components/nfl-series";
 export function NflTeamProfile({
   profile: p,
+  teams,
   seasons,
   asOfDate,
 }: {
   profile: TeamProfile;
+  teams: NflTeam[];
   seasons: number[];
   asOfDate?: string;
 }) {
@@ -108,7 +110,7 @@ export function NflTeamProfile({
           )}
         />
       </div>
-      <Schedule games={p.games} teams={[p.team]} asOfDate={asOfDate} />
+      <Schedule games={p.games} teams={teams} asOfDate={asOfDate} />
       <Card>
         <CardHeader>
           <CardTitle>
@@ -124,7 +126,7 @@ export function NflTeamProfile({
             <PlayerTable
               players={orderPlayers(p.players)}
               season={p.season}
-              teams={[p.team]}
+              teams={teams}
               caption={
                 p.rosterStatsScope === "team"
                   ? "Season roster · Statistics with this team only"

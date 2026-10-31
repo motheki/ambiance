@@ -189,9 +189,9 @@ export function Metrics({
   title?: string;
   description?: string;
   compact?: boolean;
-  headingLevel?: 2 | 3 | 4;
+  headingLevel?: 2 | 3 | 4 | 5;
 }) {
-  const Heading = `h${headingLevel}` as "h2" | "h3" | "h4";
+  const Heading = `h${headingLevel}` as "h2" | "h3" | "h4" | "h5";
   return (
     <Card>
       <CardHeader>
