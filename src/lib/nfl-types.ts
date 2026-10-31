@@ -1,6 +1,6 @@
-/** Public, browser-safe v1 contract. Only NFLverse sports data; no account/draft fields.
- * Null means unavailable, not zero. Stats and ratings are REGULAR-SEASON totals.
- * This is a bounded informational projection, not Python/Polars nflreadpy parity.
+/** Browser-safe compatibility projection of direct ESPN observations.
+ * Null means unavailable, never an inferred zero. Player totals are REG only.
+ * Partial coverage is explicit; no independent-source corroboration is implied.
  */
 export interface NflDataset {
   schemaVersion: 1;
@@ -11,6 +11,7 @@ export interface NflDataset {
   players: NflPlayer[];
   teams: NflTeam[];
   games: NflGame[];
+  coverage?: Coverage[];
 }
 
 export interface NflPlayer {
@@ -36,15 +37,7 @@ export interface NflPlayer {
   receptions: number | null;
   targets: number | null;
   fantasyPoints: number | null;
-  /** Position-specific production percentile, NOT an official NFL passer rating.
-   * Eligible: QB/RB/WR/TE, >=3 stat-recorded REG games, non-null fantasyPoints.
-   * Score = NFLverse standard (non-PPR) fantasy_points season total.
-   * Within this season and exact position: 100*(midrank-1)/(N-1), rounded to 1dp.
-   * Midrank is the mean of tied 1-based ascending ranks; denominator N is ALL
-   * eligible players at that position in the published season (not a UI filter).
-   * N<2, other positions, or insufficient/unavailable stats => null.
-   * Cumulative production favors availability; it is not ability or efficiency.
-   */
+  /** Unavailable for incomplete/direct-source projections; never invent a rating. */
   rating: number | null;
 }
 
@@ -54,6 +47,9 @@ export interface NflTeam {
   conference: string | null;
   division: string | null;
   logo: string | null;
+  abbreviation?: string;
+  color?: string | null;
+  alternateColor?: string | null;
 }
 
 export interface NflGame {
@@ -66,6 +62,8 @@ export interface NflGame {
   homeTeam: string;
   awayScore: number | null;
   homeScore: number | null;
+  completed?: boolean;
+  status?: string | null;
 }
 
 export interface NflSource {
@@ -73,10 +71,89 @@ export interface NflSource {
   url: string;
   /** Import observation time, not a claim of upstream last-modified time. */
   retrievedAt: string;
-  /** Native raw rows landed: season-filtered for rosters/stats/schedules;
-   * global for players/teams. Includes upstream null-ID stats buckets, which
-   * are excluded from players. Teams are canonicalized to remove aliases.
-   */
+  /** Observed normalized records in the referenced document, not an availability guarantee. */
   rows: number;
   license: string;
+}
+
+export interface FootballMetric {
+  category: string;
+  key: string;
+  label: string;
+  value: number | null;
+  displayValue: string | null;
+}
+export interface Coverage {
+  season: number;
+  seasonType: number;
+  status:
+    | "indexed"
+    | "partial"
+    | "complete"
+    | "empty"
+    | "unsupported"
+    | "unavailable";
+  expectedGames: number | null;
+  importedGames: number;
+  gamesWithBoxscore: number;
+  gamesWithPlays: number;
+}
+export interface PlayerProfile {
+  player: NflPlayer;
+  seasons: number[];
+  /** All observed season projections, newest first; REG counting totals only. */
+  seasonStats: NflPlayer[];
+  /** Selected-season appearances, including PRE/POST; never summed into REG career totals. */
+  gameStats: {
+    gameId: string;
+    date: string;
+    season: number;
+    metrics: FootballMetric[];
+  }[];
+  /** Additive observed REG totals, not a claim of a complete career. */
+  careerMetrics: FootballMetric[];
+  careerCoverage: "partial";
+  metrics: FootballMetric[];
+  games: NflGame[];
+  coverage: Coverage[];
+  sources: NflSource[];
+}
+export interface TeamProfile {
+  team: NflTeam;
+  season: number;
+  /** Observed REG records by season, newest first; not complete franchise history. */
+  seasonHistory: { season: number; metrics: FootballMetric[] }[];
+  historyCoverage: "partial";
+  players: NflPlayer[];
+  games: NflGame[];
+  metrics: FootballMetric[];
+  coverage: Coverage[];
+  sources: NflSource[];
+}
+export interface GameProfile {
+  game: NflGame;
+  teams: NflTeam[];
+  playerStats: { player: NflPlayer; metrics: FootballMetric[] }[];
+  teamStats: { teamId: string; metrics: FootballMetric[] }[];
+  plays: {
+    id: string;
+    text: string;
+    period: number | null;
+    clock: string | null;
+    scoringPlay: boolean;
+  }[];
+  sources: NflSource[];
+}
+export interface PlayerSearchInput {
+  query: string;
+  season?: number;
+  team?: string;
+  position?: string;
+  limit?: number;
+  offset?: number;
+}
+export interface PlayerSearchResult {
+  players: NflPlayer[];
+  total: number;
+  hasMore: boolean;
 }

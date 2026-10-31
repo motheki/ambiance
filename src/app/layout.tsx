@@ -1,17 +1,14 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { SiteHeader } from "@/components/site-header";
 import { Separator } from "@/components/ui/separator";
-import "./globals.css";
 import { Geist } from "next/font/google";
 import { cn } from "@/lib/utils";
-
+import "./globals.css";
 const geist = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
-
 export const metadata: Metadata = {
-  title: { default: "NFL Explorer · Ambiance", template: "%s · Ambiance" },
+  title: { default: "Ambiance · Football in focus", template: "%s · Ambiance" },
   description:
-    "Explore public NFL player statistics, season leaders, teams, and game results. Search locally in your browser with transparent sources and position-percentile ratings.",
+    "Explore NFL players, teams, and games. Season statistics, game details, and career trends from available public records.",
 };
 export default function RootLayout({
   children,
@@ -29,17 +26,11 @@ export default function RootLayout({
         <Separator />
         <footer className="mx-auto flex max-w-[1480px] flex-wrap justify-between gap-3 px-4 py-8 text-xs text-muted-foreground sm:px-8 lg:px-10">
           <span>
-            <span className="mr-2 text-foreground">ambiance.</span>
-            Public NFL statistics. Independent, not affiliated with the NFL.
+            <span className="mr-2 font-medium text-foreground">ambiance.</span>
+            Football, in focus.
           </span>
           <span>
-            Statistics via nflverse and credited public sources.{" "}
-            <Link
-              href="/sources"
-              className="ml-2 text-primary underline underline-offset-4"
-            >
-              Know your sources →
-            </Link>
+            Public NFL statistics. Independent, not affiliated with the NFL.
           </span>
         </footer>
       </body>

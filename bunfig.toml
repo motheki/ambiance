@@ -1,0 +1,6 @@
+[test]
+root = "./__tests__"
+preload = ["./__tests__/setup.ts"]
+# Playwright owns browsers. Fixture suites run only in isolated child processes.
+pathIgnorePatterns = ["**/e2e/**", "**/fixtures/**"]
+coverageSkipTestFiles = true

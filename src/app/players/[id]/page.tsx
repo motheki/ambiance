@@ -1,36 +1,43 @@
-import type { Metadata } from "next";
-import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { notFound } from "next/navigation";
+import { getPlayerProfile, getTeamProfile } from "@/lib/nfl-server";
 import { NflPlayerProfile } from "@/components/nfl-player-profile";
 import {
-  NflDataBoundary,
-  NflLoading,
+  NflUnavailable,
+  readSeason,
   type NflPageProps,
 } from "@/components/nfl-data-boundary";
-
-export const metadata: Metadata = { title: "NFL player profile" };
-
-type PlayerPageProps = NflPageProps & { params: Promise<{ id: string }> };
-
-export default function PlayerPage({ params, searchParams }: PlayerPageProps) {
+import { NflLoading } from "@/components/nfl-shared";
+import { validId } from "@/components/nfl-ui";
+export const metadata = { title: "Player profile" };
+type Props = NflPageProps & { params: Promise<{ id: string }> };
+async function PlayerContent({ params, searchParams }: Props) {
+  const season = await readSeason(searchParams);
+  const { id } = await params;
+  if (!validId(id)) notFound();
+  let profile;
+  try {
+    profile = await getPlayerProfile(id, season);
+  } catch {
+    return <NflUnavailable title="Player profile" />;
+  }
+  if (!profile) notFound();
+  const team = profile.player.team
+    ? await getTeamProfile(profile.player.team, profile.player.season)
+        .then((value) => value?.team)
+        .catch(() => undefined)
+    : undefined;
+  return (
+    <div data-testid="player-content">
+      <NflPlayerProfile profile={profile} team={team} />
+    </div>
+  );
+}
+export default function PlayerPage(props: Props) {
   return (
     <div data-testid="player-shell">
-      <Suspense fallback={<NflLoading title="NFL player profile" />}>
-        <NflDataBoundary
-          searchParams={searchParams}
-          title="NFL player profile"
-          contentTestId="player-content"
-        >
-          {async (dataset) => {
-            const { id } = await params;
-            // Exact membership in the selected public snapshot; never a SQL fragment.
-            const player = dataset.players.find(
-              (candidate) => candidate.id === id,
-            );
-            if (!player) notFound();
-            return <NflPlayerProfile player={player} dataset={dataset} />;
-          }}
-        </NflDataBoundary>
+      <Suspense fallback={<NflLoading title="Player profile" />}>
+        <PlayerContent {...props} />
       </Suspense>
     </div>
   );

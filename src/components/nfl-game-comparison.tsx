@@ -1,0 +1,117 @@
+"use client";
+import { useId, useState, type CSSProperties } from "react";
+import dynamic from "next/dynamic";
+import type { GameProfile } from "@/lib/nfl-types";
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+} from "@/components/ui/card";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { NoData } from "@/components/nfl-shared";
+import { hexColor, teamName, number } from "@/components/nfl-ui";
+const ComparisonChart = dynamic(
+  () => import("@/components/nfl-comparison-chart"),
+  { ssr: false, loading: () => <Skeleton className="h-56 w-full" /> },
+);
+export function GameComparison({
+  profile,
+}: {
+  profile: Pick<GameProfile, "teamStats" | "teams" | "game">;
+}) {
+  const controlId = useId();
+  const colors = [profile.game.awayTeam, profile.game.homeTeam].map(
+    (id) =>
+      hexColor(profile.teams.find((t) => t.id === id)?.color) ??
+      "var(--chart-2)",
+  );
+  const choices = [
+    ...new Map(
+      profile.teamStats.flatMap((t) =>
+        t.metrics
+          .filter((m) => m.value !== null && Number.isFinite(m.value))
+          .map((m) => [`${m.category}:${m.key}`, m] as const),
+      ),
+    ).entries(),
+  ];
+  const [selected, setSelected] = useState<string>(choices[0]?.[0] ?? "");
+  const metric = choices.find(([key]) => key === selected) ?? choices[0];
+  const rows = [profile.game.awayTeam, profile.game.homeTeam].map(
+    (id, index) => {
+      const t = profile.teams.find((team) => team.id === id);
+      return {
+        label: t?.abbreviation ?? teamName(id, profile.teams),
+        value:
+          profile.teamStats
+            .find((s) => s.teamId === id)
+            ?.metrics.find((m) => `${m.category}:${m.key}` === metric?.[0])
+            ?.value ?? null,
+        color: index === 0 ? "var(--away-chart)" : "var(--home-chart)",
+      };
+    },
+  );
+  return (
+    <Card
+      style={
+        {
+          "--away-chart": `color-mix(in srgb, ${colors[0]} 55%, var(--foreground))`,
+          "--home-chart": `color-mix(in srgb, ${colors[1]} 55%, var(--foreground))`,
+        } as CSSProperties
+      }
+    >
+      <CardHeader>
+        <CardTitle>
+          <h2>Head to head</h2>
+        </CardTitle>
+        <CardDescription>Available team box-score metrics</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-5">
+        {metric ? (
+          <>
+            <FieldGroup>
+              <Field orientation="horizontal">
+                <FieldLabel htmlFor={controlId}>Metric</FieldLabel>
+                <NativeSelect
+                  id={controlId}
+                  value={metric[0]}
+                  onChange={(e) => setSelected(e.target.value)}
+                >
+                  {choices.map(([key, m]) => (
+                    <NativeSelectOption value={key} key={key}>
+                      {m.label}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              </Field>
+            </FieldGroup>
+            <ComparisonChart rows={rows} label={metric[1].label} />
+            <dl className="grid grid-cols-2 gap-6">
+              {rows.map((r, i) => (
+                <div key={i}>
+                  <dt className="text-sm text-muted-foreground">
+                    {r.label} · {metric[1].label}
+                  </dt>
+                  <dd className="text-2xl font-semibold tabular-nums">
+                    {number(r.value)}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </>
+        ) : (
+          <NoData
+            title="Team comparison unavailable"
+            detail="Numeric box-score statistics have not been imported for this game."
+          />
+        )}
+      </CardContent>
+    </Card>
+  );
+}
