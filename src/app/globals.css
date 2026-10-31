@@ -181,6 +181,88 @@
 .explore-link:hover {
   background: var(--accent);
 }
+
+/* Route motion conveys depth; lateral navigation and data reveals only fade. */
+::view-transition-old(root) {
+  display: none;
+}
+::view-transition-new(root) {
+  animation: none;
+}
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-group(site-header),
+::view-transition-group(site-footer) {
+  animation: none;
+}
+::view-transition-old(site-header),
+::view-transition-old(site-footer) {
+  display: none;
+}
+::view-transition-new(site-header),
+::view-transition-new(site-footer) {
+  animation: none;
+}
+::view-transition-old(.nav-forward) {
+  --slide-offset: -24px;
+  animation:
+    120ms ease-in both page-fade reverse,
+    220ms ease-out both page-slide reverse;
+}
+::view-transition-new(.nav-forward) {
+  --slide-offset: 24px;
+  animation:
+    180ms ease-out 80ms both page-fade,
+    260ms ease-out both page-slide;
+}
+::view-transition-old(.nav-back) {
+  --slide-offset: 24px;
+  animation:
+    120ms ease-in both page-fade reverse,
+    220ms ease-out both page-slide reverse;
+}
+::view-transition-new(.nav-back) {
+  --slide-offset: -24px;
+  animation:
+    180ms ease-out 80ms both page-fade,
+    260ms ease-out both page-slide;
+}
+::view-transition-old(.page-fade),
+::view-transition-old(.data-reveal) {
+  animation: 100ms ease-in both page-fade reverse;
+}
+::view-transition-new(.page-fade),
+::view-transition-new(.data-reveal) {
+  animation: 160ms ease-out 60ms both page-fade;
+}
+::view-transition-group(.entity-morph) {
+  animation-duration: 240ms;
+}
+@keyframes page-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes page-slide {
+  from {
+    translate: var(--slide-offset);
+  }
+  to {
+    translate: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+  }
+}
 @media (prefers-color-scheme: dark) {
   .brand-dark {
     display: block;

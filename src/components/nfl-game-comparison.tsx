@@ -18,6 +18,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { NoData } from "@/components/nfl-shared";
 import { hexColor, teamName, number } from "@/components/nfl-ui";
 import { ChartViewport } from "@/components/chart-viewport";
+import { orderMetrics } from "@/components/nfl-order";
+import { metricLabel } from "@/lib/football/position-metrics";
 const ComparisonChart = dynamic(
   () => import("@/components/nfl-comparison-chart"),
   { ssr: false, loading: () => <Skeleton className="h-56 w-full" /> },
@@ -40,7 +42,7 @@ export function GameComparison({
   const choices = [
     ...new Map(
       profile.teamStats.flatMap((t) =>
-        t.metrics
+        orderMetrics(t.metrics)
           .filter((m) => m.value !== null && Number.isFinite(m.value))
           .map((m) => [`${m.category}:${m.key}`, m] as const),
       ),
@@ -80,30 +82,34 @@ export function GameComparison({
       <CardContent className="flex flex-col gap-5">
         {metric ? (
           <>
-            <FieldGroup>
-              <Field orientation="horizontal">
-                <FieldLabel htmlFor={controlId}>Metric</FieldLabel>
-                <NativeSelect
-                  id={controlId}
-                  value={metric[0]}
-                  onChange={(e) => setSelected(e.target.value)}
-                >
-                  {choices.map(([key, m]) => (
-                    <NativeSelectOption value={key} key={key}>
-                      {m.label}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
-              </Field>
-            </FieldGroup>
+            {choices.length > 1 ? (
+              <FieldGroup>
+                <Field orientation="horizontal">
+                  <FieldLabel htmlFor={controlId}>Metric</FieldLabel>
+                  <NativeSelect
+                    id={controlId}
+                    value={metric[0]}
+                    onChange={(e) => setSelected(e.target.value)}
+                  >
+                    {choices.map(([key, m]) => (
+                      <NativeSelectOption value={key} key={key}>
+                        {metricLabel(m)}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                </Field>
+              </FieldGroup>
+            ) : (
+              <p className="text-sm font-medium">{metricLabel(metric[1])}</p>
+            )}
             <ChartViewport className="h-56 w-full">
-              <ComparisonChart rows={rows} label={metric[1].label} />
+              <ComparisonChart rows={rows} label={metricLabel(metric[1])} />
             </ChartViewport>
             <dl className="grid grid-cols-2 gap-6">
               {rows.map((r, i) => (
                 <div key={i}>
                   <dt className="text-sm text-muted-foreground">
-                    {r.label} · {metric[1].label}
+                    {r.label} · {metricLabel(metric[1])}
                   </dt>
                   <dd className="text-2xl font-semibold tabular-nums">
                     {number(r.value)}

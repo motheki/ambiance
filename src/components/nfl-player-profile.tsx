@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
+import { advancedMetrics, orderMetrics } from "@/components/nfl-order";
 import type { NflTeam, PlayerProfile } from "@/lib/nfl-types";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -10,7 +12,6 @@ import {
 } from "@/components/ui/card";
 import {
   EntityAvatar,
-  CoverageNote,
   Metrics,
   Schedule,
   SeasonFallback,
@@ -23,7 +24,6 @@ import {
   playerMetrics,
 } from "@/components/nfl-series";
 import { teamStyle, teamHref, height, number } from "@/components/nfl-ui";
-import { SourceNotes } from "@/components/nfl-sources";
 import {
   contextMetrics,
   relevantMetrics,
@@ -31,12 +31,21 @@ import {
 export function NflPlayerProfile({
   profile,
   team,
+  asOfDate,
 }: {
   profile: PlayerProfile;
   team?: NflTeam | null;
+  asOfDate?: string;
 }) {
   const p = profile.player;
   const background = contextMetrics(profile.metrics);
+  const advanced = advancedMetrics(profile.metrics, p.position);
+  const seasonDetail = orderMetrics(
+    relevantMetrics(profile.metrics, p.position).filter(
+      (metric) => !/^(?:ngs|pfr)_/.test(metric.category),
+    ),
+    p.position,
+  );
   const recent = [...profile.games]
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, 5);
@@ -44,9 +53,10 @@ export function NflPlayerProfile({
     <div className="team-surface flex flex-col gap-7" style={teamStyle(team)}>
       <Link
         href={`/?season=${p.season}`}
-        className="w-fit text-sm text-muted-foreground hover:text-foreground"
+        transitionTypes={["nav-back"]}
+        className="inline-flex min-h-11 w-fit items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
       >
-        ← All players
+        <ArrowLeft aria-hidden="true" className="size-4" /> All players
       </Link>
       <SeasonFallback value={profile.seasonFallback} />
       <Card className="profile-card">
@@ -67,7 +77,8 @@ export function NflPlayerProfile({
                   {p.team ? (
                     <Link
                       href={teamHref(p.team, p.season)}
-                      className="underline underline-offset-4"
+                      transitionTypes={["nav-forward"]}
+                      className="inline-flex min-h-11 items-center underline underline-offset-4"
                     >
                       {team?.name ?? `Team ${p.team}`}
                     </Link>
@@ -99,7 +110,6 @@ export function NflPlayerProfile({
         </CardContent>
       </Card>
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <CoverageNote coverage={profile.coverage} />
         <SeasonPicker
           pathname={`/players/${p.id}`}
           selected={p.season}
@@ -107,14 +117,21 @@ export function NflPlayerProfile({
         />
       </div>
       <Metrics
-        metrics={playerMetrics(p, profile.metrics)}
+        metrics={orderMetrics(playerMetrics(p, profile.metrics), p.position)}
         title={`${p.season} at a glance`}
-        description="Observed regular-season totals"
+        description="Regular-season totals"
       />
+      {advanced.length > 0 && (
+        <Metrics
+          title="Advanced statistics"
+          description={`${p.season} regular season · Efficiency, tracking, and situational performance`}
+          metrics={advanced}
+        />
+      )}
       <div className="grid gap-6 lg:grid-cols-2">
         <NflTrends
           title="Recent games"
-          description="Last five imported appearances · Missing values remain gaps"
+          description="Last five appearances"
           series={playerGameSeries(profile, true)}
         />
         <NflTrends
@@ -123,22 +140,26 @@ export function NflPlayerProfile({
           series={playerGameSeries(profile)}
         />
       </div>
+      <Metrics
+        title="Season detail"
+        description={`Regular-season statistics for ${p.position || "this position"}`}
+        metrics={seasonDetail}
+      />
       <NflTrends
         title="Career, season by season"
-        description="Available regular-season totals · Partial career coverage"
+        description="Regular-season totals by year"
         series={careerSeries(profile.seasonStats ?? [], p.position)}
       />
       <Metrics
         title="Career totals"
-        description="Observed regular-season totals · Not a complete career"
-        metrics={relevantMetrics(profile.careerMetrics ?? [], p.position)}
-      />
-      <Metrics
-        title="Season detail"
-        description={`Statistics for ${p.position || "this position"} · Observed and source season totals are labeled separately.`}
-        metrics={relevantMetrics(profile.metrics, p.position)}
+        description="Regular-season totals across available seasons"
+        metrics={orderMetrics(
+          relevantMetrics(profile.careerMetrics ?? [], p.position),
+          p.position,
+        )}
       />
       <Schedule
+        asOfDate={asOfDate}
         title="Recent appearances"
         games={recent}
         teams={team ? [team] : []}
@@ -150,7 +171,6 @@ export function NflPlayerProfile({
           metrics={background}
         />
       )}
-      <SourceNotes sources={profile.sources} />
     </div>
   );
 }

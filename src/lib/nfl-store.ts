@@ -177,6 +177,44 @@ export function createNflStore(
     });
   return {
     getAvailableSeasons: () => scoped(seasons),
+    /** Source receipts are loaded only by the attribution page, independently of profiles. */
+    async getDataSources(): Promise<{
+      sources: NflSource[];
+      updatedAt: string | null;
+    }> {
+      return scoped(async (client) => {
+        const inventory = await client.query(
+          "SELECT count(*) AS count FROM duckdb_tables() WHERE database_name='my_db' AND schema_name='nflverse_meta' AND table_name='assets'",
+        );
+        if (!Number(inventory.rows[0]?.count))
+          return { sources: [], updatedAt: null };
+        const { rows } = await client.query(
+          `SELECT repository,family,min(source_url) AS url,max(retrieved_at)::VARCHAR AS retrieved_at,
+            sum(rows) AS rows,license->>'id' AS license
+          FROM my_db.nflverse_meta.assets GROUP BY repository,family,license->>'id'
+          ORDER BY repository,family LIMIT 201`,
+        );
+        if (rows.length > 200) throw new NflError("PROJECTION_LIMIT");
+        const receipts = rows.map((row) => ({
+          name: `${row.repository} · ${String(row.family).replaceAll("_", " ")}`,
+          url: String(row.url).replace(
+            /\/releases\/download\/([^/]+)\/.*$/,
+            "/releases/tag/$1",
+          ),
+          retrievedAt: String(row.retrieved_at),
+          rows: Number(row.rows),
+          license: String(row.license),
+        }));
+        return {
+          sources: receipts,
+          updatedAt:
+            receipts
+              .map((r) => r.retrievedAt)
+              .sort()
+              .at(-1) ?? null,
+        };
+      });
+    },
     async getTeams(season: number): Promise<NflTeam[]> {
       validateNflSeason(season);
       return scoped(async (client) => {

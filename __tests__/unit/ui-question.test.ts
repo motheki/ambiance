@@ -51,6 +51,39 @@ describe("football question UI", () => {
     expect(html).not.toContain("<table");
   });
 
+  test("questions expose advanced statistics and keep attributions on the sources page", () => {
+    const html = renderToStaticMarkup(h(NflQuestion, { season: 2024 }));
+    expect(html).toContain("Explore a statistic");
+    expect(html).toContain("Rushing yards after contact");
+    expect(html).toContain("Compare Patrick Mahomes and Josh Allen");
+    expect(html).not.toContain("How it works");
+    expect(html).not.toContain("/methodology");
+    expect(html).not.toContain("CC-BY");
+  });
+  test("ambiguous player choices link each identity to its observed season", () => {
+    const html = renderToStaticMarkup(
+      h(QuestionAnswer, {
+        result: {
+          ...answer,
+          kind: "players",
+          rows: [],
+          matches: [
+            {
+              playerId: "00-0019596",
+              name: "Tom Brady",
+              position: "QB",
+              team: "TB",
+              season: 2022,
+            },
+          ],
+        },
+      }),
+    );
+    expect(html).toContain("/players/00-0019596?season=2022");
+    expect(html).toContain("Tom Brady");
+    expect(html).not.toContain("No matching statistics");
+  });
+
   test("provenance refuses executable URLs and handles missing dates", () => {
     const html = renderToStaticMarkup(
       h(SourceNotes, {

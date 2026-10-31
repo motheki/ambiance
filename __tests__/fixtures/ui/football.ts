@@ -136,7 +136,7 @@ export const gameProfile: GameProfile = {
     },
     {
       id: "2",
-      text: "TEST non-scoring event must not appear",
+      text: "TEST non-scoring play",
       period: 2,
       clock: null,
       scoringPlay: false,

@@ -43,6 +43,19 @@ test("CLI defaults offline, requires explicit apply confirmation, bounds batches
   ])
     expect(() => parseNflImportArgs(args)).toThrow();
 });
+test("directory name matching ignores punctuation while ranking exact matches and production first", () => {
+  const plan = playerSearchPlan(
+    normalizePlayerSearch({ query: "AJ Brown" }),
+    2026,
+  );
+  expect(plan.pageParams[1]).toBe("aj brown");
+  expect(plan.pageSql).toContain("regexp_replace(name_key");
+  expect(plan.pageSql).toContain("starts_with(");
+  expect(plan.pageSql).toContain("greatest(");
+  expect(plan.pageSql).toContain("passingYards");
+  expect(plan.pageSql).toContain("DESC NULLS LAST,name_key,id");
+  expect(plan.countSql).not.toContain("AJ Brown");
+});
 test("serving empty warehouse is read-only and never acquires sources", async () => {
   const statements: string[] = [];
   const client: SqlClient = {

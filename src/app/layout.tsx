@@ -25,20 +25,23 @@ export default function RootLayout({
           {children}
         </main>
         <Separator />
-        <footer className="mx-auto flex max-w-[1480px] flex-wrap justify-between gap-3 px-4 py-8 text-xs text-muted-foreground sm:px-8 lg:px-10">
+        <footer
+          style={{ viewTransitionName: "site-footer" }}
+          className="mx-auto flex max-w-[1480px] flex-wrap justify-between gap-3 px-4 py-8 text-xs text-muted-foreground sm:px-8 lg:px-10"
+        >
           <span>
             <span className="mr-2 font-medium text-foreground">ambiance.</span>
             Football, in focus.
           </span>
           <nav aria-label="Data information" className="flex flex-wrap gap-5">
-            <Link href="/sources" className="hover:underline">
-              Data sources · nflverse
-            </Link>
-            <Link href="/methodology" className="hover:underline">
-              Methodology
+            <Link
+              href="/sources"
+              transitionTypes={["nav-lateral"]}
+              className="inline-flex min-h-11 items-center px-2 hover:underline"
+            >
+              Data sources
             </Link>
           </nav>
-          <span>Independent, not affiliated with the NFL.</span>
         </footer>
       </body>
     </html>

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { PlayerSearchInput, PlayerSearchResult } from "@/lib/nfl-types";
 import { PAGE_SIZE } from "@/components/nfl-ui";
 import { isPlayerSearchResult } from "@/lib/nfl-contracts";
@@ -21,7 +21,13 @@ export function useNflSearch(
   const url = searchUrl(input);
   const [state, setState] = useState({ url, result: initial, error: false });
   const [retry, setRetry] = useState(0);
+  const initialUrl = useRef(url);
+  const hasSearched = useRef(false);
   useEffect(() => {
+    // The Server Component already supplied this exact result.
+    if (!hasSearched.current && url === initialUrl.current && retry === 0)
+      return;
+    hasSearched.current = true;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {

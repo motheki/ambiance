@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
+import { ArrowUpRight } from "lucide-react";
 import type { NflTeam, PlayerSearchResult } from "@/lib/nfl-types";
 import { useNflSearch } from "@/components/use-nfl-search";
 import { PAGE_SIZE } from "@/components/nfl-ui";
@@ -129,7 +130,7 @@ export function NflExplorer({
                 ))}
               </NativeSelect>
             </Field>
-            {teams.length > 0 && (
+            {teams.length > 1 && (
               <Field>
                 <FieldLabel htmlFor="team-filter">Team</FieldLabel>
                 <NativeSelect
@@ -219,13 +220,15 @@ export function NflExplorer({
       <div className="grid gap-4 sm:grid-cols-2">
         <Link
           href={season ? `/teams?season=${season}` : "/teams"}
+          transitionTypes={["nav-forward"]}
           className="explore-link"
         >
           <span className="text-xs tracking-widest text-muted-foreground uppercase">
             The organizations
           </span>
           <span className="text-2xl font-medium">
-            Explore teams <span aria-hidden="true">↗</span>
+            Explore teams{" "}
+            <ArrowUpRight aria-hidden="true" className="inline size-5" />
           </span>
           <span className="text-sm text-muted-foreground">
             Rosters, schedules, season numbers.
@@ -233,22 +236,21 @@ export function NflExplorer({
         </Link>
         <Link
           href={season ? `/games?season=${season}` : "/games"}
+          transitionTypes={["nav-forward"]}
           className="explore-link"
         >
           <span className="text-xs tracking-widest text-muted-foreground uppercase">
             On the field
           </span>
           <span className="text-2xl font-medium">
-            Explore games <span aria-hidden="true">↗</span>
+            Explore games{" "}
+            <ArrowUpRight aria-hidden="true" className="inline size-5" />
           </span>
           <span className="text-sm text-muted-foreground">
-            Scores, box scores, and scoring plays.
+            Scores, player statistics, and play-by-play.
           </span>
         </Link>
       </div>
-      <p className="text-xs text-muted-foreground">
-        Partial coverage. A dash means unavailable, not zero.
-      </p>
     </div>
   );
 }

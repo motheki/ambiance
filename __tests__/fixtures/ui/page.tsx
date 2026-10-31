@@ -5,6 +5,7 @@ import { NflPlayerProfile } from "@/components/nfl-player-profile";
 import { NflTeamProfile } from "@/components/nfl-team-profile";
 import { NflGameProfile } from "@/components/nfl-game-profile";
 import { NflExplorer } from "@/components/nfl-explorer";
+import { NflGames } from "@/components/nfl-games";
 import { NflTrends } from "@/components/nfl-trends";
 import { GameComparison } from "@/components/nfl-game-comparison";
 import {
@@ -14,6 +15,8 @@ import {
   playerProfile,
   teamProfile,
   gameProfile,
+  games,
+  away,
 } from "./football";
 
 async function FixtureContent({
@@ -22,13 +25,30 @@ async function FixtureContent({
   params: Promise<{ view: string }>;
 }) {
   const { view } = await params;
+  if (view === "games")
+    return (
+      <NflGames
+        teams={[home, away]}
+        asOfDate="2026-10-31"
+        games={[
+          ...games,
+          {
+            ...games[5],
+            id: "99099",
+            date: "2026-12-01T17:00:00Z",
+            homeScore: null,
+            awayScore: null,
+          },
+        ]}
+      />
+    );
   if (view === "search")
     return (
       <NflExplorer
         initial={{ players: [player], total: 26, hasMore: true }}
         seasons={[2026, 2025]}
         season={2026}
-        teams={[home]}
+        teams={[home, away]}
       />
     );
   if (view === "empty")

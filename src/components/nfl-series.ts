@@ -1,5 +1,6 @@
 import type { FootballMetric, NflPlayer, PlayerProfile } from "@/lib/nfl-types";
 import type { TrendSeries } from "@/components/nfl-ui";
+import { orderMetrics } from "@/components/nfl-order";
 import {
   PLAYER_SUMMARY_FIELDS as fields,
   relevantMetrics,
@@ -93,12 +94,12 @@ export function metricSeries(
         ]),
       ),
   );
-  return [...known].map(([key, metric]) => ({
-    key,
+  return orderMetrics([...known.values()]).map((metric) => ({
+    key: `${metric.category}:${metric.key}`,
     label: `${metricLabel(metric)} · ${metricCategoryLabel(metric.category)}`,
     points: rows.map((r, index) => ({
       label: r.label,
-      value: indexed[index].get(key) ?? null,
+      value: indexed[index].get(`${metric.category}:${metric.key}`) ?? null,
     })),
   }));
 }
