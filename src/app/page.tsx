@@ -1,27 +1,19 @@
 import { Suspense } from "react";
+import { NflExplorer } from "@/components/nfl-explorer";
 import {
-  PageHeading,
-  BoardSkeleton,
-  BoardUnavailable,
-} from "@/components/board-primitives";
-import { DraftBoard } from "@/components/draft-board";
-import { loadBoard } from "@/lib/board-server";
-import { BoardLoadError } from "@/components/board-load-error";
+  NflDataBoundary,
+  NflLoading,
+  type NflPageProps,
+} from "@/components/nfl-data-boundary";
 
-async function DraftData() {
-  const result = await loadBoard();
-  if (result.kind === "unreachable") return <BoardLoadError />;
-  if (result.kind !== "ready")
-    return <BoardUnavailable setup={result.kind === "setup"} />;
-  return <DraftBoard initialBoard={result.board} />;
-}
-export default function DraftPage() {
+export default function NflPage({ searchParams }: NflPageProps) {
   return (
-    <>
-      <PageHeading />
-      <Suspense fallback={<BoardSkeleton />}>
-        <DraftData />
+    <div data-testid="nfl-shell">
+      <Suspense fallback={<NflLoading title="NFL explorer" />}>
+        <NflDataBoundary searchParams={searchParams} title="NFL explorer">
+          {(dataset) => <NflExplorer dataset={dataset} />}
+        </NflDataBoundary>
       </Suspense>
-    </>
+    </div>
   );
 }

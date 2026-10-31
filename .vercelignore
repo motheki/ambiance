@@ -8,6 +8,7 @@
 .direnv
 .vercel
 node_modules
+/public/duckdb
 .next*
 /data
 test-results

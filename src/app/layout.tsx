@@ -9,15 +9,15 @@ import { cn } from "@/lib/utils";
 const geist = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
 
 export const metadata: Metadata = {
-  title: { default: "Draft room · Ambiance", template: "%s · Ambiance" },
+  title: { default: "NFL Explorer · Ambiance", template: "%s · Ambiance" },
   description:
-    "An auditable full-PPR fantasy football draft room. Live draft state, transparent rankings, and roster-aware recommendations.",
+    "Explore public NFL player statistics, season leaders, teams, and game results. Search locally in your browser with transparent sources and position-percentile ratings.",
 };
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={cn("dark", "font-sans", geist.variable)}>
+    <html lang="en" className={cn("font-sans", geist.variable)}>
       <body className="min-h-screen font-sans">
         <SiteHeader />
         <main
@@ -29,11 +29,11 @@ export default function RootLayout({
         <Separator />
         <footer className="mx-auto flex max-w-[1480px] flex-wrap justify-between gap-3 px-4 py-8 text-xs text-muted-foreground sm:px-8 lg:px-10">
           <span>
-            Built for the pick, not the noise.{" "}
-            <span className="ml-2 text-foreground">ambiance.</span>
+            <span className="mr-2 text-foreground">ambiance.</span>
+            Public NFL statistics. Independent, not affiliated with the NFL.
           </span>
           <span>
-            Research, not a guarantee.{" "}
+            Statistics via nflverse and credited public sources.{" "}
             <Link
               href="/sources"
               className="ml-2 text-primary underline underline-offset-4"
