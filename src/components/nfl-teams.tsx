@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
+import { ArrowUpRight } from "lucide-react";
 import type { NflTeam } from "@/lib/nfl-types";
 import {
   Card,
@@ -22,11 +23,13 @@ export function NflTeams({
   season: number;
 }) {
   const [query, setQuery] = useState("");
-  const filtered = teams.filter((t) =>
-    `${t.name} ${t.abbreviation ?? ""} ${t.conference ?? ""} ${t.division ?? ""}`
-      .toLowerCase()
-      .includes(query.toLowerCase()),
-  );
+  const filtered = [...teams]
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .filter((t) =>
+      `${t.name} ${t.abbreviation ?? ""} ${t.conference ?? ""} ${t.division ?? ""}`
+        .toLowerCase()
+        .includes(query.toLowerCase()),
+    );
   return (
     <div className="flex flex-col gap-6">
       <FieldGroup className="max-w-md">
@@ -54,7 +57,8 @@ export function NflTeams({
                 <CardTitle>
                   <h2>
                     <Link
-                      className="hover:underline"
+                      transitionTypes={["nav-forward"]}
+                      className="inline-flex min-h-11 items-center hover:underline"
                       href={teamHref(t.id, season)}
                     >
                       {t.name}
@@ -74,9 +78,11 @@ export function NflTeams({
               <CardFooter>
                 <Link
                   href={teamHref(t.id, season)}
-                  className="flex w-full justify-between text-sm"
+                  transitionTypes={["nav-forward"]}
+                  className="flex min-h-11 w-full items-center justify-between text-sm"
                 >
-                  Roster & season <span aria-hidden="true">↗</span>
+                  Roster & season{" "}
+                  <ArrowUpRight aria-hidden="true" className="size-4" />
                 </Link>
               </CardFooter>
             </Card>

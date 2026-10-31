@@ -1,0 +1,220 @@
+import { describe, expect, test } from "bun:test";
+import { createElement as h } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
+import {
+  advancedMetrics,
+  orderMetrics,
+  orderPlayers,
+  splitGames,
+} from "../../src/components/nfl-order";
+import { NflGameProfile } from "../../src/components/nfl-game-profile";
+import { NflPlayerProfile } from "../../src/components/nfl-player-profile";
+import { NflGames } from "../../src/components/nfl-games";
+import { NflTrends } from "../../src/components/nfl-trends";
+import { GameComparison } from "../../src/components/nfl-game-comparison";
+import {
+  gameProfile,
+  playerProfile,
+  player,
+  home,
+  away,
+  metric,
+  games,
+} from "../fixtures/ui/football";
+
+describe("relevant, complete football exploration", () => {
+  test("game status and chronology separate future schedules, final results, and missing historical results", () => {
+    const rows = [
+      {
+        ...games[0],
+        id: "future-late",
+        date: "2026-12-12",
+        completed: false,
+        homeScore: null,
+        awayScore: null,
+      },
+      {
+        ...games[0],
+        id: "old-unresolved",
+        date: "2026-09-01",
+        completed: false,
+        homeScore: 7,
+      },
+      { ...games[0], id: "final-old", date: "2026-09-20", completed: true },
+      { ...games[0], id: "future-soon", date: "2026-11-02", completed: false },
+      { ...games[0], id: "final-recent", date: "2026-10-29", completed: true },
+    ];
+    const before = JSON.stringify(rows);
+    const result = splitGames(rows, "2026-10-31");
+    expect(result.upcoming.map((game) => game.id)).toEqual([
+      "future-soon",
+      "future-late",
+    ]);
+    expect(result.previous.map((game) => game.id)).toEqual([
+      "final-recent",
+      "final-old",
+    ]);
+    expect(result.unresolved.map((game) => game.id)).toEqual([
+      "old-unresolved",
+    ]);
+    expect(JSON.stringify(rows)).toBe(before);
+    const html = renderToStaticMarkup(
+      h(NflGames, { games: rows, teams: [home, away], asOfDate: "2026-10-31" }),
+    );
+    for (const title of [
+      "Upcoming games",
+      "Previous games",
+      "Results unavailable",
+    ])
+      expect(html).toContain(`aria-label="${title}"`);
+    expect(html).toContain("/games/future-soon");
+    expect(html).not.toContain('id="game-type"');
+  });
+
+  test("advanced role metrics preserve units and distinguish after-contact from after-catch", () => {
+    const rows = [
+      {
+        ...metric("pfr_rushing_ybc", 100, "pfr_rushing"),
+        label: "Yards before contact",
+      },
+      {
+        ...metric("pfr_receiving_yac", 120, "pfr_receiving"),
+        label: "Receiving yards after catch",
+      },
+      {
+        ...metric("pfr_rushing_yac", 450, "pfr_rushing"),
+        label: "Rushing yards after contact",
+      },
+      {
+        ...metric("ngs_passing_avg_time_to_throw", 2.731, "ngs_passing"),
+        label: "Time to throw (seconds)",
+      },
+      {
+        ...metric("pfr_rushing_yac_att", 2.457, "pfr_rushing"),
+        label: "Yards after contact per attempt",
+      },
+      metric("pfr_rushing_brk_tkl", 0, "pfr_rushing"),
+      metric("pfr_rushing_unknown", null, "pfr_rushing"),
+    ];
+    const running = advancedMetrics(rows, "RB");
+    expect(running[0].key).toBe("pfr_rushing_yac");
+    expect(running.map((value) => value.key)).not.toContain(
+      "ngs_passing_avg_time_to_throw",
+    );
+    expect(running.map((value) => value.key)).toContain("pfr_rushing_brk_tkl");
+    const profile = {
+      ...playerProfile,
+      player: { ...player, position: "RB" },
+      metrics: rows,
+    };
+    const html = renderToStaticMarkup(
+      h(
+        AppRouterContext.Provider,
+        {
+          value: {
+            bfcacheId: "test",
+            back() {},
+            forward() {},
+            refresh() {},
+            push() {},
+            replace() {},
+            prefetch() {},
+          },
+        },
+        h(NflPlayerProfile, { profile, team: home }),
+      ),
+    );
+    expect(html.indexOf("Advanced statistics")).toBeLessThan(
+      html.indexOf("Recent games"),
+    );
+    expect(html).toContain("Rushing yards after contact");
+    expect(html).toContain("Receiving yards after catch");
+    expect(html).toContain("2.46");
+    expect(html).not.toContain("Time to throw");
+    expect(html).not.toContain("Source notes");
+  });
+
+  test("game details include non-scoring plays and every player's box score without a browser fetch", () => {
+    const html = renderToStaticMarkup(
+      h(NflGameProfile, {
+        profile: {
+          ...gameProfile,
+          plays: [
+            {
+              id: "1",
+              period: 1,
+              clock: "14:40",
+              text: "Ordinary rush for five yards.",
+              scoringPlay: false,
+            },
+            {
+              id: "2",
+              period: 2,
+              clock: "01:23",
+              text: "Touchdown pass.",
+              scoringPlay: true,
+            },
+          ],
+        },
+      }),
+    );
+    expect(html).toContain('id="play-by-play"');
+    expect(html).toContain("Ordinary rush for five yards.");
+    expect(html).toContain("Quarter 1");
+    expect(html).toContain("Quarter 2");
+    expect(html).toContain('id="player-box-score"');
+    expect(html).toContain("TEST Quarterback");
+    expect(html).not.toContain("Source notes");
+  });
+
+  test("single-metric charts show a label instead of a one-item menu", () => {
+    const html = renderToStaticMarkup(
+      h(NflTrends, {
+        title: "Only metric",
+        description: "One observation",
+        series: [
+          { key: "yards", label: "Yards", points: [{ label: "W1", value: 1 }] },
+        ],
+      }),
+    );
+    expect(html).not.toContain("<select");
+    expect(html).toContain("Yards");
+    const comparison = renderToStaticMarkup(
+      h(GameComparison, {
+        profile: {
+          ...gameProfile,
+          teamStats: [{ teamId: home.id, metrics: [metric("yards", 7)] }],
+        },
+      }),
+    );
+    expect(comparison).not.toContain("<select");
+  });
+
+  test("familiar metrics and contributing players precede obscure fields and backups without mutating input", () => {
+    const rows = [
+      metric("obscure", 1),
+      metric("passingYards", 0),
+      metric("passingTouchdowns", 1),
+      metric("missing", null),
+    ];
+    expect(orderMetrics(rows).map((value) => value.key)).toEqual([
+      "passingYards",
+      "passingTouchdowns",
+      "obscure",
+      "missing",
+    ]);
+    expect(rows[0].key).toBe("obscure");
+    const players = [
+      { ...player, id: "backup", passingYards: null },
+      { ...player, id: "starter", passingYards: 1500 },
+      { ...player, id: "receiver", position: "WR", receivingYards: 1700 },
+    ];
+    expect(orderPlayers(players).map((value) => value.id)).toEqual([
+      "starter",
+      "backup",
+      "receiver",
+    ]);
+    expect(players[0].id).toBe("backup");
+  });
+});

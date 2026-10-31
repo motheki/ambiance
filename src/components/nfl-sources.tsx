@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { ArrowUpRight } from "lucide-react";
 import type { NflSource } from "@/lib/nfl-types";
 import {
   Card,
@@ -6,7 +6,6 @@ import {
   CardTitle,
   CardDescription,
   CardContent,
-  CardFooter,
 } from "@/components/ui/card";
 import { imageUrl } from "@/components/nfl-ui";
 
@@ -16,9 +15,12 @@ export function SourceNotes({ sources }: { sources: NflSource[] }) {
     <Card>
       <CardHeader>
         <CardTitle>
-          <h2>Sources &amp; freshness</h2>
+          <h2>Imported dataset inventory</h2>
         </CardTitle>
-        <CardDescription>Published records behind this view.</CardDescription>
+        <CardDescription>
+          Latest successful retrieval by source family. Some archived datasets
+          are not displayed in the app.
+        </CardDescription>
       </CardHeader>
       <CardContent>
         <ul className="flex flex-col gap-4">
@@ -33,9 +35,10 @@ export function SourceNotes({ sources }: { sources: NflSource[] }) {
                 {url ? (
                   <a
                     href={url}
-                    className="w-fit font-medium underline underline-offset-4"
+                    className="inline-flex min-h-11 w-fit items-center gap-2 font-medium underline underline-offset-4"
                   >
-                    {source.name} ↗
+                    {source.name}{" "}
+                    <ArrowUpRight aria-hidden="true" className="size-4" />
                   </a>
                 ) : (
                   <span className="font-medium">{source.name}</span>
@@ -65,11 +68,6 @@ export function SourceNotes({ sources }: { sources: NflSource[] }) {
           })}
         </ul>
       </CardContent>
-      <CardFooter>
-        <Link href="/sources" className="text-xs underline underline-offset-4">
-          Data attribution and coverage
-        </Link>
-      </CardFooter>
     </Card>
   );
 }

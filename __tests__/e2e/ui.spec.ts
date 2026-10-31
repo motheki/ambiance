@@ -135,11 +135,13 @@ test("invalid page parameters render not-found; data information remains availab
     ).toBeVisible();
   }
   for (const [path, heading] of [
-    ["/sources", "Behind the numbers"],
-    ["/methodology", "Read the numbers clearly"],
+    ["/sources", "Data sources"],
+    ["/methodology", "Data sources"],
   ]) {
     await page.goto(path);
-    await expect(page).toHaveURL(new RegExp(`${path}$`));
+    await expect(page).toHaveURL(
+      path === "/methodology" ? /\/sources#methodology$/ : /\/sources$/,
+    );
     await expect(
       page.getByRole("heading", { name: heading, exact: true }),
     ).toBeVisible();
@@ -237,10 +239,7 @@ test("stat questions display grounded answers, chart, source-native links, and r
   await expect(page.locator("#football-answer tbody tr").last()).toContainText(
     "0",
   );
-  await expect(page.getByRole("link", { name: "TEST source" })).toHaveAttribute(
-    "href",
-    "https://example.com/football",
-  );
+  await expect(page.getByRole("link", { name: "TEST source" })).toHaveCount(0);
   expect(questions[0].searchParams.get("season")).toBe("2026");
   expect(
     await page.evaluate(
@@ -270,13 +269,16 @@ test("stat questions display grounded answers, chart, source-native links, and r
   ).toBeVisible();
   await expect(page.locator("#football-answer table")).toHaveCount(0);
   await page
-    .getByRole("button", { name: "Passing yards leaders", exact: true })
+    .getByRole("button", {
+      name: "Who had the most passing yards in 2024?",
+      exact: true,
+    })
     .click();
   await expect(
     page.getByRole("link", { name: "TEST Leader", exact: true }),
   ).toBeVisible();
   expect(questions.at(-1)?.searchParams.get("question")).toBe(
-    "Passing yards leaders in 2026",
+    "Who had the most passing yards in 2024?",
   );
 });
 
@@ -290,11 +292,8 @@ test("brand assets, both system themes, keyboard skip link and mobile shell", as
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/");
     await expect(page.getByTestId("nfl-data-error")).toBeVisible();
-    const shown = page.locator(`.brand-${colorScheme}`);
+    const shown = page.locator(".brand-mark img");
     await expect(shown).toBeVisible();
-    await expect(
-      page.locator(`.brand-${colorScheme === "dark" ? "light" : "dark"}`),
-    ).toBeHidden();
     await expect
       .poll(() => shown.evaluate((img: HTMLImageElement) => img.naturalWidth))
       .toBeGreaterThan(0);
@@ -315,13 +314,11 @@ test("brand assets, both system themes, keyboard skip link and mobile shell", as
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/#main-content$/);
   }
-  for (const path of [
-    "/favicon.ico",
-    "/icon.png",
-    "/apple-icon.png",
-    "/brand/ambiance-light.webp",
-    "/brand/ambiance-dark.webp",
-  ]) {
+  const appleIcon = await page
+    .locator('link[rel="apple-touch-icon"]')
+    .getAttribute("href");
+  expect(appleIcon).toBeTruthy();
+  for (const path of ["/icon.svg", appleIcon!, "/brand/ambiance-mark.svg"]) {
     const response = await request.get(path);
     expect(response.status()).toBe(200);
     expect(response.headers()["content-type"]).toMatch(/image\//);
@@ -469,15 +466,11 @@ test("six real Recharts surfaces render; recent, season, career data keep zeros 
     "POST W7",
     "0",
   ]);
-  await expect(
-    page.getByText(
-      "Available regular-season totals · Partial career coverage",
-      { exact: true },
-    ),
-  ).toBeVisible();
   const career = card(page, "Career totals");
   await expect(career).toContainText("335");
-  await expect(career).toContainText("Not a complete career");
+  await expect(career).toContainText(
+    "Regular-season totals across available seasons",
+  );
 });
 
 test("team roster, schedule, completed REG scores and history are consistent", async ({
@@ -528,7 +521,9 @@ test("team roster, schedule, completed REG scores and history are consistent", a
     "2026",
     "335",
   ]);
-  await expect(team).toContainText("May be incomplete");
+  await expect(
+    team.getByRole("heading", { name: "Previous games", exact: true }),
+  ).toBeVisible();
 });
 
 test("game comparison switches metrics, preserves missing versus zero, exposes box scores", async ({
@@ -556,11 +551,17 @@ test("game comparison switches metrics, preserves missing versus zero, exposes b
     game.getByRole("link", { name: "View player profile" }),
   ).toHaveAttribute("href", "/players/99001?season=2026");
   await expect(
-    game.getByText("TEST touchdown — synthetic scoring event", { exact: true }),
+    game
+      .locator("#scoring-plays")
+      .getByText("TEST touchdown — synthetic scoring event", { exact: true }),
   ).toBeVisible();
+  await game
+    .locator("#play-by-play summary")
+    .filter({ hasText: "Quarter 2" })
+    .click();
   await expect(
-    game.getByText("TEST non-scoring event must not appear"),
-  ).toHaveCount(0);
+    game.getByText("TEST non-scoring play", { exact: true }),
+  ).toBeVisible();
 });
 
 test("fixture profiles remain usable at mobile widths in both themes", async ({
@@ -599,6 +600,88 @@ test("fixture profiles remain usable at mobile widths in both themes", async ({
       fullPage: true,
     });
   }
+});
+
+test("game records separate future fixtures, completed results, and unresolved past games", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/ui-fixture/games");
+  const upcoming = page.getByRole("region", {
+    name: "Upcoming games",
+    exact: true,
+  });
+  const previous = page.getByRole("region", {
+    name: "Previous games",
+    exact: true,
+  });
+  const unresolved = page.getByRole("region", {
+    name: "Results unavailable",
+    exact: true,
+  });
+  await expect(
+    upcoming.getByRole("link", { name: "Game preview" }),
+  ).toHaveAttribute("href", "/games/99099");
+  await expect(
+    previous.getByRole("link", { name: "Game details" }),
+  ).toHaveCount(6);
+  await expect(
+    unresolved.getByRole("link", { name: "Game details" }),
+  ).toHaveAttribute("href", "/games/99015");
+  await page.getByLabel("Season type", { exact: true }).selectOption("POST");
+  await expect(
+    page.getByRole("region", { name: "Upcoming games", exact: true }),
+  ).toHaveCount(0);
+  await expect(page.getByLabel("Week", { exact: true })).toHaveCount(0);
+  await expect(
+    previous.getByRole("link", { name: "Game details" }),
+  ).toHaveCount(1);
+  for (const control of await page
+    .locator("main select, main button, header nav a")
+    .all()) {
+    if (await control.isVisible()) {
+      const box = await control.boundingBox();
+      expect(box!.height).toBeGreaterThanOrEqual(44);
+    }
+  }
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+});
+
+test("attribution is centralized and transitions respect reduced motion", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(profiles);
+  await expect(
+    page.locator('main a[href*="nflverse"], main a[href*="creativecommons"]'),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Sources", exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole("link", { name: "Data sources", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Data sources", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Browse source releases" }),
+  ).toBeVisible();
+  const css = await page.evaluate(() =>
+    [...document.styleSheets]
+      .flatMap((sheet) => {
+        try {
+          return [...sheet.cssRules].map((rule) => rule.cssText);
+        } catch {
+          return [];
+        }
+      })
+      .join("\n"),
+  );
+  expect(css).toContain("prefers-reduced-motion");
+  expect(css).toContain("view-transition");
 });
 
 test("season selection routes to the real profile without fabricating missing history", async ({
@@ -657,7 +740,8 @@ test("client GET search handles pagination, filters, unavailable, retry and empt
     });
   });
   await page.goto("/ui-fixture/search");
-  await expect.poll(() => calls.length).toBeGreaterThan(0);
+  // Hydration reuses the server result; only a user change performs a GET.
+  expect(calls).toHaveLength(0);
   await expect(
     page.getByRole("button", { name: "Previous", exact: true }),
   ).toBeDisabled();
@@ -701,6 +785,9 @@ test("malformed search payloads fail closed rather than rendering invented resul
     route.fulfill({ json: { players: "invalid", total: 999, hasMore: true } }),
   );
   await page.goto("/ui-fixture/search");
+  await page
+    .getByLabel("Search players", { exact: true })
+    .fill("malformed response");
   await expect(
     page.getByText("Search is temporarily unavailable", { exact: true }),
   ).toBeVisible();

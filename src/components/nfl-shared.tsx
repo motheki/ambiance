@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { getImageProps } from "next/image";
 import type {
   Coverage,
   FootballMetric,
@@ -24,6 +25,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { playerMetrics } from "@/components/nfl-series";
+import { splitGames } from "@/components/nfl-order";
 import {
   metricLabel,
   metricCategoryLabel,
@@ -74,10 +76,26 @@ export function EntityAvatar({
   name: string;
   large?: boolean;
 }) {
+  const url = imageUrl(src);
+  const image = url
+    ? getImageProps({
+        src: url,
+        alt: name,
+        width: large ? 128 : 40,
+        height: large ? 128 : 40,
+        sizes: large ? "(min-width: 640px) 128px, 96px" : "40px",
+      }).props
+    : undefined;
   return (
     <Avatar className={large ? "size-24 sm:size-32" : "size-10"}>
-      <AvatarImage src={imageUrl(src)} alt={name} loading="lazy" />
-      <AvatarFallback>
+      {image && (
+        <AvatarImage
+          {...image}
+          keepMounted
+          className="data-[loading]:opacity-0 data-[error]:hidden"
+        />
+      )}
+      <AvatarFallback className="absolute inset-0" aria-label={name}>
         {name
           .split(/\s+/)
           .filter(Boolean)
@@ -238,7 +256,8 @@ export function PlayerTable({
               <TableCell>
                 <Link
                   href={playerHref(p.id, season)}
-                  className="flex w-fit items-center gap-3 font-medium hover:underline"
+                  transitionTypes={["nav-forward"]}
+                  className="flex min-h-11 w-fit items-center gap-3 font-medium hover:underline"
                 >
                   <EntityAvatar name={p.name} src={p.headshot} />
                   {p.name}
@@ -247,8 +266,9 @@ export function PlayerTable({
               <TableCell>
                 {p.team ? (
                   <Link
-                    className="hover:underline"
+                    className="inline-flex min-h-11 items-center px-1 hover:underline"
                     href={teamHref(p.team, season)}
+                    transitionTypes={["nav-forward"]}
                   >
                     {teamById.get(p.team)?.abbreviation ??
                       teamById.get(p.team)?.name ??
@@ -278,8 +298,9 @@ export function PlayerTable({
                   </dl>
                 ) : (
                   <Link
-                    className="text-muted-foreground hover:underline"
+                    className="inline-flex min-h-11 items-center text-muted-foreground hover:underline"
                     href={playerHref(p.id, season)}
+                    transitionTypes={["nav-forward"]}
                   >
                     View position statistics
                   </Link>
@@ -296,11 +317,19 @@ export function Schedule({
   games,
   teams = [],
   title = "Schedule & results",
+  asOfDate,
 }: {
   games: NflGame[];
   teams?: NflTeam[];
   title?: string;
+  asOfDate?: string;
 }) {
+  const { upcoming, previous, unresolved } = splitGames(games, asOfDate);
+  const groups = [
+    { title: "Upcoming games", games: upcoming },
+    { title: "Previous games", games: previous },
+    { title: "Awaiting results", games: unresolved },
+  ].filter((group) => group.games.length);
   return (
     <Card>
       <CardHeader>
@@ -309,45 +338,61 @@ export function Schedule({
         </CardTitle>
         <CardDescription>All times and dates shown in UTC.</CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="flex flex-col gap-6">
         {!games.length ? (
           <NoData title="No games available" />
         ) : (
-          <Table>
-            <TableCaption>Imported games only</TableCaption>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Date</TableHead>
-                <TableHead>Week</TableHead>
-                <TableHead>Matchup</TableHead>
-                <TableHead>Score</TableHead>
-                <TableHead>Status</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {games.map((g) => (
-                <TableRow key={g.id}>
-                  <TableCell>{gameDate(g.date)}</TableCell>
-                  <TableCell>
-                    {g.seasonType} · {g.week}
-                  </TableCell>
-                  <TableCell>
-                    <Link
-                      className="font-medium hover:underline"
-                      href={`/games/${g.id}`}
-                    >
-                      {teamName(g.awayTeam, teams)} @{" "}
-                      {teamName(g.homeTeam, teams)}
-                    </Link>
-                  </TableCell>
-                  <TableCell className="tabular-nums">
-                    {number(g.awayScore)} – {number(g.homeScore)}
-                  </TableCell>
-                  <TableCell>{gameStatus(g)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          groups.map((group) => (
+            <section
+              key={group.title}
+              className="flex flex-col gap-3"
+              aria-label={group.title}
+            >
+              <h3 className="font-medium">{group.title}</h3>
+              <Table>
+                <TableCaption>
+                  {group.title === "Previous games"
+                    ? "Most recent results first"
+                    : group.title === "Upcoming games"
+                      ? "Next scheduled fixtures first"
+                      : "Past fixtures without a completed result"}
+                </TableCaption>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Date</TableHead>
+                    <TableHead>Week</TableHead>
+                    <TableHead>Matchup</TableHead>
+                    <TableHead>Score</TableHead>
+                    <TableHead>Status</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {group.games.map((g) => (
+                    <TableRow key={g.id}>
+                      <TableCell>{gameDate(g.date)}</TableCell>
+                      <TableCell>
+                        {g.seasonType} · {g.week}
+                      </TableCell>
+                      <TableCell>
+                        <Link
+                          className="inline-flex min-h-11 items-center font-medium hover:underline"
+                          href={`/games/${g.id}`}
+                          transitionTypes={["nav-forward"]}
+                        >
+                          {teamName(g.awayTeam, teams)} @{" "}
+                          {teamName(g.homeTeam, teams)}
+                        </Link>
+                      </TableCell>
+                      <TableCell className="tabular-nums">
+                        {number(g.awayScore)} – {number(g.homeScore)}
+                      </TableCell>
+                      <TableCell>{gameStatus(g)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </section>
+          ))
         )}
       </CardContent>
     </Card>

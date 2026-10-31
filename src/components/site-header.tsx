@@ -29,7 +29,7 @@ function HeaderNavigation({ pathname }: { pathname: string | null }) {
         {links.map(({ href, label, icon: Icon }) => (
           <NavigationMenuItem key={href}>
             <NavigationMenuLink
-              render={<Link href={href} />}
+              render={<Link href={href} transitionTypes={["nav-lateral"]} />}
               active={
                 pathname === href ||
                 (href === "/"
@@ -37,7 +37,7 @@ function HeaderNavigation({ pathname }: { pathname: string | null }) {
                   : !!pathname?.startsWith(`${href}/`))
               }
               aria-current={pathname === href ? "page" : undefined}
-              className="flex-row items-center gap-2 px-2 py-2.5 sm:px-3"
+              className="min-h-11 flex-row items-center gap-2 px-3 py-2.5"
             >
               <Icon aria-hidden="true" className="hidden sm:block" />
               {label}
@@ -55,7 +55,10 @@ function ActiveNavigation() {
 
 export function SiteHeader() {
   return (
-    <header className="border-b bg-background/80">
+    <header
+      style={{ viewTransitionName: "site-header" }}
+      className="border-b bg-background/80"
+    >
       <a
         href="#main-content"
         className="sr-only z-50 rounded bg-primary p-3 text-primary-foreground focus:not-sr-only focus:absolute"
@@ -65,25 +68,18 @@ export function SiteHeader() {
       <div className="mx-auto flex max-w-[1480px] flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-8 lg:px-10">
         <Link
           href="/"
-          className="flex items-center gap-3"
+          transitionTypes={["nav-back"]}
+          className="flex min-h-11 items-center gap-3"
           aria-label="Ambiance home"
         >
           <span className="brand-mark relative block size-12 overflow-hidden rounded-full">
             <Image
-              className="brand-light"
-              src="/brand/ambiance-light.webp"
+              src="/brand/ambiance-mark.svg"
               alt=""
               width={48}
               height={48}
-              priority
-            />
-            <Image
-              className="brand-dark"
-              src="/brand/ambiance-dark.webp"
-              alt=""
-              width={48}
-              height={48}
-              priority
+              preload
+              unoptimized
             />
           </span>
           <span className="text-xl font-semibold tracking-tight">

@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
+import { orderMetrics, orderPlayers } from "@/components/nfl-order";
 import type { TeamProfile } from "@/lib/nfl-types";
 import {
   Card,
@@ -10,7 +12,6 @@ import {
 import {
   EntityAvatar,
   Metrics,
-  CoverageNote,
   PlayerTable,
   Schedule,
   NoData,
@@ -20,13 +21,14 @@ import { NflTrends } from "@/components/nfl-trends";
 import { SeasonPicker } from "@/components/season-picker";
 import { teamStyle } from "@/components/nfl-ui";
 import { metricSeries } from "@/components/nfl-series";
-import { SourceNotes } from "@/components/nfl-sources";
 export function NflTeamProfile({
   profile: p,
   seasons,
+  asOfDate,
 }: {
   profile: TeamProfile;
   seasons: number[];
+  asOfDate?: string;
 }) {
   const finished = [...p.games]
     .filter((g) => g.completed && g.seasonType === "REG")
@@ -53,9 +55,10 @@ export function NflTeamProfile({
     <div className="team-surface flex flex-col gap-7" style={teamStyle(p.team)}>
       <Link
         href={`/teams?season=${p.season}`}
-        className="w-fit text-sm text-muted-foreground hover:text-foreground"
+        transitionTypes={["nav-back"]}
+        className="inline-flex min-h-11 w-fit items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
       >
-        ← All teams
+        <ArrowLeft aria-hidden="true" className="size-4" /> All teams
       </Link>
       <SeasonFallback value={p.seasonFallback} />
       <Card className="profile-card">
@@ -78,7 +81,6 @@ export function NflTeamProfile({
         </CardContent>
       </Card>
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <CoverageNote coverage={p.coverage} />
         <SeasonPicker
           pathname={`/teams/${p.team.id}`}
           selected={p.season}
@@ -86,9 +88,9 @@ export function NflTeamProfile({
         />
       </div>
       <Metrics
-        metrics={p.metrics}
+        metrics={orderMetrics(p.metrics)}
         title={`${p.season} season metrics`}
-        description="Observed regular-season results"
+        description="Regular-season results"
       />
       <div className="grid gap-6 lg:grid-cols-2">
         <NflTrends
@@ -98,7 +100,7 @@ export function NflTeamProfile({
         />
         <NflTrends
           title="Season history"
-          description="Observed regular-season results · Partial history"
+          description="Regular-season results by year"
           series={metricSeries(
             [...(p.seasonHistory ?? [])]
               .sort((a, b) => a.season - b.season)
@@ -106,20 +108,21 @@ export function NflTeamProfile({
           )}
         />
       </div>
-      <Schedule games={p.games} teams={[p.team]} />
+      <Schedule games={p.games} teams={[p.team]} asOfDate={asOfDate} />
       <Card>
         <CardHeader>
           <CardTitle>
             <h2>Roster</h2>
           </CardTitle>
           <CardDescription>
-            {p.players.length} players with imported records · May be incomplete
+            {p.players.length} players · Grouped by position and season
+            involvement
           </CardDescription>
         </CardHeader>
         <CardContent>
           {p.players.length ? (
             <PlayerTable
-              players={p.players}
+              players={orderPlayers(p.players)}
               season={p.season}
               teams={[p.team]}
               caption={
@@ -133,7 +136,6 @@ export function NflTeamProfile({
           )}
         </CardContent>
       </Card>
-      <SourceNotes sources={p.sources} />
     </div>
   );
 }

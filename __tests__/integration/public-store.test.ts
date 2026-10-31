@@ -62,6 +62,43 @@ test("an empty warehouse is a read-only absence, not fabricated data or automati
   ).toBe(true);
   expect(h.client.end).toHaveBeenCalledTimes(3);
 });
+test("attribution inventory groups receipts without fetching player or game payloads", async () => {
+  const statements: string[] = [];
+  const client: SqlClient = {
+    connect: async () => {},
+    end: async () => {},
+    query: async (sql) => {
+      statements.push(sql);
+      if (sql.includes("duckdb_tables")) return { rows: [{ count: 1 }] };
+      if (sql.includes("GROUP BY repository,family"))
+        return {
+          rows: [
+            {
+              repository: "nflverse-data",
+              family: "pbp",
+              rows: "500",
+              url: "https://github.com/nflverse/nflverse-data/releases/download/pbp/play_by_play_2025.parquet",
+              retrieved_at: "2026-10-31T20:00:00Z",
+              license: "CC-BY-4.0",
+            },
+          ],
+        };
+      return { rows: [] };
+    },
+  };
+  const result = await createNflStore({
+    environment,
+    clientFactory: () => client,
+  }).getDataSources();
+  expect(result.sources[0]).toMatchObject({
+    name: "nflverse-data · pbp",
+    rows: 500,
+    url: "https://github.com/nflverse/nflverse-data/releases/tag/pbp",
+  });
+  expect(result.updatedAt).toBe("2026-10-31T20:00:00Z");
+  expect(statements.some((sql) => sql.includes("SELECT payload"))).toBe(false);
+  expect(statements.at(-1)).toBe("COMMIT");
+});
 test("published rows retain ESPN identity, unknown stats and explicit coverage without writes", async () => {
   const h = harness();
   const data = await h.store.getDataset(2025);

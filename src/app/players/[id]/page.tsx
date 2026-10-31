@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { PageTransition, DataReveal } from "@/components/page-transition";
 import { notFound } from "next/navigation";
 import { getPlayerProfile } from "@/lib/nfl-server";
 import { getNflTeam } from "@/lib/nfl-teams-server";
@@ -30,16 +30,22 @@ async function PlayerContent({ params, searchParams }: Props) {
     : undefined;
   return (
     <div data-testid="player-content">
-      <NflPlayerProfile profile={profile} team={team} />
+      <NflPlayerProfile
+        profile={profile}
+        team={team}
+        asOfDate={new Date().toISOString().slice(0, 10)}
+      />
     </div>
   );
 }
 export default function PlayerPage(props: Props) {
   return (
-    <div data-testid="player-shell">
-      <Suspense fallback={<NflLoading title="Player profile" />}>
-        <PlayerContent {...props} />
-      </Suspense>
-    </div>
+    <PageTransition>
+      <div data-testid="player-shell">
+        <DataReveal fallback={<NflLoading title="Player profile" />}>
+          <PlayerContent {...props} />
+        </DataReveal>
+      </div>
+    </PageTransition>
   );
 }

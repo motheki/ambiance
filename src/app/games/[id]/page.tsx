@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { PageTransition, DataReveal } from "@/components/page-transition";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { getGameProfile } from "@/lib/nfl-server";
@@ -27,10 +27,12 @@ async function GameContent({ params }: Props) {
 }
 export default function GamePage(props: Props) {
   return (
-    <div data-testid="game-shell">
-      <Suspense fallback={<NflLoading title="Game details" />}>
-        <GameContent {...props} />
-      </Suspense>
-    </div>
+    <PageTransition>
+      <div data-testid="game-shell">
+        <DataReveal fallback={<NflLoading title="Game details" />}>
+          <GameContent {...props} />
+        </DataReveal>
+      </div>
+    </PageTransition>
   );
 }

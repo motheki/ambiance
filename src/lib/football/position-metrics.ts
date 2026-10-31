@@ -172,7 +172,9 @@ export const PLAYER_SUMMARY_FIELDS = [
 ] as const satisfies readonly (readonly [keyof NflPlayer, string])[];
 
 export function metricLabel(metric: FootballMetric): string {
-  if (metric.label && metric.label !== metric.key) return metric.label;
+  // Provider attribution belongs on Data sources; labels describe the statistic.
+  if (metric.label && metric.label !== metric.key)
+    return metric.label.replace(/^(?:NGS|PFR|NFLverse)\s*[·:–-]\s*/i, "");
   return metric.key
     .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
     .replace(/([a-z])([A-Z])/g, "$1 $2")

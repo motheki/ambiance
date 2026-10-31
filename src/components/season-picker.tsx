@@ -21,6 +21,14 @@ export function SeasonPicker({
   const values = [
     ...new Set([...(selected ? [selected] : []), ...seasons]),
   ].sort((a, b) => b - a);
+  if (values.length <= 1) {
+    return (
+      <p className="flex min-h-11 items-center gap-2 text-sm">
+        <span className="text-muted-foreground">Season</span>
+        <span className="font-medium">{values[0] ?? "Unavailable"}</span>
+      </p>
+    );
+  }
   return (
     <FieldGroup className="w-48 max-w-full shrink-0">
       <Field orientation="horizontal">
@@ -31,7 +39,9 @@ export function SeasonPicker({
           disabled={pending || !values.length}
           onChange={(e) =>
             startTransition(() =>
-              router.push(`${pathname}?season=${e.target.value}`),
+              router.push(`${pathname}?season=${e.target.value}`, {
+                transitionTypes: ["nav-lateral"],
+              }),
             )
           }
         >

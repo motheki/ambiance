@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { PageTransition, DataReveal } from "@/components/page-transition";
 import { getAvailableSeasons, searchPlayers } from "@/lib/nfl-server";
 import { getNflTeams } from "@/lib/nfl-teams-server";
 import type { NflTeam } from "@/lib/nfl-types";
@@ -47,22 +47,24 @@ async function ExplorerData({ searchParams }: NflPageProps) {
 }
 export default function NflPage({ searchParams }: NflPageProps) {
   return (
-    <div data-testid="nfl-shell" className="flex flex-col gap-8">
-      <header className="nfl-hero flex flex-col items-start gap-5 py-10 sm:py-16">
-        <Badge variant="outline">FOOTBALL, IN FOCUS</Badge>
-        <h1 className="max-w-4xl text-5xl leading-[1.05] font-semibold tracking-tight text-balance sm:text-7xl">
-          Ask a question.
-          <br />
-          <span className="text-muted-foreground">Follow the numbers.</span>
-        </h1>
-        <p className="max-w-lg text-base text-muted-foreground sm:text-lg">
-          Explore NFL history through player statistics, season leaders, and the
-          games behind them. Sourced from nflverse.
-        </p>
-      </header>
-      <Suspense fallback={<NflLoading title="Player explorer" />}>
-        <ExplorerData searchParams={searchParams} />
-      </Suspense>
-    </div>
+    <PageTransition>
+      <div data-testid="nfl-shell" className="flex flex-col gap-8">
+        <header className="nfl-hero flex flex-col items-start gap-5 py-10 sm:py-16">
+          <Badge variant="outline">FOOTBALL, IN FOCUS</Badge>
+          <h1 className="max-w-4xl text-5xl leading-[1.05] font-semibold tracking-tight text-balance sm:text-7xl">
+            Ask a question.
+            <br />
+            <span className="text-muted-foreground">Follow the numbers.</span>
+          </h1>
+          <p className="max-w-lg text-base text-muted-foreground sm:text-lg">
+            Explore NFL history through player statistics, season leaders, and
+            the games behind them.
+          </p>
+        </header>
+        <DataReveal fallback={<NflLoading title="Player explorer" />}>
+          <ExplorerData searchParams={searchParams} />
+        </DataReveal>
+      </div>
+    </PageTransition>
   );
 }

@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { cacheLife, cacheTag } from "next/cache";
 import { createNflQuestionStore, parseNflQuestion } from "./nfl-question";
 
@@ -9,7 +10,12 @@ async function cachedAnswer(question: string, season?: number) {
   cacheTag("football");
   return answer(question, season);
 }
-export async function answerNflQuestion(question: string, season?: number) {
-  parseNflQuestion(question, season);
-  return cachedAnswer(question.trim(), season);
-}
+export const answerNflQuestion = cache(
+  async (question: string, season?: number) => {
+    parseNflQuestion(question, season);
+    return cachedAnswer(
+      question.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase(),
+      season,
+    );
+  },
+);

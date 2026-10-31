@@ -88,10 +88,45 @@ test("live question endpoint agrees with native-ID player profiles", async ({
   expect(detail.status()).toBe(200);
   expect((await detail.json()).player.passingYards).toBe(leader.value);
   const unsupported = await request.get(
-    "/api/nfl/ask?question=career%20passing%20yards",
+    "/api/nfl/ask?question=passing%20yards%20between%202020%20and%202024",
   );
   expect(unsupported.status()).toBe(400);
   expect((await unsupported.json()).code).toBe("UNSUPPORTED_QUESTION");
+});
+
+test("advanced questions agree with profiles and game details expose non-scoring plays", async ({
+  request,
+}) => {
+  const response = await request.get(
+    "/api/nfl/ask?" +
+      new URLSearchParams({
+        question: "Derrick Henry yards after contact in 2024",
+      }),
+  );
+  expect(response.status()).toBe(200);
+  const result = await response.json();
+  expect(result.rows).toHaveLength(1);
+  const detail = await request.get(
+    `/api/nfl/players/${result.rows[0].playerId}?season=2024`,
+  );
+  const profile = await detail.json();
+  expect(
+    profile.metrics.find(
+      (metric: { key: string }) => metric.key === result.metric.key,
+    ).value,
+  ).toBe(result.rows[0].value);
+  const discovery = await request.get(
+    "/api/nfl/ask?" + new URLSearchParams({ question: "Find AJ Brown" }),
+  );
+  expect((await discovery.json()).matches[0].playerId).toBe("00-0035676");
+  const game = await request.get("/api/nfl/games/2025_02_NYG_DAL");
+  expect(game.status()).toBe(200);
+  const record = await game.json();
+  expect(record.plays.length).toBeGreaterThan(100);
+  expect(
+    record.plays.some((play: { scoringPlay: boolean }) => !play.scoringPlay),
+  ).toBe(true);
+  expect(record.playerStats.length).toBeGreaterThan(20);
 });
 
 test("historical profiles and legacy links resolve without inventing season records", async ({

@@ -56,27 +56,31 @@ export function NflTrends({
       <CardContent className="flex flex-col gap-4">
         {active ? (
           <>
-            <FieldGroup>
-              <Field orientation="horizontal">
-                <FieldLabel htmlFor={id}>Metric</FieldLabel>
-                <NativeSelect
-                  id={id}
-                  value={active.key}
-                  onChange={(e) => setSelected(e.target.value)}
-                >
-                  {available.map((s) => (
-                    <NativeSelectOption key={s.key} value={s.key}>
-                      {s.label}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
-              </Field>
-            </FieldGroup>
+            {available.length > 1 ? (
+              <FieldGroup>
+                <Field orientation="horizontal">
+                  <FieldLabel htmlFor={id}>Metric</FieldLabel>
+                  <NativeSelect
+                    id={id}
+                    value={active.key}
+                    onChange={(e) => setSelected(e.target.value)}
+                  >
+                    {available.map((s) => (
+                      <NativeSelectOption key={s.key} value={s.key}>
+                        {s.label}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                </Field>
+              </FieldGroup>
+            ) : (
+              <p className="text-sm font-medium">{active.label}</p>
+            )}
             <ChartViewport>
               <TrendChart points={active.points} label={active.label} />
             </ChartViewport>
             <details>
-              <summary className="w-fit text-xs text-muted-foreground">
+              <summary className="min-h-11 w-fit cursor-pointer py-3 text-sm text-muted-foreground">
                 View chart data
               </summary>
               <Table>
