@@ -111,7 +111,7 @@ test("snapshot reads never overlap queries on one PG checkout", async () => {
 });
 test("invalid seasons and ESPN identities cannot open a database connection", async () => {
   const h = harness();
-  await expect(h.store.getDataset(1921)).rejects.toMatchObject({
+  await expect(h.store.getDataset(1919)).rejects.toMatchObject({
     code: "INVALID_SEASON",
   });
   await expect(h.store.getPlayerProfile("' OR 1=1 --")).rejects.toMatchObject({

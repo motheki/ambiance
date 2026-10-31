@@ -48,6 +48,13 @@ export default function MethodologyPage() {
             calculated from observed completions, attempts, passing yards,
             touchdowns, and interceptions.
           </p>
+          <p>
+            Profiles emphasize statistics relevant to the player’s position.
+            Advanced season statistics, draft information, and combine
+            measurements retain their own labels and are not added into career
+            totals. Displayed numbers are rounded to at most two decimal places;
+            the underlying observations retain their source precision.
+          </p>
         </CardContent>
       </Card>
       <Card>
@@ -71,6 +78,14 @@ export default function MethodologyPage() {
             played in the following calendar year. Dates and times are shown in
             UTC. Historical franchise names and source identifiers can differ
             from their current names.
+          </p>
+          <p>
+            Historical rosters can establish a player or team profile even when
+            game records are unavailable. Source identifiers and exact identity
+            matches connect records across datasets; ambiguous matches remain
+            unresolved. Older records without an official source identifier use
+            a local identifier. If a requested season is unavailable, the
+            profile clearly identifies the available season it shows instead.
           </p>
           <p>
             Corrections appear after a successful refresh. Comparisons against

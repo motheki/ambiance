@@ -3,6 +3,7 @@ import dynamic from "next/dynamic";
 import { useId, useState } from "react";
 import { hasChartData, number, type TrendSeries } from "@/components/nfl-ui";
 import { NoData } from "@/components/nfl-shared";
+import { ChartViewport } from "@/components/chart-viewport";
 import {
   Card,
   CardHeader,
@@ -71,7 +72,9 @@ export function NflTrends({
                 </NativeSelect>
               </Field>
             </FieldGroup>
-            <TrendChart points={active.points} label={active.label} />
+            <ChartViewport>
+              <TrendChart points={active.points} label={active.label} />
+            </ChartViewport>
             <details>
               <summary className="w-fit text-xs text-muted-foreground">
                 View chart data

@@ -1,7 +1,7 @@
 "use client";
 import { useId, useState, type CSSProperties } from "react";
 import dynamic from "next/dynamic";
-import type { GameProfile } from "@/lib/nfl-types";
+import type { GameProfile, NflGame, NflTeam } from "@/lib/nfl-types";
 import {
   Card,
   CardHeader,
@@ -17,6 +17,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { NoData } from "@/components/nfl-shared";
 import { hexColor, teamName, number } from "@/components/nfl-ui";
+import { ChartViewport } from "@/components/chart-viewport";
 const ComparisonChart = dynamic(
   () => import("@/components/nfl-comparison-chart"),
   { ssr: false, loading: () => <Skeleton className="h-56 w-full" /> },
@@ -24,7 +25,11 @@ const ComparisonChart = dynamic(
 export function GameComparison({
   profile,
 }: {
-  profile: Pick<GameProfile, "teamStats" | "teams" | "game">;
+  profile: {
+    teamStats: GameProfile["teamStats"];
+    teams: Pick<NflTeam, "id" | "name" | "abbreviation" | "color">[];
+    game: Pick<NflGame, "awayTeam" | "homeTeam">;
+  };
 }) {
   const controlId = useId();
   const colors = [profile.game.awayTeam, profile.game.homeTeam].map(
@@ -91,7 +96,9 @@ export function GameComparison({
                 </NativeSelect>
               </Field>
             </FieldGroup>
-            <ComparisonChart rows={rows} label={metric[1].label} />
+            <ChartViewport className="h-56 w-full">
+              <ComparisonChart rows={rows} label={metric[1].label} />
+            </ChartViewport>
             <dl className="grid grid-cols-2 gap-6">
               {rows.map((r, i) => (
                 <div key={i}>

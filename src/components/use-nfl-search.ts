@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import type { PlayerSearchInput, PlayerSearchResult } from "@/lib/nfl-types";
 import { PAGE_SIZE } from "@/components/nfl-ui";
+import { isPlayerSearchResult } from "@/lib/nfl-contracts";
 export function searchUrl(input: PlayerSearchInput): string {
   const params = new URLSearchParams({
     query: input.query.trim().slice(0, 100),
@@ -32,13 +33,8 @@ export function useNflSearch(
           headers: { Accept: "application/json" },
         });
         if (!response.ok) throw new Error("Search unavailable");
-        const result: PlayerSearchResult = await response.json();
-        if (
-          !Array.isArray(result.players) ||
-          !Number.isFinite(result.total) ||
-          typeof result.hasMore !== "boolean"
-        )
-          throw new Error("Invalid response");
+        const result: unknown = await response.json();
+        if (!isPlayerSearchResult(result)) throw new Error("Invalid response");
         if (!controller.signal.aborted) setState({ url, result, error: false });
       } catch {
         if (!controller.signal.aborted)

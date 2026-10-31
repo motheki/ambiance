@@ -14,6 +14,7 @@ import {
   PlayerTable,
   Schedule,
   NoData,
+  SeasonFallback,
 } from "@/components/nfl-shared";
 import { NflTrends } from "@/components/nfl-trends";
 import { SeasonPicker } from "@/components/season-picker";
@@ -56,6 +57,7 @@ export function NflTeamProfile({
       >
         ← All teams
       </Link>
+      <SeasonFallback value={p.seasonFallback} />
       <Card className="profile-card">
         <CardHeader>
           <CardDescription>TEAM PROFILE / {p.season}</CardDescription>
@@ -80,7 +82,7 @@ export function NflTeamProfile({
         <SeasonPicker
           pathname={`/teams/${p.team.id}`}
           selected={p.season}
-          seasons={seasons}
+          seasons={p.seasons ?? seasons}
         />
       </div>
       <Metrics
@@ -120,7 +122,11 @@ export function NflTeamProfile({
               players={p.players}
               season={p.season}
               teams={[p.team]}
-              caption="Season roster · Available records"
+              caption={
+                p.rosterStatsScope === "team"
+                  ? "Season roster · Statistics with this team only"
+                  : "Season roster · Full-season statistics across all teams"
+              }
             />
           ) : (
             <NoData title="Roster unavailable" />

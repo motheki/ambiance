@@ -14,6 +14,21 @@ export interface NflDataset {
   coverage?: Coverage[];
 }
 
+/** Directory views never need the full player population or game profiles. */
+export interface NflDirectory {
+  season: number;
+  seasons: number[];
+  teams: NflTeam[];
+  games: NflGame[];
+  coverage: Coverage[];
+  sources: NflSource[];
+}
+
+export interface SeasonFallback {
+  requested: number;
+  selected: number;
+}
+
 export interface NflPlayer {
   id: string;
   name: string;
@@ -39,6 +54,8 @@ export interface NflPlayer {
   fantasyPoints: number | null;
   /** Unavailable for incomplete/direct-source projections; never invent a rating. */
   rating: number | null;
+  /** Compact, position-relevant REG production for search and team roster rows. */
+  summaryMetrics?: FootballMetric[];
 }
 
 export interface NflTeam {
@@ -99,6 +116,7 @@ export interface Coverage {
   gamesWithPlays: number;
 }
 export interface PlayerProfile {
+  seasonFallback?: SeasonFallback;
   player: NflPlayer;
   seasons: number[];
   /** All observed season projections, newest first; REG counting totals only. */
@@ -119,6 +137,10 @@ export interface PlayerProfile {
   sources: NflSource[];
 }
 export interface TeamProfile {
+  seasonFallback?: SeasonFallback;
+  seasons?: number[];
+  /** Team roster projections can include traded players with only this team's production. */
+  rosterStatsScope?: "team" | "season";
   team: NflTeam;
   season: number;
   /** Observed REG records by season, newest first; not complete franchise history. */

@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { getPlayerProfile, getTeamProfile } from "@/lib/nfl-server";
+import { getPlayerProfile } from "@/lib/nfl-server";
+import { getNflTeam } from "@/lib/nfl-teams-server";
 import { NflPlayerProfile } from "@/components/nfl-player-profile";
 import {
   NflUnavailable,
@@ -23,8 +24,8 @@ async function PlayerContent({ params, searchParams }: Props) {
   }
   if (!profile) notFound();
   const team = profile.player.team
-    ? await getTeamProfile(profile.player.team, profile.player.season)
-        .then((value) => value?.team)
+    ? await getNflTeam(profile.player.team, profile.player.season)
+        .then((value) => value ?? undefined)
         .catch(() => undefined)
     : undefined;
   return (

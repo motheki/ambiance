@@ -2,8 +2,8 @@ import "server-only";
 import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { getNflDataset } from "@/lib/nfl-server";
-import type { NflDataset } from "@/lib/nfl-types";
+import { getNflDirectory } from "@/lib/nfl-server";
+import type { NflDirectory } from "@/lib/nfl-types";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { NoData, PageHeading } from "@/components/nfl-shared";
 import { seasonValue } from "@/components/nfl-ui";
@@ -40,15 +40,17 @@ export async function NflDataBoundary({
   title,
   children,
   contentTestId = "nfl-content",
+  kind = "games",
 }: NflPageProps & {
   title: string;
-  children: (dataset: NflDataset) => ReactNode;
+  children: (dataset: NflDirectory) => ReactNode;
   contentTestId?: string;
+  kind?: "teams" | "games";
 }) {
   const season = await readSeason(searchParams);
-  let dataset: NflDataset | null;
+  let dataset: NflDirectory | null;
   try {
-    dataset = await getNflDataset(season);
+    dataset = await getNflDirectory(season, kind);
   } catch {
     return <NflUnavailable title={title} />;
   }

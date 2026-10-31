@@ -8,6 +8,7 @@ import type { NflQuestionResult } from "@/lib/nfl-question-types";
 import { number, playerHref } from "@/components/nfl-ui";
 import { NoData } from "@/components/nfl-shared";
 import { SourceNotes } from "@/components/nfl-sources";
+import { ChartViewport } from "@/components/chart-viewport";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -258,7 +259,12 @@ export function QuestionAnswer({ result }: { result: NflQuestionResult }) {
       {result.rows.length ? (
         <>
           {result.rows.length > 1 && (
-            <QuestionChart rows={result.rows} label={result.metric.label} />
+            <ChartViewport className="h-80 w-full">
+              <QuestionChart
+                rows={result.rows.map(({ name, value }) => ({ name, value }))}
+                label={result.metric.label}
+              />
+            </ChartViewport>
           )}
           <Table>
             <TableCaption>

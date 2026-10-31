@@ -15,6 +15,12 @@ const card = (page: Page, title: string) =>
     .filter({ has: page.getByRole("heading", { name: title, exact: true }) });
 const leakPattern =
   /AMBIANCE_MOTHERDUCK|secret_hash|postgres(?:ql)?:\/\/|pg\.[\w-]+-aws\.motherduck|SELECT .+ FROM|NOT_CONFIGURED|stack trace/i;
+async function revealCharts(page: Page) {
+  for (const viewport of await page.locator("[data-chart-viewport]").all()) {
+    await viewport.scrollIntoViewIfNeeded();
+    await expect(viewport.locator("svg.recharts-surface")).toHaveCount(1);
+  }
+}
 
 test.beforeEach(async ({ page }) => {
   page.on("request", (request) => {
@@ -67,7 +73,7 @@ test("invalid API input is rejected before DB access; cron stays unauthorized", 
   request,
 }) => {
   for (const path of [
-    "/api/nfl?season=1921",
+    "/api/nfl?season=1919",
     "/api/nfl?season=2025&season=2026",
     "/api/nfl/players?limit=0",
     "/api/nfl/players?offset=4001",
@@ -120,7 +126,7 @@ test("invalid page parameters render not-found; data information remains availab
     "/players/not-numeric",
     "/teams/invalid",
     "/games/invalid",
-    "/?season=1921",
+    "/?season=1919",
     "/?season=2025&season=2026",
   ]) {
     await page.goto(path);
@@ -219,6 +225,9 @@ test("stat questions display grounded answers, chart, source-native links, and r
   await expect(
     page.getByRole("link", { name: "TEST Leader", exact: true }),
   ).toHaveAttribute("href", "/players/00-0000001?season=2023");
+  await page
+    .locator("#football-answer [data-chart-viewport]")
+    .scrollIntoViewIfNeeded();
   await expect(
     page.getByRole("group", { name: "Passing yards by player bar chart" }),
   ).toBeVisible();
@@ -384,6 +393,7 @@ test("six real Recharts surfaces render; recent, season, career data keep zeros 
 }) => {
   await page.goto(profiles);
   await expect(page.getByRole("note")).toHaveText(fixtureLabel);
+  await revealCharts(page);
   await expect(page.locator("svg.recharts-surface")).toHaveCount(6);
   await expect(
     page.locator('[role="group"][aria-label$="line chart"]'),
@@ -531,6 +541,7 @@ test("game comparison switches metrics, preserves missing versus zero, exposes b
   );
   await expect(game.getByText("Final", { exact: true })).toBeVisible();
   const comparison = card(page, "Head to head");
+  await comparison.scrollIntoViewIfNeeded();
   await expect(comparison.locator("dd")).toHaveText(["200", "300"]);
   await expect(comparison.locator(".recharts-bar-rectangle")).toHaveCount(2);
   await comparison
@@ -559,6 +570,7 @@ test("fixture profiles remain usable at mobile widths in both themes", async ({
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
     await page.goto(profiles);
+    await revealCharts(page);
     await expect(page.locator("svg.recharts-surface")).toHaveCount(6);
     expect(
       await page.evaluate(

@@ -6,7 +6,7 @@ import {
   ChartTooltipContent,
   type ChartConfig,
 } from "@/components/ui/chart";
-import type { TrendPoint } from "@/components/nfl-ui";
+import { number, type TrendPoint } from "@/components/nfl-ui";
 const config = {
   value: { label: "Value", color: "var(--team-chart)" },
 } satisfies ChartConfig;
@@ -36,7 +36,12 @@ export default function NflTrendChart({
           axisLine={false}
           minTickGap={24}
         />
-        <YAxis tickLine={false} axisLine={false} width={48} />
+        <YAxis
+          tickLine={false}
+          axisLine={false}
+          width={56}
+          tickFormatter={number}
+        />
         <ChartTooltip content={<ChartTooltipContent />} />
         <Line
           dataKey="value"

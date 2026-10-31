@@ -1,11 +1,46 @@
 import type { CSSProperties } from "react";
 import type { NflGame, NflTeam } from "@/lib/nfl-types";
+import { isFootballId } from "@/lib/football/ids";
 
 export const PAGE_SIZE = 25;
+const statisticFormatter = new Intl.NumberFormat("en-US", {
+  maximumFractionDigits: 2,
+});
 export function number(value: number | null | undefined): string {
   return typeof value === "number" && Number.isFinite(value)
-    ? value.toLocaleString("en-US", { maximumFractionDigits: 1 })
+    ? statisticFormatter.format(Math.abs(value) < 0.005 ? 0 : value)
     : "—";
+}
+export function metricNumber(
+  value: number | null | undefined,
+  display?: string | null,
+): string {
+  if (typeof value === "number" && Number.isFinite(value))
+    return `${number(value)}${display?.trim().endsWith("%") ? "%" : ""}`;
+  if (!display) return "—";
+  const normalized = display.trim().replaceAll(",", "");
+  const numeric = /^(-?\d+(?:\.\d+)?)\s*(%)?$/.exec(normalized);
+  if (numeric) return `${number(Number(numeric[1]))}${numeric[2] ?? ""}`;
+  if (/^(?:NaN|[-+]?Infinity)$/i.test(normalized)) return "—";
+  return display.replace(/-?\d+\.\d+/g, (token) => number(Number(token)));
+}
+
+export function height(value?: string | number | null): string | null {
+  if (value === null || value === undefined || value === "") return null;
+  const raw = String(value).trim();
+  let inches: number;
+  const feet =
+    /^(\d+(?:\.\d+)?)\s*(?:ft|['′-])\s*(\d+(?:\.\d+)?)\s*(?:in|["″])?$/i.exec(
+      raw,
+    );
+  if (feet) inches = Number(feet[1]) * 12 + Number(feet[2]);
+  else if (/^\d+(?:\.\d+)?\s*(?:in(?:ches)?|["″])?$/i.test(raw))
+    inches = Number.parseFloat(raw);
+  else return null;
+  if (!Number.isFinite(inches) || inches < 48 || inches > 96) return null;
+  // Round the total before splitting so 71.999999 becomes 6′ 0″, not 5′ 12″.
+  const rounded = Math.round(inches * 100) / 100;
+  return `${Math.floor(rounded / 12)}′ ${number(rounded % 12)}″`;
 }
 export function hexColor(value?: string | null): string | undefined {
   if (!value) return undefined;
@@ -29,16 +64,14 @@ export function seasonValue(
   if (
     typeof value !== "string" ||
     !/^\d{4}$/.test(value) ||
-    Number(value) < 1922 ||
+    Number(value) < 1920 ||
     Number(value) > currentYear
   )
     throw new Error("Invalid season");
   return Number(value);
 }
 export function validId(id: string): boolean {
-  return /^(?:\d{1,12}|\d{2}-\d{7}|espn-\d{1,12}|\d{4}_\d{2}_[A-Z]{2,3}_[A-Z]{2,3})$/.test(
-    id,
-  );
+  return isFootballId(id);
 }
 export function playerHref(id: string, season: number): string {
   return `/players/${encodeURIComponent(id)}?season=${season}`;
@@ -46,7 +79,10 @@ export function playerHref(id: string, season: number): string {
 export function teamHref(id: string, season: number): string {
   return `/teams/${encodeURIComponent(id)}?season=${season}`;
 }
-export function teamName(id: string, teams: NflTeam[]): string {
+export function teamName(
+  id: string,
+  teams: Pick<NflTeam, "id" | "name">[],
+): string {
   return teams.find((t) => t.id === id)?.name ?? `Team ${id}`;
 }
 export function gameDate(date: string): string {

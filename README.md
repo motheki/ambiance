@@ -15,18 +15,20 @@ The question box supports passing, rushing and receiving yards or touchdowns for
 
 The importer follows the published loaders and assets in [nflreadpy](https://github.com/nflverse/nflreadpy), pinned to a reviewed revision. It inventories release assets, retains source bytes and checksums, writes Parquet, builds an immutable local DuckDB publication, validates it, and copies it into MotherDuck `my_db`.
 
-| Schema | Purpose |
-| --- | --- |
-| `nflverse_raw` | All imported source variants, kept separate to prevent double counting |
-| `nflverse_meta` | Asset provenance, licenses, exclusions, validation and publication identity |
-| `football_staging` | Schedule-backed games, players, teams, metrics and coverage |
-| `football_analytics` | Searchable player seasons and aggregates used by the app |
-| `football_raw` | Compatibility schema; the retired direct-source importer is disabled |
-| `nfl` | Retained legacy production tables, untouched by this importer |
+| Schema               | Purpose                                                                     |
+| -------------------- | --------------------------------------------------------------------------- |
+| `nflverse_raw`       | All imported source variants, kept separate to prevent double counting      |
+| `nflverse_meta`      | Asset provenance, licenses, exclusions, validation and publication identity |
+| `football_staging`   | Observed games, historical players, teams, metrics and coverage             |
+| `football_analytics` | Searchable player seasons and aggregates used by the app                    |
+| `football_raw`       | Compatibility schema; the retired direct-source importer is disabled        |
+| `nfl`                | Retained legacy production tables, untouched by this importer               |
 
-“All historical data” means all available assets in the discovered source inventory, not every NFL fact since the league began. Coverage varies by dataset. The public explorer uses schedule-backed seasons; older roster-only history and additional datasets remain queryable in the raw warehouse. Weekly player/team facts drive aggregates; weekly and seasonal summary variants are never added together.
+“All historical data” means all available assets in the discovered source inventory, not every NFL fact since the league began. Coverage varies by dataset. The public explorer includes older roster-only seasons, with unknown game statistics left empty. Canonical weekly player/team facts drive counting aggregates; overlapping source variants and seasonal summaries are never added together. Supplementary observations retain their own scope and attribution.
 
-Games use NFLverse game IDs and players use GSIS IDs, with explicit source fallbacks. Team IDs retain the existing franchise mapping. Historical team branding/alignment is not reconstructed. Source-native IDs avoid missing or colliding ESPN IDs dropping historical games.
+Games use NFLverse game IDs and players use GSIS IDs, with explicit source fallbacks and unambiguous legacy aliases. Older records without source IDs use documented local identifiers. Team IDs retain the existing franchise mapping where known; historical teams without a supported mapping remain distinct. Historical branding/alignment is not reconstructed. A profile requested for an unavailable season shows its latest observed season with an explicit notice.
+
+The UI uses position-specific production summaries, keeps non-additive context separate, formats numbers to at most two decimal places, and uses a tan light palette while preserving team colors and logos. See [ARCHITECTURE.md](ARCHITECTURE.md) for the frontend/backend contract, caching strategy, source semantics, and the decision to keep MotherDuck access server-side rather than add DuckDB-WASM.
 
 Core NFLverse data is attributed under its published CC-BY terms. FTN/share-alike and datasets with unverified data licenses remain in private raw tables and are not served through public routes. See `/sources` and `/methodology` for attribution and interpretation.
 

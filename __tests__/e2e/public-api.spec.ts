@@ -1,7 +1,9 @@
 import { expect, test } from "@playwright/test";
 
 // Read-only production-server checks. These require a published NFLverse warehouse;
-// no test imports data, enables cron, retries a mutation, or accepts a fallback.
+// no test imports data, enables cron, or retries a mutation.
+const playerId =
+  /^(?:\d{2}-\d{7}|espn-\d{1,12}|pfr-[A-Za-z0-9]{1,20}|roster-[a-f0-9]{20})$/;
 test("published data uses native NFLverse identities and explicit coverage", async ({
   request,
 }) => {
@@ -14,8 +16,7 @@ test("published data uses native NFLverse identities and explicit coverage", asy
   expect(data.players.length).toBeGreaterThan(0);
   expect(data.games.length).toBeGreaterThan(0);
   expect(data.coverage).toBeInstanceOf(Array);
-  for (const player of data.players)
-    expect(player.id).toMatch(/^(?:\d{2}-\d{7}|espn-\d{1,12})$/);
+  for (const player of data.players) expect(player.id).toMatch(playerId);
   for (const team of data.teams) expect(team.id).toMatch(/^\d{1,12}$/);
   for (const game of data.games)
     expect(game.id).toMatch(/^\d{4}_\d{2}_[A-Z]{2,3}_[A-Z]{2,3}$/);
@@ -39,7 +40,7 @@ test("search and detail APIs agree on the published NFLverse player identity", a
   expect(search.total).toBeGreaterThan(0);
   expect(search.players).toHaveLength(1);
   const player = search.players[0];
-  expect(player.id).toMatch(/^(?:\d{2}-\d{7}|espn-\d{1,12})$/);
+  expect(player.id).toMatch(playerId);
   const detail = await request.get(
     `/api/nfl/players/${player.id}?season=${player.season}`,
   );
@@ -53,7 +54,7 @@ test("invalid public arguments are uncacheable, and cron remains unauthorized", 
   request,
 }) => {
   for (const path of [
-    "/api/nfl?season=1921",
+    "/api/nfl?season=1919",
     "/api/nfl?season=2025&season=2026",
     "/api/nfl/players?limit=0",
     "/api/nfl/players/not-a-football-id",
@@ -91,4 +92,43 @@ test("live question endpoint agrees with native-ID player profiles", async ({
   );
   expect(unsupported.status()).toBe(400);
   expect((await unsupported.json()).code).toBe("UNSUPPORTED_QUESTION");
+});
+
+test("historical profiles and legacy links resolve without inventing season records", async ({
+  request,
+}) => {
+  const oldLink = await request.get("/api/nfl/players/4047646?season=2023");
+  expect(oldLink.status()).toBe(200);
+  const ajBrown = await oldLink.json();
+  expect(ajBrown.player.id).toBe("00-0035676");
+  expect(ajBrown.player.height).toBe("6' 1\"");
+  expect(
+    ajBrown.metrics.some(
+      (metric: { category: string }) => metric.category === "defensive",
+    ),
+  ).toBe(false);
+
+  const search = await request.get(
+    "/api/nfl/players?query=&season=1920&limit=1",
+  );
+  expect(search.status()).toBe(200);
+  const historical = (await search.json()).players[0];
+  expect(historical.id).toMatch(playerId);
+  const detail = await request.get(
+    `/api/nfl/players/${historical.id}?season=1920`,
+  );
+  expect(detail.status()).toBe(200);
+  const profile = await detail.json();
+  expect(profile.player.season).toBe(1920);
+  expect(profile.games).toEqual([]);
+  expect(profile.player.games).toBeNull();
+  expect(profile.sources.length).toBeGreaterThan(0);
+  const unavailable = await request.get(
+    `/api/nfl/players/${historical.id}?season=2023`,
+  );
+  expect(unavailable.status()).toBe(200);
+  const selected = await unavailable.json();
+  expect(selected.seasonFallback.requested).toBe(2023);
+  expect(selected.seasonFallback.selected).toBe(selected.player.season);
+  expect(selected.player.season).not.toBe(2023);
 });

@@ -61,6 +61,53 @@ class RefreshTests(unittest.TestCase):
 
 
 class PublicationTests(unittest.TestCase):
+    def test_only_identical_versioned_raw_inputs_can_be_reused(self):
+        raw = {"schema_name": "nflverse_raw", "table_name": "players", "rows": 3}
+        serving = {"schema_name": "football_analytics", "table_name": "players", "rows": 3}
+        previous = {"raw_table_fingerprints": {"players": "a" * 64}, "tables": [raw]}
+        next_receipt = {"raw_table_fingerprints": {"players": "a" * 64}}
+        self.assertEqual(publisher.reusable_raw_tables(previous, next_receipt, [raw, serving]), {"players"})
+        self.assertEqual(publisher.reusable_raw_tables(None, next_receipt, [raw]), set())
+        self.assertEqual(publisher.reusable_raw_tables({"tables": [raw]}, next_receipt, [raw]), set())
+        self.assertEqual(publisher.reusable_raw_tables(previous, {}, [raw]), set())
+        self.assertEqual(publisher.reusable_raw_tables(previous, {"raw_table_fingerprints": {"players": "b" * 64}}, [raw]), set())
+        self.assertEqual(publisher.reusable_raw_tables(previous, next_receipt, [{**raw, "rows": 4}]), set())
+
+    def test_reused_raw_table_is_not_reuploaded_or_replaced(self):
+        raw = {"schema_name": "nflverse_raw", "table_name": "players", "rows": 1}
+        serving = {"schema_name": "football_analytics", "table_name": "players", "rows": 1}
+        previous = ("previous", {"raw_table_fingerprints": {"players": "a" * 64}, "tables": [raw]})
+        receipt = {"publication": "new", "assets": 1, "raw_rows": 1,
+                   "raw_table_fingerprints": {"players": "a" * 64}}
+
+        class Connection:
+            def __init__(self):
+                self.statements = []
+
+            def execute(self, sql, params=None):
+                self.statements.append(sql)
+                return self
+
+            def fetchone(self):
+                return (1,)
+
+            def fetchall(self):
+                return [("players",)]
+
+            def close(self):
+                pass
+
+        connection = Connection()
+        with patch.dict(sys.modules, {"duckdb": SimpleNamespace(connect=lambda _: connection)}), \
+                patch.dict(os.environ, {"AMBIANCE_MOTHERDUCK_TOKEN": "synthetic-test-token"}), \
+                patch.object(publisher, "current_publication", return_value=previous):
+            publisher.publish(Path("/synthetic.duckdb"), receipt, [raw, serving])
+        writes = [sql for sql in connection.statements if sql.startswith(("CREATE TABLE", "CREATE OR REPLACE TABLE"))]
+        self.assertEqual(len(writes), 2)
+        self.assertTrue(all('"football_analytics"."players"' in sql for sql in writes))
+        self.assertIn("COMMIT", connection.statements)
+        self.assertTrue(any('"my_db"."nflverse_raw"."players"' in sql for sql in connection.statements if sql.startswith("SELECT count(*)")))
+
     def test_failed_upload_validation_cleans_stage_without_publishing(self):
         class Connection:
             def __init__(self):

@@ -18,6 +18,8 @@ bun run test:e2e:ui              # Build isolated synthetic UI and run browser r
 
 `fixtures/football.ts` supplies synthetic ESPN-shaped source objects, not actual NFL observations. `fixtures/football-import.ts` exports `batch` and `fake` without registering tests or opening connections; test files should not import other test files for helpers.
 
+`scripts/test-enrichment.py` uses the pinned DuckDB runtime for offline reconciliation checks, including height units, percentage normalization, and traded-player team totals. Run it with the ingestion virtual environment. CI installs only DuckDB for these synthetic tests; it does not load real NFL files or connect to MotherDuck.
+
 ## Credential-free UI regression
 
 ```sh
