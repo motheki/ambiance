@@ -6,6 +6,9 @@
 /.next-preview/
 /.next-dev/
 /.convex/
+/.tooling-verification/
+/coverage/
+/ambiance-logo.png
 .env*
 !.env.example
 .direnv/

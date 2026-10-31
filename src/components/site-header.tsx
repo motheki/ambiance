@@ -3,14 +3,8 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  BookOpen,
-  Database,
-  ChartNoAxesColumnIncreasing,
-  CalendarDays,
-  Search,
-  Users,
-} from "lucide-react";
+import Image from "next/image";
+import { CalendarDays, Search, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import {
   NavigationMenu,
@@ -23,8 +17,6 @@ const links = [
   { href: "/", label: "Players", icon: Search },
   { href: "/teams", label: "Teams", icon: Users },
   { href: "/games", label: "Games", icon: CalendarDays },
-  { href: "/sources", label: "Sources", icon: Database },
-  { href: "/methodology", label: "Methodology", icon: BookOpen },
 ];
 
 function HeaderNavigation({ pathname }: { pathname: string | null }) {
@@ -40,7 +32,9 @@ function HeaderNavigation({ pathname }: { pathname: string | null }) {
               render={<Link href={href} />}
               active={
                 pathname === href ||
-                (href === "/" && !!pathname?.startsWith("/players/"))
+                (href === "/"
+                  ? !!pathname?.startsWith("/players/")
+                  : !!pathname?.startsWith(`${href}/`))
               }
               aria-current={pathname === href ? "page" : undefined}
               className="flex-row items-center gap-2 px-2 py-2.5 sm:px-3"
@@ -74,10 +68,22 @@ export function SiteHeader() {
           className="flex items-center gap-3"
           aria-label="Ambiance home"
         >
-          <span className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-            <ChartNoAxesColumnIncreasing
-              className="size-5"
-              aria-hidden="true"
+          <span className="brand-mark relative block size-12 overflow-hidden rounded-full">
+            <Image
+              className="brand-light"
+              src="/brand/ambiance-light.webp"
+              alt=""
+              width={48}
+              height={48}
+              priority
+            />
+            <Image
+              className="brand-dark"
+              src="/brand/ambiance-dark.webp"
+              alt=""
+              width={48}
+              height={48}
+              priority
             />
           </span>
           <span className="text-xl font-semibold tracking-tight">

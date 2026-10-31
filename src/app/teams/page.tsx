@@ -1,26 +1,34 @@
-import type { Metadata } from "next";
 import { Suspense } from "react";
 import { NflTeams } from "@/components/nfl-teams";
 import {
   NflDataBoundary,
-  NflLoading,
-  NflSeasonLinks,
   type NflPageProps,
 } from "@/components/nfl-data-boundary";
-
-export const metadata: Metadata = { title: "NFL teams" };
-
+import { NflLoading, PageHeading, CoverageNote } from "@/components/nfl-shared";
+import { SeasonPicker } from "@/components/season-picker";
+export const metadata = { title: "Teams" };
 export default function TeamsPage({ searchParams }: NflPageProps) {
   return (
-    <div data-testid="teams-shell" className="flex flex-col gap-6">
-      <NflSeasonLinks pathname="/teams" />
-      <Suspense fallback={<NflLoading title="NFL teams" />}>
+    <div data-testid="teams-shell">
+      <Suspense fallback={<NflLoading title="The teams." />}>
         <NflDataBoundary
           searchParams={searchParams}
-          title="NFL teams"
+          title="Teams"
           contentTestId="teams-content"
         >
-          {(dataset) => <NflTeams dataset={dataset} />}
+          {(d) => (
+            <div className="flex flex-col gap-6">
+              <PageHeading title="The teams." eyebrow="NFL / CLUB DIRECTORY">
+                <SeasonPicker
+                  pathname="/teams"
+                  selected={d.season}
+                  seasons={d.seasons}
+                />
+              </PageHeading>
+              <NflTeams teams={d.teams} season={d.season} />
+              <CoverageNote coverage={d.coverage} />
+            </div>
+          )}
         </NflDataBoundary>
       </Suspense>
     </div>

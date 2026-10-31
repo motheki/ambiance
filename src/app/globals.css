@@ -55,7 +55,7 @@
   --primary-foreground: oklch(0.985 0 0);
   --secondary: oklch(0.97 0 0);
   --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
+  --muted-foreground: oklch(0.5 0 0);
   --accent: oklch(0.97 0 0);
   --destructive: oklch(0.577 0.245 27.325);
   --border: oklch(0.922 0 0);
@@ -146,6 +146,47 @@
     --sidebar-accent-foreground: oklch(0.985 0 0);
     --sidebar-border: oklch(1 0 0 / 10%);
     --sidebar-ring: oklch(0.556 0 0);
+  }
+}
+
+/* Team identity never replaces foreground text tokens. */
+.team-surface {
+  --team-color: var(--primary);
+  --team-secondary: var(--team-color);
+  --team-chart: color-mix(in srgb, var(--team-color) 55%, var(--foreground));
+}
+.profile-card {
+  background-image: radial-gradient(
+    ellipse at 100% 0%,
+    color-mix(in srgb, var(--team-color) 14%, transparent),
+    transparent 65%
+  );
+  border-top: 4px solid var(--team-color);
+}
+.team-card {
+  border-top: 3px solid var(--team-color);
+}
+.brand-dark {
+  display: none;
+}
+.explore-link {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--card);
+}
+.explore-link:hover {
+  background: var(--accent);
+}
+@media (prefers-color-scheme: dark) {
+  .brand-dark {
+    display: block;
+  }
+  .brand-light {
+    display: none;
   }
 }
 

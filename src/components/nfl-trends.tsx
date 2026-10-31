@@ -1,0 +1,111 @@
+"use client";
+import dynamic from "next/dynamic";
+import { useId, useState } from "react";
+import { hasChartData, number, type TrendSeries } from "@/components/nfl-ui";
+import { NoData } from "@/components/nfl-shared";
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardContent,
+  CardDescription,
+} from "@/components/ui/card";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  TableCaption,
+} from "@/components/ui/table";
+const TrendChart = dynamic(() => import("@/components/nfl-trend-chart"), {
+  ssr: false,
+  loading: () => (
+    <Skeleton className="h-64 w-full" aria-label="Loading chart" />
+  ),
+});
+export function NflTrends({
+  title,
+  series,
+  description,
+}: {
+  title: string;
+  series: TrendSeries[];
+  description: string;
+}) {
+  const id = useId();
+  const available = series.filter((s) => hasChartData(s.points));
+  const [selected, setSelected] = useState(available[0]?.key ?? "");
+  const active = available.find((s) => s.key === selected) ?? available[0];
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <h2>{title}</h2>
+        </CardTitle>
+        <CardDescription>{description}</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        {active ? (
+          <>
+            <FieldGroup>
+              <Field orientation="horizontal">
+                <FieldLabel htmlFor={id}>Metric</FieldLabel>
+                <NativeSelect
+                  id={id}
+                  value={active.key}
+                  onChange={(e) => setSelected(e.target.value)}
+                >
+                  {available.map((s) => (
+                    <NativeSelectOption key={s.key} value={s.key}>
+                      {s.label}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              </Field>
+            </FieldGroup>
+            <TrendChart points={active.points} label={active.label} />
+            <details>
+              <summary className="w-fit text-xs text-muted-foreground">
+                View chart data
+              </summary>
+              <Table>
+                <TableCaption>
+                  {title} · {active.label}
+                </TableCaption>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Period</TableHead>
+                    <TableHead className="text-right">{active.label}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {active.points.map((p, i) => (
+                    <TableRow key={`${p.label}-${i}`}>
+                      <TableCell>{p.label}</TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {number(p.value)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </details>
+          </>
+        ) : (
+          <NoData
+            title="Trend not available"
+            detail="No numeric observations are available for this view yet."
+          />
+        )}
+      </CardContent>
+    </Card>
+  );
+}

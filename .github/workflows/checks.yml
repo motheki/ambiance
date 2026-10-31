@@ -22,13 +22,18 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: "26"
+          node-version: "24"
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: "1.4.4"
       - run: bun install --frozen-lockfile
       - run: bun run lint
       - run: bun run typecheck
-      - run: bun run test
+      # Direct discovery must never collect Playwright or opt-in live writers.
+      - run: bun test
+      - run: bunx playwright test --list
       # No credentials or database writes: request-time data stays under Suspense.
       - run: bun run build
+      # Synthetic UI fixtures in an isolated production build; no live warehouse.
+      - run: bunx playwright install --with-deps chromium
+      - run: bun run test:e2e:ui

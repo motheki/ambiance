@@ -1,1095 +1,602 @@
-import {
-  expect as baseExpect,
-  test,
-  type APIRequestContext,
-  type Locator,
-  type Page,
-} from "@playwright/test";
-import type { NflDataset, NflGame, NflPlayer } from "../../src/lib/nfl-types";
+import { expect, test, type Page } from "@playwright/test";
+import { instant } from "@next/playwright";
+import { fixtureLabel, player } from "../fixtures/ui/football";
 
-const expect = baseExpect.configure({ timeout: 20_000 });
-test.use({
-  storageState: { cookies: [], origins: [] },
-  serviceWorkers: "block",
-  trace: "off",
-  video: "off",
-  screenshot: "off",
-});
-test.describe.configure({ retries: 0 });
-// Each test gets a fresh browser context. Allow a real, single WASM initialization,
-// not retries, artificial sleeps, mocked datasets, or a silently passing fallback.
-test.setTimeout(120_000);
-const blocked = new WeakMap<Page, number>();
-
-test.beforeEach(async ({ context, page, baseURL }) => {
-  const frontend = new URL(baseURL!);
-  expect(frontend.protocol).toBe("http:");
-  expect(["localhost", "127.0.0.1", "[::1]"]).toContain(frontend.hostname);
-  blocked.set(page, 0);
-  await context.addInitScript(() => {
-    const original = Storage.prototype.setItem;
-    const state = Object.assign(window, { privateStorageWrites: 0 });
-    Storage.prototype.setItem = function (key, value) {
-      if (
-        this === localStorage &&
-        /draft|capability|credential|token/i.test(key)
-      ) {
-        state.privateStorageWrites++;
-      }
-      return original.call(this, key, value);
-    };
-  });
-  await context.route("**/*", async (route) => {
-    const request = route.request();
-    const url = new URL(request.url());
-    const sameOrigin = url.origin === frontend.origin;
-    const allowed =
-      ["GET", "HEAD"].includes(request.method()) &&
-      (sameOrigin
-        ? !url.pathname.startsWith("/api/") || url.pathname === "/api/nfl"
-        : request.method() === "GET" && request.resourceType() === "image");
-    if (!allowed) {
-      blocked.set(page, blocked.get(page)! + 1);
-      await route.abort();
-      return;
-    }
-    await route.fallback();
-  });
-});
-
-test.afterEach(async ({ page, context, baseURL }) => {
-  expect(
-    blocked.get(page),
-    "No browser writes, retired APIs, cron, or external API calls",
-  ).toBe(0);
-  for (const tab of context.pages()) {
-    if (new URL(tab.url()).origin !== new URL(baseURL!).origin) continue;
-    expect(
-      await tab.evaluate(() => ({
-        writes: Reflect.get(window, "privateStorageWrites"),
-        privateKeys: Object.keys(localStorage).some((key) =>
-          /draft|capability|credential|token/i.test(key),
-        ),
-      })),
-    ).toEqual({ writes: 0, privateKeys: false });
-    await expect(
-      tab.getByRole("button", {
-        name: /draft|log\s?in|sign\s?in|sign\s?up|undo pick|save backup|restore/i,
-      }),
-    ).toHaveCount(0);
-    await expect(
-      tab.getByRole("link", {
-        name: /draft room|log\s?in|sign\s?in|sign\s?up/i,
-      }),
-    ).toHaveCount(0);
-  }
-});
-
-async function dataset(
-  request: APIRequestContext,
-  season = 2025,
-): Promise<NflDataset> {
-  const response = await request.get(`/api/nfl?season=${season}`, {
-    maxRedirects: 0,
-  });
-  expect(response.status()).toBe(200);
-  const data = (await response.json()) as NflDataset;
-  expect(data).not.toBeNull();
-  expect(data.schemaVersion).toBe(1);
-  expect(data.season).toBe(season);
-  expect(data.players.length).toBeGreaterThan(50);
-  expect(data.teams.length).toBeGreaterThan(0);
-  expect(data.games.length).toBeGreaterThan(0);
-  expect(data.players.every((player) => player.season === season)).toBe(true);
-  expect(data.games.every((game) => game.season === season)).toBe(true);
-  return data;
-}
-const number = (value: number | null) =>
-  value === null
-    ? "—"
-    : value.toLocaleString("en-US", { maximumFractionDigits: 1 });
-const normalize = (text: string) =>
-  text
-    .normalize("NFKD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .replace(/\s+/gu, " ")
-    .trim();
-const binary = (a: string, b: string) =>
-  Buffer.compare(Buffer.from(a), Buffer.from(b));
-type Sort =
-  "rating" | "passingYards" | "rushingYards" | "receivingYards" | "name";
-// Independent test oracle over the public HTTP dataset; never import production
-// search/fallback functions or infer the expected population from rendered rows.
-function sorted(players: NflPlayer[], sort: Sort = "rating") {
-  return [...players].sort((a, b) => {
-    const left = a[sort];
-    const right = b[sort];
-    const primary =
-      sort === "name"
-        ? binary(normalize(a.name), normalize(b.name))
-        : left === null
-          ? right === null
-            ? 0
-            : 1
-          : right === null
-            ? -1
-            : Number(right) - Number(left);
-    return (
-      primary ||
-      binary(normalize(a.name), normalize(b.name)) ||
-      binary(a.id, b.id)
-    );
-  });
-}
-function searched(players: NflPlayer[], query: string) {
-  const tokens = normalize(query).split(" ").filter(Boolean);
-  return players.filter((player) =>
-    tokens.every((token) =>
-      normalize(
-        `${player.name} ${player.team ?? ""} ${player.position}`,
-      ).includes(token),
-    ),
-  );
-}
-const results = (page: Page) =>
-  page.getByRole("region", { name: "Player explorer", exact: true });
-const rows = (page: Page) => results(page).locator("tbody tr");
-const search = (page: Page) =>
-  page.getByRole("searchbox", {
-    name: "Search players by name, team, or position",
-    exact: true,
-  });
-async function wasm(page: Page) {
-  await expect(
-    page.getByText("DuckDB local search", { exact: true }),
-  ).toBeVisible({ timeout: 90_000 });
-  await expect(
-    page.getByText("Local search · fallback", { exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    page.getByText("Local search is running in compatibility mode", {
-      exact: true,
-    }),
-  ).toHaveCount(0);
-}
-async function openExplorer(page: Page, season = 2025) {
-  await page.goto(`/?season=${season}`);
-  await expect(page.getByTestId("nfl-content")).toBeVisible();
-  await wasm(page);
-}
-async function expectPlayers(page: Page, expected: NflPlayer[], offset = 0) {
-  const visible = expected.slice(offset, offset + 25);
-  const summary = expected.length
-    ? `${number(offset + 1)}–${number(Math.min(offset + 25, expected.length))} of ${number(expected.length)} players`
-    : "0 players";
-  await expect(
-    results(page).getByRole("status").filter({ hasText: summary }),
-  ).toHaveText(summary);
-  await expect(rows(page)).toHaveCount(visible.length);
-  await expect(rows(page).getByRole("link")).toHaveText(
-    visible.map((player) => player.name),
-  );
-  for (let index = 0; index < visible.length; index++) {
-    const player = visible[index];
-    await expect(rows(page).nth(index).getByRole("cell")).toHaveText([
-      player.name,
-      player.team ?? "—",
-      player.position,
-      number(player.games),
-      number(player.passingYards),
-      number(player.rushingYards),
-      number(player.receivingYards),
-      number(player.rating),
-    ]);
-    await expect(rows(page).nth(index).getByRole("link")).toHaveAttribute(
-      "href",
-      `/players/${encodeURIComponent(player.id)}?season=${player.season}`,
-    );
-  }
-  await wasm(page);
-}
-async function positionFilter(page: Page, position: string) {
-  const select = page.getByRole("combobox", { name: "Position", exact: true });
-  if (await select.count()) await select.selectOption(position);
-  else
-    await page
-      .getByRole("group", { name: "Position", exact: true })
-      .getByRole("button", {
-        name: position === "all" ? "All" : position,
-        exact: true,
-      })
-      .click();
-}
-const cardWithHeading = (page: Page, name: string) =>
+// Only run through run-ui.mjs. Real routes use the unchanged, unconfigured facade.
+// /ui-fixture/* exists solely in the ignored scratch production build.
+test.skip(
+  !process.env.UI_SCRATCH_DIR,
+  "Use node __tests__/e2e/run-ui.mjs; never run fixture tests against a live deployment.",
+);
+const profiles = "/ui-fixture/profiles";
+const card = (page: Page, title: string) =>
   page
     .locator('[data-slot="card"]')
-    .filter({ has: page.getByRole("heading", { name, exact: true }) });
-async function definition(container: Locator, label: string, value: string) {
-  await expect(
-    container
-      .locator("dl > div")
-      .filter({ has: container.page().getByText(label, { exact: true }) })
-      .locator("dd"),
-  ).toHaveText(value);
-}
+    .filter({ has: page.getByRole("heading", { name: title, exact: true }) });
+const leakPattern =
+  /AMBIANCE_MOTHERDUCK|secret_hash|postgres(?:ql)?:\/\/|pg\.[\w-]+-aws\.motherduck|SELECT .+ FROM|NOT_CONFIGURED|stack trace/i;
 
-test("real WASM search treats names, teams, positions, quotes, percent and underscore literally", async ({
-  page,
-  request,
-}) => {
-  const data = await dataset(request);
-  await openExplorer(page);
-  const player = data.players.find(
-    (item) => item.team && item.name.includes(" "),
-  )!;
-  expect(player).toBeDefined();
-  const queries = [
-    `  ${player.name.toUpperCase()}  `,
-    player.team!,
-    player.position,
-    `${player.team} ${player.position}`,
-    "'",
-    '"',
-    "%",
-    "_",
-    "' OR 1=1 --",
-    "'; DROP TABLE nfl_players; --",
-  ];
-  for (const query of queries) {
-    await search(page).fill(query);
-    await expectPlayers(page, sorted(searched(data.players, query)));
-  }
-  await search(page).fill("no-such-public-player-9e21c");
-  await expectPlayers(page, []);
-  await expect(
-    page.getByText("No players found", { exact: true }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Clear search", exact: true }).click();
-  await expect(search(page)).toHaveValue("");
-  await expectPlayers(page, sorted(data.players));
-  await search(page).fill(player.name);
-  await expectPlayers(page, sorted(searched(data.players, player.name)));
-});
-
-test("pagination uses independent dataset totals and 25 rows, with team and position intersections", async ({
-  page,
-  request,
-}) => {
-  const data = await dataset(request);
-  const expected = sorted(data.players);
-  await openExplorer(page);
-  await expect(
-    page.getByText(`${number(data.players.length)} players in this snapshot`, {
-      exact: true,
-    }),
-  ).toBeVisible();
-  await expectPlayers(page, expected);
-  await expect(
-    page.getByRole("button", { name: "Previous", exact: true }),
-  ).toBeDisabled();
-  await page.getByRole("button", { name: "Next", exact: true }).click();
-  await expectPlayers(page, expected, 25);
-  await page.getByRole("button", { name: "Previous", exact: true }).click();
-  await expectPlayers(page, expected);
-  const player = data.players.find(
-    (item) => item.team && item.position === "QB",
-  )!;
-  expect(player).toBeDefined();
-  await page.getByLabel("Team", { exact: true }).selectOption(player.team!);
-  await expectPlayers(
-    page,
-    sorted(data.players.filter((item) => item.team === player.team)),
-  );
-  await positionFilter(page, player.position);
-  const intersection = data.players.filter(
-    (item) => item.team === player.team && item.position === player.position,
-  );
-  expect(intersection.length).toBeGreaterThan(0);
-  await expectPlayers(page, sorted(intersection));
-  await search(page).fill("no-such-public-player-9e21c");
-  await expectPlayers(page, []);
-  await page
-    .getByRole("button", { name: "Reset filters", exact: true })
-    .click();
-  await expect(search(page)).toHaveValue("");
-  await expect(page.getByLabel("Team", { exact: true })).toHaveValue("all");
-  await expectPlayers(page, expected);
-});
-
-test("all numeric sorts place real null values last across page boundaries; name sort is A–Z", async ({
-  page,
-  request,
-}) => {
-  const data = await dataset(request);
-  await openExplorer(page);
-  for (const sort of [
-    "rating",
-    "passingYards",
-    "rushingYards",
-    "receivingYards",
-  ] as const) {
-    // A real team keeps exhaustive pagination bounded while exercising non-null
-    // and null rows together. Fail rather than silently skip missing coverage.
-    const team = data.teams.find((item) => {
-      const players = data.players.filter((player) => player.team === item.id);
-      return (
-        players.length > 25 &&
-        players.length <= 100 &&
-        players.some((player) => player[sort] === null) &&
-        players.some((player) => player[sort] !== null)
-      );
-    });
-    expect(
-      team,
-      `Real team with both available and missing ${sort}`,
-    ).toBeDefined();
-    const expected = sorted(
-      data.players.filter((player) => player.team === team!.id),
-      sort,
-    );
-    await page.getByLabel("Team", { exact: true }).selectOption(team!.id);
-    await page.getByLabel("Sort by", { exact: true }).selectOption(sort);
-    for (let offset = 0; offset < expected.length; offset += 25) {
-      await expectPlayers(page, expected, offset);
-      if (offset + 25 < expected.length)
-        await page.getByRole("button", { name: "Next", exact: true }).click();
-    }
-    await expect(
-      page.getByRole("button", { name: "Next", exact: true }),
-    ).toBeDisabled();
-  }
-  await page.getByLabel("Team", { exact: true }).selectOption("all");
-  await page.getByLabel("Sort by", { exact: true }).selectOption("name");
-  await expectPlayers(page, sorted(data.players, "name"));
-});
-
-test("2025 and 2026 selection changes actual player statistics, not just a season label", async ({
-  page,
-  request,
-}) => {
-  const previous = await dataset(request, 2025);
-  const current = await dataset(request, 2026);
-  const changed = current.players.find((player) => {
-    const old = previous.players.find((item) => item.id === player.id);
-    return (
-      old &&
-      [
-        "team",
-        "games",
-        "passingYards",
-        "rushingYards",
-        "receivingYards",
-        "rating",
-      ].some(
-        (key) => old[key as keyof NflPlayer] !== player[key as keyof NflPlayer],
-      )
+test.beforeEach(async ({ page }) => {
+  page.on("request", (request) => {
+    expect(request.method(), "UI must remain read-only").toBe("GET");
+    expect(request.url(), "No browser SQL/WASM assets").not.toMatch(
+      /\.wasm(?:\?|$)|duckdb|motherduck/i,
     );
   });
-  expect(
-    changed,
-    "The real snapshots must differ beyond season metadata",
-  ).toBeDefined();
-  await openExplorer(page, 2025);
-  await search(page).fill(changed!.name);
-  await expectPlayers(page, sorted(searched(previous.players, changed!.name)));
-  await page.getByLabel("Season", { exact: true }).selectOption("2026");
-  await expect(page).toHaveURL(/\/?\?season=2026$/);
-  await expect(page.getByLabel("Season", { exact: true })).toHaveValue("2026");
-  await expect(search(page)).toHaveValue("");
-  await expectPlayers(page, sorted(current.players));
-  await search(page).fill(changed!.name);
-  await expectPlayers(page, sorted(searched(current.players, changed!.name)));
-  await page.getByLabel("Season", { exact: true }).selectOption("2025");
-  await expect(page).toHaveURL(/\/?\?season=2025$/);
-  await expectPlayers(page, sorted(previous.players));
-});
-
-for (const season of [2025, 2026]) {
-  test(`player profile biography, statistics and latest team scores match the public API for ${season}`, async ({
-    page,
-    request,
-  }) => {
-    const data = await dataset(request, season);
-    const player = sorted(data.players).find(
-      (item) =>
-        item.team &&
-        data.games.some(
-          (game) =>
-            (game.homeTeam === item.team || game.awayTeam === item.team) &&
-            game.homeScore !== null &&
-            game.awayScore !== null,
-        ),
-    )!;
-    expect(player).toBeDefined();
-    await openExplorer(page, season);
-    await search(page).fill(player.name);
-    await expectPlayers(page, sorted(searched(data.players, player.name)));
-    await rows(page)
-      .locator(
-        `a[href="/players/${encodeURIComponent(player.id)}?season=${season}"]`,
-      )
-      .click();
-    await expect(page.getByTestId("player-content")).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: player.name, exact: true }),
-    ).toBeVisible();
-    const teamName =
-      data.teams.find((item) => item.id === player.team)?.name ??
-      player.team ??
-      "No team listed";
-    const details = cardWithHeading(page, "Player details");
-    for (const [label, value] of [
-      ["Team", teamName],
-      ["Position", player.position],
-      ["Jersey", player.jersey === null ? "—" : `#${player.jersey}`],
-      ["Height", player.height ?? "—"],
-      ["Weight", player.weight === null ? "—" : `${number(player.weight)} lb`],
-      ["College", player.college ?? "—"],
-      ["Roster status", player.status ?? "—"],
-    ])
-      await definition(details, label, value);
-    for (const [group, stats] of [
-      [
-        "Passing",
-        [
-          ["Passing yards", player.passingYards],
-          ["Touchdowns", player.passingTds],
-          ["Interceptions", player.interceptions],
-        ],
-      ],
-      [
-        "Rushing",
-        [
-          ["Rushing yards", player.rushingYards],
-          ["Touchdowns", player.rushingTds],
-        ],
-      ],
-      [
-        "Receiving",
-        [
-          ["Receiving yards", player.receivingYards],
-          ["Touchdowns", player.receivingTds],
-          ["Receptions", player.receptions],
-          ["Targets", player.targets],
-        ],
-      ],
-    ] as const)
-      for (const [label, value] of stats)
-        await definition(cardWithHeading(page, group), label, number(value));
-    await expect(
-      page.getByText(`${number(player.games)} games recorded`, { exact: true }),
-    ).toBeVisible();
-    await expect(
-      page
-        .getByRole("region", { name: player.name, exact: true })
-        .getByText("Position-percentile rating", { exact: true })
-        .locator("..")
-        .locator(":scope > span")
-        .first(),
-    ).toHaveText(number(player.rating));
-    await expect(
-      page
-        .locator('[data-slot="card"]')
-        .filter({ has: page.getByText("Fantasy points", { exact: true }) })
-        .getByText(number(player.fantasyPoints), { exact: true }),
-    ).toBeVisible();
-    const games = data.games
-      .filter(
-        (game) =>
-          (game.homeTeam === player.team || game.awayTeam === player.team) &&
-          game.homeScore !== null &&
-          game.awayScore !== null,
-      )
-      .sort((a, b) => b.date.localeCompare(a.date))
-      .slice(0, 5);
-    const scoreRows = cardWithHeading(page, "Latest team results").locator(
-      "tbody tr",
-    );
-    await expect(scoreRows).toHaveCount(games.length);
-    for (let index = 0; index < games.length; index++) {
-      const game = games[index];
-      await expect(scoreRows.nth(index).getByRole("cell")).toHaveText([
-        `${game.week} · ${game.seasonType}`,
-        game.date.slice(0, 10) || "—",
-        `${game.awayTeam} at ${game.homeTeam}`,
-        `${number(game.awayScore)} – ${number(game.homeScore)}`,
-      ]);
-    }
+  await page.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    return url.hostname === "127.0.0.1"
+      ? route.continue()
+      : route.abort("blockedbyclient");
   });
-}
-
-test("team conference, division and name filters preserve API roster counts and scored W–L–T", async ({
-  page,
-  request,
-}) => {
-  const data = await dataset(request);
-  await page.goto("/teams?season=2025");
-  const content = page.getByTestId("teams-content");
-  await expect(content).toBeVisible();
-  await expect(content.getByRole("status")).toHaveText(
-    `${data.teams.length} of ${data.teams.length} teams`,
-  );
-  const conferences = [
-    ...new Set(
-      data.teams.flatMap((item) => (item.conference ? [item.conference] : [])),
-    ),
-  ].sort();
-  const team = data.teams.find(
-    (item) => item.conference === conferences[0] && item.division,
-  )!;
-  expect(team).toBeDefined();
-  const group = page.getByRole("group", { name: "Conference", exact: true });
-  await group.getByRole("button", { name: "All", exact: true }).focus();
-  await page.keyboard.press("ArrowRight");
-  const conferenceButton = group.getByRole("button", {
-    name: team.conference!,
-    exact: true,
+  page.on("pageerror", (error) => {
+    throw error;
   });
-  await expect(conferenceButton).toBeFocused();
-  await page.keyboard.press("Space");
-  await expect(conferenceButton).toHaveAttribute("aria-pressed", "true");
-  const conference = data.teams.filter(
-    (item) => item.conference === team.conference,
-  );
-  await expect(content.getByRole("status")).toHaveText(
-    `${conference.length} of ${data.teams.length} teams`,
-  );
-  await page
-    .getByLabel("Division", { exact: true })
-    .selectOption(team.division!);
-  const division = conference.filter((item) => item.division === team.division);
-  await expect(content.getByRole("heading", { level: 2 })).toHaveText(
-    division
-      .sort((a, b) => a.name.localeCompare(b.name))
-      .map((item) => item.name),
-  );
-  await page
-    .getByRole("searchbox", { name: "Find a team", exact: true })
-    .fill(team.name);
-  await expect(content.getByRole("heading", { level: 2 })).toHaveText([
-    team.name,
-  ]);
-  const card = cardWithHeading(page, team.name);
-  const roster = data.players
-    .filter((player) => player.team === team.id)
-    .sort((a, b) => a.name.localeCompare(b.name));
-  await definition(card, "Players in snapshot", String(roster.length));
-  await expect(card.locator("li a")).toHaveText(
-    roster.slice(0, 3).map((player) => `${player.name}${player.position}`),
-  );
-  const games = data.games.filter(
-    (game) =>
-      (game.homeTeam === team.id || game.awayTeam === team.id) &&
-      game.homeScore !== null &&
-      game.awayScore !== null,
-  );
-  const record = [0, 0, 0];
-  for (const game of games) {
-    const margin =
-      game.homeTeam === team.id
-        ? game.homeScore! - game.awayScore!
-        : game.awayScore! - game.homeScore!;
-    record[margin > 0 ? 0 : margin < 0 ? 1 : 2]++;
-  }
-  await definition(
-    card,
-    "Recorded W–L–T",
-    games.length ? record.join("–") : "—",
-  );
-  await expect(card).toContainText(
-    `${games.length} scored games in this snapshot`,
-  );
-  await page
-    .getByRole("searchbox", { name: "Find a team" })
-    .fill("no-such-team-9e21c");
-  await expect(page.getByText("No teams found", { exact: true })).toBeVisible();
-  await page
-    .getByRole("button", { name: "Reset filters", exact: true })
-    .click();
-  await expect(content.getByRole("status")).toHaveText(
-    `${data.teams.length} of ${data.teams.length} teams`,
-  );
-});
-
-async function expectGames(
-  page: Page,
-  data: NflDataset,
-  games: NflGame[],
-  offset = 0,
-) {
-  const content = page.getByTestId("games-content");
-  const expected = [...games].sort(
-    (a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id),
-  );
-  await expect(content.getByRole("status")).toHaveText(
-    `${games.length} matching games · most recent dates first`,
-  );
-  const cards = content.locator('[data-slot="card"]');
-  await expect(cards).toHaveCount(expected.slice(offset, offset + 24).length);
-  for (const [index, game] of expected.slice(offset, offset + 24).entries()) {
-    const card = cards.nth(index);
-    await expect(card.getByRole("heading", { level: 2 })).toHaveText(
-      `${game.awayTeam} at ${game.homeTeam}, ${game.date.slice(0, 10) || "Date unavailable"}`,
-    );
-    await expect(card.locator("dd")).toHaveText([
-      String(game.awayScore ?? "—"),
-      String(game.homeScore ?? "—"),
-    ]);
-    await expect(card).toContainText(`Week ${game.week} · ${game.seasonType}`);
-    await expect(card).toContainText(
-      game.homeScore !== null && game.awayScore !== null
-        ? "Score reported"
-        : "Score unavailable",
-    );
-    for (const id of [game.awayTeam, game.homeTeam])
-      await expect(card).toContainText(
-        data.teams.find((team) => team.id === id)?.name ?? id,
-      );
-  }
-}
-
-test("games pagination and team/week/type/score filters show only real schedule scores", async ({
-  page,
-  request,
-}) => {
-  const data = await dataset(request, 2026);
-  await page.goto("/games?season=2026");
-  await expect(page.getByTestId("games-content")).toBeVisible();
-  await expectGames(page, data, data.games);
-  expect(data.games.length).toBeGreaterThan(24);
-  await page
-    .getByRole("navigation", { name: "Game results pages" })
-    .getByRole("button", { name: "Next", exact: true })
-    .click();
-  await expectGames(page, data, data.games, 24);
-  const game = data.games.find(
-    (item) => item.homeScore !== null && item.awayScore !== null,
-  )!;
-  expect(game).toBeDefined();
-  await page.getByLabel("Team", { exact: true }).selectOption(game.homeTeam);
-  const teamGames = data.games.filter(
-    (item) =>
-      item.homeTeam === game.homeTeam || item.awayTeam === game.homeTeam,
-  );
-  await expectGames(page, data, teamGames);
-  await page
-    .getByLabel("Season type", { exact: true })
-    .selectOption(game.seasonType);
-  const typed = teamGames.filter((item) => item.seasonType === game.seasonType);
-  await expectGames(page, data, typed);
-  await page
-    .getByLabel("Week", { exact: true })
-    .selectOption(String(game.week));
-  const week = typed.filter((item) => item.week === game.week);
-  await expectGames(page, data, week);
-  const scoreStatus = page.getByRole("group", {
-    name: "Score status",
-    exact: true,
-  });
-  await scoreStatus
-    .getByRole("button", { name: "Scored", exact: true })
-    .click();
-  await expectGames(
-    page,
-    data,
-    week.filter((item) => item.homeScore !== null && item.awayScore !== null),
-  );
-  await page
-    .getByRole("button", { name: "Reset filters", exact: true })
-    .click();
-  await scoreStatus
-    .getByRole("button", { name: "Unscored", exact: true })
-    .click();
-  await expectGames(
-    page,
-    data,
-    data.games.filter(
-      (item) => item.homeScore === null || item.awayScore === null,
-    ),
-  );
-  // Derive a genuinely empty combination instead of fabricating a schedule.
-  const empty = data.games.find(
-    (item) =>
-      !data.games.some(
-        (candidate) =>
-          candidate.week === item.week &&
-          candidate.seasonType === item.seasonType &&
-          (candidate.homeTeam === game.homeTeam ||
-            candidate.awayTeam === game.homeTeam),
-      ),
-  );
-  expect(empty, "A real bye/off-week combination").toBeDefined();
-  await page
-    .getByRole("button", { name: "Reset filters", exact: true })
-    .click();
-  await page.getByLabel("Team", { exact: true }).selectOption(game.homeTeam);
-  await page
-    .getByLabel("Season type", { exact: true })
-    .selectOption(empty!.seasonType);
-  await page
-    .getByLabel("Week", { exact: true })
-    .selectOption(String(empty!.week));
-  await expectGames(page, data, []);
-  await expect(page.getByText("No games found", { exact: true })).toBeVisible();
-  await page
-    .getByRole("button", { name: "Show all games", exact: true })
-    .click();
-  await expectGames(page, data, data.games);
-});
-
-test("public API exposes only the NFL projection; invalid seasons, unauthenticated cron and retired reads fail closed", async ({
-  request,
-}) => {
-  const keys = (value: object, expected: string) =>
-    expect(Object.keys(value).sort()).toEqual(expected.split(" ").sort());
-  for (const season of [2025, 2026]) {
-    const data = await dataset(request, season);
-    keys(
-      data,
-      "schemaVersion season seasons updatedAt sources players teams games",
-    );
-    for (const player of data.players)
-      keys(
-        player,
-        "id name position team jersey height weight college headshot status season games passingYards passingTds interceptions rushingYards rushingTds receivingYards receivingTds receptions targets fantasyPoints rating",
-      );
-    for (const team of data.teams)
-      keys(team, "id name conference division logo");
-    for (const game of data.games)
-      keys(
-        game,
-        "id season week seasonType date awayTeam homeTeam awayScore homeScore",
-      );
-    for (const source of data.sources) {
-      keys(source, "name url retrievedAt rows license");
-      const url = new URL(source.url);
-      expect(url.protocol).toBe("https:");
-      expect(url.username + url.password).toBe("");
-      expect(
-        [...url.searchParams.keys()].some((key) =>
-          /token|secret|key|credential/i.test(key),
-        ),
-      ).toBe(false);
-    }
-  }
-  for (const query of [
-    "season=2024",
-    "season=2027",
-    "season=",
-    "season=2025x",
-    "season=2025&season=2026",
-    "season=%27%20OR%201%3D1--",
-  ]) {
-    const response = await request.get(`/api/nfl?${query}`, {
-      maxRedirects: 0,
-    });
-    expect(response.status()).toBe(400);
-  }
-  // No environment credentials are read or sent. This GET must not import data.
-  const cron = await request.get("/api/cron/nfl", {
-    maxRedirects: 0,
-    headers: { authorization: "" },
-  });
-  expect(cron.status()).toBe(401);
-  expect(await cron.json()).toEqual({ code: "UNAUTHORIZED" });
-  for (const name of ["draft", "board"]) {
-    const response = await request.get(`/api/${name}`, { maxRedirects: 0 });
-    expect(response.status()).toBe(410);
-    expect(response.headers()["cache-control"]).toBe("no-store");
-    expect(await response.json()).toEqual({
-      code: "GONE",
-      message: `The public ${name} API has been retired.`,
-    });
-  }
-  // All seven retired HTTP method exports are exercised directly in the unit
-  // suite, never by sending browser/remote mutations.
-});
-
-const routes = [
-  ["/", "Players", "nfl-content"],
-  ["/teams", "Teams", "teams-content"],
-  ["/games", "Games", "games-content"],
-  ["/sources", "Sources", "sources-content"],
-  ["/methodology", "Methodology", "methodology-content"],
-] as const;
-
-test("navigation uses real anchors and keyboard-visible focus with no account/draft controls", async ({
-  page,
-}) => {
-  await page.goto("/sources");
-  await expect(page.getByTestId("sources-content")).toBeVisible();
-  await page.keyboard.press("Tab");
-  const skip = page.getByRole("link", { name: "Skip to content", exact: true });
-  await expect(skip).toBeFocused();
-  await expect(skip).toBeVisible();
-  await expect(skip).toHaveAttribute("href", "#main-content");
-  await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/#main-content$/);
-  const nav = page.getByRole("navigation", {
-    name: "Main navigation",
-    exact: true,
-  });
-  for (const [path, label, marker] of routes) {
-    const link = nav.getByRole("link", { name: label, exact: true });
-    await expect(link).toHaveJSProperty("tagName", "A");
-    await expect(link).toHaveAttribute("href", path);
-    const unfocusedShadow = await link.evaluate(
-      (element) => getComputedStyle(element).boxShadow,
-    );
-    await link.focus();
-    await expect(link).toBeFocused();
-    expect(
-      await link.evaluate((element) => element.matches(":focus-visible")),
-    ).toBe(true);
-    // Base UI may use a Tailwind ring instead of a CSS outline; both are valid.
-    await expect
-      .poll(() =>
-        link.evaluate((element, before) => {
-          const style = getComputedStyle(element);
-          return (
-            (style.outlineStyle !== "none" &&
-              parseFloat(style.outlineWidth) > 0) ||
-            (style.boxShadow !== "none" && style.boxShadow !== before)
-          );
-        }, unfocusedShadow),
-      )
-      .toBe(true);
-    await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(new URL(path, page.url()).href);
-    await expect(page.getByTestId(marker)).toBeVisible();
-    await expect(link).toHaveAttribute("aria-current", "page");
-    await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
-  }
-});
-
-test("player search and clear are reachable and operable with only the keyboard", async ({
-  page,
-  request,
-}) => {
-  const data = await dataset(request);
-  await openExplorer(page);
-  // Start at the document, not programmatic search.focus(), to prove tab order.
-  for (let index = 0; index < 30; index++) {
-    await page.keyboard.press("Tab");
+  page.on("console", (message) => {
     if (
-      await search(page).evaluate(
-        (element) => document.activeElement === element,
+      /hydration|did not match|Minified React error|Invalid hook call/i.test(
+        message.text(),
       )
     )
-      break;
-  }
-  await expect(search(page)).toBeFocused();
-  expect(
-    await search(page).evaluate((element) => element.matches(":focus-visible")),
-  ).toBe(true);
-  await page.keyboard.type("no-such-keyboard-player-9e21c");
-  await expectPlayers(page, []);
-  await page.keyboard.press("Tab");
-  const clear = page.getByRole("button", { name: "Clear search", exact: true });
-  await expect(clear).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(search(page)).toHaveValue("");
-  await expectPlayers(page, sorted(data.players));
+      throw new Error(message.text());
+  });
 });
 
-for (const scheme of ["light", "dark"] as const) {
-  test(`prefers-color-scheme ${scheme} applies and changes live without reloading`, async ({
-    page,
-  }) => {
-    await page.emulateMedia({ colorScheme: scheme });
-    await openExplorer(page);
-    await search(page).fill("no-such-public-player-theme");
-    await expectPlayers(page, []);
-    const colors = () =>
-      page.evaluate(() => ({
-        background: getComputedStyle(document.body).backgroundColor,
-        foreground: getComputedStyle(document.body).color,
-      }));
-    await expect(page.locator("html")).toHaveCSS("color-scheme", scheme);
-    const before = await colors();
-    expect(before.background).not.toBe(before.foreground);
-    const timeOrigin = await page.evaluate(() => performance.timeOrigin);
-    const other = scheme === "light" ? "dark" : "light";
-    await page.emulateMedia({ colorScheme: other });
-    await expect(page.locator("html")).toHaveCSS("color-scheme", other);
-    await expect.poll(colors).not.toEqual(before);
-    const after = await colors();
-    expect(after.background).not.toBe(before.background);
-    expect(after.foreground).not.toBe(before.foreground);
-    expect(await page.evaluate(() => performance.timeOrigin)).toBe(timeOrigin);
-    await expect(search(page)).toHaveValue("no-such-public-player-theme");
-    await expectPlayers(page, []);
-    await page.emulateMedia({ colorScheme: scheme });
-    await expect.poll(colors).toEqual(before);
-  });
-}
+test("real unconfigured APIs return private-safe, uncacheable 503s", async ({
+  request,
+}) => {
+  for (const path of [
+    "/api/nfl",
+    "/api/nfl/players?limit=25",
+    "/api/nfl/players/99001?season=2026",
+    "/api/nfl/teams/991?season=2026",
+    "/api/nfl/games/99013",
+  ]) {
+    const response = await request.get(path);
+    expect(response.status(), path).toBe(503);
+    expect(response.headers()["cache-control"]).toBe("no-store");
+    expect(response.headers()["x-content-type-options"]).toBe("nosniff");
+    expect(await response.json()).toEqual({
+      code: "BACKEND_UNAVAILABLE",
+      message: "Football data is temporarily unavailable.",
+    });
+  }
+});
+
+test("invalid API input is rejected before DB access; cron stays unauthorized", async ({
+  request,
+}) => {
+  for (const path of [
+    "/api/nfl?season=1921",
+    "/api/nfl?season=2025&season=2026",
+    "/api/nfl/players?limit=0",
+    "/api/nfl/players?offset=4001",
+    "/api/nfl/players/not-numeric",
+    "/api/nfl/teams/991?unexpected=x",
+    "/api/nfl/games/99013?unexpected=x",
+  ]) {
+    const response = await request.get(path);
+    expect(response.status(), path).toBe(400);
+    expect(response.headers()["cache-control"]).toBe("no-store");
+    expect(await response.text()).not.toMatch(leakPattern);
+  }
+  const cron = await request.get("/api/cron/nfl");
+  expect(cron.status()).toBe(401);
+  expect(cron.headers()["cache-control"]).toBe("no-store");
+});
 
 for (const path of [
   "/",
   "/teams",
   "/games",
-  "/sources",
-  "/methodology",
-  "/players/:id",
-  "/__missing_public_page__",
+  "/players/99001?season=2026",
+  "/teams/991?season=2026",
+  "/games/99013",
 ]) {
-  test(`375px mobile contains ${path}, including horizontal table scrolling`, async ({
-    page,
-    request,
-  }) => {
-    await page.setViewportSize({ width: 375, height: 812 });
-    let href = `${path}?season=2025`;
-    if (path === "/players/:id") {
-      const data = await dataset(request);
-      const player = data.players.find(
-        (item) =>
-          item.team &&
-          data.games.some(
-            (game) =>
-              (game.homeTeam === item.team || game.awayTeam === item.team) &&
-              game.homeScore !== null &&
-              game.awayScore !== null,
-          ),
-      )!;
-      expect(player).toBeDefined();
-      href = `/players/${encodeURIComponent(player.id)}?season=2025`;
-    }
-    await page.goto(href);
-    const marker =
-      path === "/players/:id"
-        ? "player-content"
-        : (routes.find((route) => route[0] === path)?.[2] ?? "nfl-not-found");
-    await expect(page.getByTestId(marker)).toBeVisible();
-    if (path === "/") {
-      await wasm(page);
-      await expect(rows(page)).toHaveCount(25);
-    }
-    const noOverflow = async () =>
-      expect(
-        await page.evaluate(() => ({
-          content: document.documentElement.scrollWidth,
-          viewport: window.innerWidth,
-        })),
-      ).toEqual({ content: 375, viewport: 375 });
-    await noOverflow();
-    const containers = page
-      .getByTestId(marker)
-      .locator('[data-slot="table-container"]');
-    if (path === "/" || path === "/players/:id")
-      expect(await containers.count()).toBeGreaterThan(0);
-    for (const container of await containers.all()) {
-      const box = await container.boundingBox();
-      expect(box).not.toBeNull();
-      expect(box!.x).toBeGreaterThanOrEqual(0);
-      expect(box!.x + box!.width).toBeLessThanOrEqual(375);
-      await expect(container).toHaveCSS("overflow-x", "auto");
-      const overflow = await container.evaluate(
-        (element) => element.scrollWidth > element.clientWidth,
-      );
-      if (path === "/")
-        expect(
-          overflow,
-          "The wide player table must scroll inside its container",
-        ).toBe(true);
-      if (overflow) {
-        await container.evaluate((element) => {
-          element.scrollLeft = element.scrollWidth;
-        });
-        expect(
-          await container.evaluate((element) => element.scrollLeft),
-        ).toBeGreaterThan(0);
-        await noOverflow();
-      }
-    }
-  });
-}
-
-for (const path of [
-  "/__missing_public_page__",
-  "/players/not-a-real-public-id?season=2025",
-  "/?season=2024",
-]) {
-  test(`not-found recovery is keyboard operable for ${path}`, async ({
+  test(`real unavailable UI remains usable and private: ${path}`, async ({
     page,
   }) => {
     await page.goto(path);
-    await expect(page.getByTestId("nfl-not-found")).toBeVisible();
+    await expect(page.getByTestId("nfl-data-error")).toBeVisible();
     await expect(
-      page.getByRole("heading", {
-        name: "Page, player, or season not found.",
-        exact: true,
-      }),
+      page.getByText("Data is temporarily unavailable", { exact: true }),
     ).toBeVisible();
-    const back = page.getByRole("link", {
-      name: "Back to NFL explorer",
-      exact: true,
-    });
-    await expect(back).toHaveJSProperty("tagName", "A");
-    await expect(back).toHaveAttribute("href", "/");
-    await back.focus();
-    await expect(back).toBeFocused();
-    await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(new URL("/", page.url()).href);
-    await expect(page.getByTestId("nfl-content")).toBeVisible();
+    await expect(
+      page.getByRole("navigation", { name: "Main navigation" }),
+    ).toBeVisible();
+    await expect(page.locator("body")).not.toContainText(leakPattern);
+    await expect(page.locator("body")).not.toContainText(fixtureLabel);
+    await expect(
+      page.locator(
+        'a[href*="draft"], a[href*="login"], a[href="/sources"], a[href="/methodology"]',
+      ),
+    ).toHaveCount(0);
+    expect(await page.content()).not.toMatch(leakPattern);
   });
 }
 
-test("not-found season shortcuts recover from invalid same-path queries", async ({
+test("invalid page parameters render not-found; retired explanatory URLs redirect", async ({
   page,
 }) => {
-  for (const season of [2025, 2026]) {
-    await page.goto("/?season=2024");
-    await expect(page.getByTestId("nfl-not-found")).toBeVisible();
-    const shortcut = page.getByRole("link", {
-      name: `${season} season`,
-      exact: true,
-    });
-    await shortcut.focus();
-    await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(
-      new URL(`/?season=${season}`, page.url()).href,
-    );
-    await expect(page.getByTestId("nfl-content")).toBeVisible();
+  for (const path of [
+    "/players/not-numeric",
+    "/teams/invalid",
+    "/games/invalid",
+    "/?season=1921",
+    "/?season=2025&season=2026",
+  ]) {
+    await page.goto(path);
     await expect(
-      page.getByText(`NFL / ${season} season`, { exact: true }),
+      page.getByRole("heading", { name: "Not in the playbook." }),
     ).toBeVisible();
+  }
+  for (const path of ["/sources", "/methodology"]) {
+    await page.goto(path);
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByTestId("nfl-shell")).toBeVisible();
   }
 });
 
-test("source provenance and methodology counts reflect the selected API snapshot", async ({
+test("brand assets, both system themes, keyboard skip link and mobile shell", async ({
   page,
   request,
 }) => {
-  const data = await dataset(request);
-  await page.goto("/sources?season=2025");
-  await expect(page.getByTestId("sources-content")).toBeVisible();
-  await expect(page.getByTestId("nfl-as-of").locator("time")).toHaveAttribute(
-    "datetime",
-    data.updatedAt,
-  );
-  await expect(page.getByTestId("nfl-source")).toHaveCount(data.sources.length);
-  for (const source of data.sources) {
-    const card = page.getByTestId("nfl-source").filter({
-      has: page.getByRole("heading", { name: source.name, exact: true }),
+  let lightBackground = "";
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+    await expect(page.getByTestId("nfl-data-error")).toBeVisible();
+    const shown = page.locator(`.brand-${colorScheme}`);
+    await expect(shown).toBeVisible();
+    await expect(
+      page.locator(`.brand-${colorScheme === "dark" ? "light" : "dark"}`),
+    ).toBeHidden();
+    await expect
+      .poll(() => shown.evaluate((img: HTMLImageElement) => img.naturalWidth))
+      .toBeGreaterThan(0);
+    const background = await page
+      .locator("body")
+      .evaluate((el) => getComputedStyle(el).backgroundColor);
+    if (colorScheme === "light") lightBackground = background;
+    else expect(background).not.toBe(lightBackground);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await page.keyboard.press("Tab");
+    await expect(
+      page.getByRole("link", { name: "Skip to content" }),
+    ).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/#main-content$/);
+  }
+  for (const path of [
+    "/favicon.ico",
+    "/icon.png",
+    "/apple-icon.png",
+    "/brand/ambiance-light.webp",
+    "/brand/ambiance-dark.webp",
+  ]) {
+    const response = await request.get(path);
+    expect(response.status()).toBe(200);
+    expect(response.headers()["content-type"]).toMatch(/image\//);
+    expect((await response.body()).length).toBeGreaterThan(100);
+  }
+});
+
+for (const path of [
+  "/",
+  "/teams",
+  "/games",
+  "/players/99001",
+  "/teams/991",
+  "/games/99013",
+]) {
+  test(`production static shell is instant: ${path}`, async ({
+    page,
+    baseURL,
+  }) => {
+    await instant(
+      page,
+      async () => {
+        await page.goto(path);
+        await expect(page.getByTestId("nfl-loading")).toBeVisible();
+        await expect(
+          page.getByRole("link", { name: "Ambiance home" }),
+        ).toBeVisible();
+        await expect(page.getByTestId("nfl-data-error")).toHaveCount(0);
+      },
+      { baseURL },
+    );
+    await expect(page.getByTestId("nfl-data-error")).toBeVisible();
+  });
+}
+
+for (const [name, path, from] of [
+  ["Teams", "/teams", "/"],
+  ["Games", "/games", "/teams"],
+  ["Players", "/", "/games"],
+]) {
+  test(`production client navigation commits a prefetched skeleton: ${name}`, async ({
+    page,
+  }) => {
+    await page.goto(from);
+    await expect(page.getByTestId("nfl-data-error")).toBeVisible();
+    await instant(page, async () => {
+      await page
+        .getByRole("navigation", { name: "Main navigation" })
+        .getByRole("link", { name, exact: true })
+        .click();
+      await page.waitForURL((url) => url.pathname === path);
+      await expect(page.getByTestId("nfl-loading")).toBeVisible();
+      await expect(
+        page.getByRole("link", { name: "Ambiance home" }),
+      ).toBeVisible();
+      // Next retains the previous route inside a hidden Activity tree.
+      await expect(
+        page.locator('[data-testid="nfl-data-error"]:visible'),
+      ).toHaveCount(0);
     });
     await expect(
-      card.getByRole("link", { name: source.url, exact: true }),
-    ).toHaveAttribute("href", new URL(source.url).href);
-    await definition(card, "Raw rows landed", number(source.rows));
-    await expect(card.locator("time")).toHaveAttribute(
-      "datetime",
-      source.retrievedAt,
-    );
-    await expect(card).toContainText(`License: ${source.license}`);
+      page.locator('[data-testid="nfl-data-error"]:visible'),
+    ).toHaveCount(1);
+  });
+}
+
+test("six real Recharts surfaces render; recent, season, career data keep zeros and gaps", async ({
+  page,
+}) => {
+  await page.goto(profiles);
+  await expect(page.getByRole("note")).toHaveText(fixtureLabel);
+  await expect(page.locator("svg.recharts-surface")).toHaveCount(6);
+  await expect(
+    page.locator('[role="group"][aria-label$="line chart"]'),
+  ).toHaveCount(5);
+  await expect(
+    page.locator('[role="group"][aria-label$="team comparison"]'),
+  ).toHaveCount(1);
+  for (const [title, cells] of [
+    [
+      "Recent games",
+      [
+        "REG W3",
+        "—",
+        "REG W4",
+        "300",
+        "REG W5",
+        "40",
+        "REG W6",
+        "-5",
+        "POST W7",
+        "90",
+      ],
+    ],
+    [
+      "Season game log",
+      [
+        "PRE W1",
+        "100",
+        "REG W2",
+        "0",
+        "REG W3",
+        "—",
+        "REG W4",
+        "300",
+        "REG W5",
+        "40",
+        "REG W6",
+        "-5",
+        "POST W7",
+        "90",
+      ],
+    ],
+    ["Career, season by season", ["2024", "—", "2025", "0", "2026", "335"]],
+  ] as const) {
+    const panel = card(page, title);
+    await panel.getByText("View chart data", { exact: true }).click();
+    await expect(panel.locator("tbody td")).toHaveText([...cells]);
   }
-  await page.goto("/methodology?season=2025");
-  await expect(page.getByTestId("methodology-content")).toBeVisible();
-  await expect(page.getByTestId("nfl-as-of")).toContainText(
-    `${number(data.players.length)} players · ${number(data.players.filter((player) => player.rating !== null).length)} with a production percentile.`,
+  // Verify the SVG itself breaks at the missing observation, not just the table.
+  const curve = await card(page, "Season game log")
+    .locator(".recharts-line-curve")
+    .getAttribute("d");
+  expect(curve?.match(/M/g)).toHaveLength(2);
+  await expect(
+    card(page, "Season game log").locator(".recharts-line-dot"),
+  ).toHaveCount(6);
+  const recent = card(page, "Recent games");
+  await recent
+    .getByLabel("Metric", { exact: true })
+    .selectOption("passing:tds");
+  await expect(
+    recent.getByRole("group", { name: "Touchdowns · passing line chart" }),
+  ).toBeVisible();
+  await expect(recent.locator("tbody td")).toHaveText([
+    "REG W3",
+    "—",
+    "REG W4",
+    "0",
+    "REG W5",
+    "0",
+    "REG W6",
+    "0",
+    "POST W7",
+    "0",
+  ]);
+  await expect(
+    page.getByText(
+      "Available regular-season totals · Partial career coverage",
+      { exact: true },
+    ),
+  ).toBeVisible();
+  const career = card(page, "Career totals");
+  await expect(career).toContainText("335");
+  await expect(career).toContainText("Not a complete career");
+});
+
+test("team roster, schedule, completed REG scores and history are consistent", async ({
+  page,
+}) => {
+  await page.goto(profiles);
+  const team = page.getByRole("region", { name: "Test team profile" });
+  await expect(
+    team.getByRole("heading", { name: "TEST Home Club", exact: true }),
+  ).toBeVisible();
+  await expect(
+    card(page, "Roster").getByRole("link", { name: "TEST Quarterback" }),
+  ).toHaveAttribute("href", "/players/99001?season=2026");
+  await expect(team.locator('a[href^="/games/"]').first()).toHaveAttribute(
+    "href",
+    /\/games\/9901\d/,
   );
-  await expect(page.getByTestId("nfl-as-of").locator("time")).toHaveAttribute(
-    "datetime",
-    data.updatedAt,
+  const scores = card(page, "Game by game");
+  await scores.getByText("View chart data", { exact: true }).click();
+  await expect(scores.locator("tbody td")).toHaveText([
+    "W2",
+    "0",
+    "W3",
+    "—",
+    "W4",
+    "24",
+    "W5",
+    "30",
+  ]);
+  await scores.getByLabel("Metric", { exact: true }).selectOption("allowed");
+  await expect(scores.locator("tbody td")).toHaveText([
+    "W2",
+    "7",
+    "W3",
+    "14",
+    "W4",
+    "14",
+    "W5",
+    "3",
+  ]);
+  const history = card(page, "Season history");
+  await history.getByText("View chart data", { exact: true }).click();
+  await expect(history.locator("tbody td")).toHaveText([
+    "2024",
+    "—",
+    "2025",
+    "0",
+    "2026",
+    "335",
+  ]);
+  await expect(team).toContainText("May be incomplete");
+});
+
+test("game comparison switches metrics, preserves missing versus zero, exposes box scores", async ({
+  page,
+}) => {
+  await page.goto(profiles);
+  const game = page.getByRole("region", { name: "Test game profile" });
+  await expect(game.getByRole("heading", { level: 1 })).toHaveText(
+    "TEST Away Club at TEST Home Club",
   );
+  await expect(game.getByText("Final", { exact: true })).toBeVisible();
+  const comparison = card(page, "Head to head");
+  await expect(comparison.locator("dd")).toHaveText(["200", "300"]);
+  await expect(comparison.locator(".recharts-bar-rectangle")).toHaveCount(2);
+  await comparison
+    .getByLabel("Metric", { exact: true })
+    .selectOption("passing:tds");
+  await expect(comparison.locator("dd")).toHaveText(["—", "0"]);
+  await expect(
+    comparison.getByRole("group", { name: "Touchdowns team comparison" }),
+  ).toBeVisible();
+  await game.locator("summary").filter({ hasText: "TEST Quarterback" }).click();
+  await expect(
+    game.getByRole("link", { name: "View player profile" }),
+  ).toHaveAttribute("href", "/players/99001?season=2026");
+  await expect(
+    game.getByText("TEST touchdown — synthetic scoring event", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    game.getByText("TEST non-scoring event must not appear"),
+  ).toHaveCount(0);
+});
+
+test("fixture profiles remain usable at mobile widths in both themes", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await page.goto(profiles);
+    await expect(page.locator("svg.recharts-surface")).toHaveCount(6);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    const ids = await page
+      .locator("select")
+      .evaluateAll((elements) => elements.map((el) => el.id));
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const select of await page.locator("select").all())
+      await expect(select).toHaveAccessibleName(/Metric|Season/);
+    expect(
+      await page
+        .locator(".team-surface")
+        .first()
+        .evaluate((el) =>
+          (el as HTMLElement).style.getPropertyValue("--team-color"),
+        ),
+    ).toBe("#004C54");
+    await expect(
+      page.locator('[data-slot="avatar-fallback"]').first(),
+    ).toHaveText("TQ");
+    await page.screenshot({
+      path: test.info().outputPath(`profiles-mobile-${colorScheme}.png`),
+      fullPage: true,
+    });
+  }
+});
+
+test("season selection routes to the real profile without fabricating missing history", async ({
+  page,
+}) => {
+  await page.goto(profiles);
+  await page
+    .getByRole("region", { name: "Test player profile" })
+    .getByLabel("Season", { exact: true })
+    .selectOption("2025");
+  await expect(page).toHaveURL(/\/players\/99001\?season=2025$/);
+  await expect(
+    page.locator('[data-testid="nfl-data-error"]:visible'),
+  ).toHaveCount(1);
+  await expect(page.getByRole("note")).toHaveCount(0);
+});
+
+test("absent numeric observations render empty cards, never fabricated charts", async ({
+  page,
+}) => {
+  await page.goto("/ui-fixture/empty");
+  await expect(
+    page.getByText("Trend not available", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Team comparison unavailable", { exact: true }),
+  ).toBeVisible();
+  await expect(page.locator("svg.recharts-surface")).toHaveCount(0);
+  await expect(page.getByLabel("Metric", { exact: true })).toHaveCount(0);
+});
+
+test("client GET search handles pagination, filters, unavailable, retry and empty responses", async ({
+  page,
+}) => {
+  const calls: URL[] = [];
+  let fail = false;
+  await page.route("**/api/nfl/players?*", async (route) => {
+    const url = new URL(route.request().url());
+    calls.push(url);
+    expect(route.request().method()).toBe("GET");
+    if (fail)
+      return route.fulfill({
+        status: 503,
+        json: { message: "PRIVATE INTERNAL DETAIL MUST NOT LEAK" },
+      });
+    const offset = Number(url.searchParams.get("offset"));
+    const empty = url.searchParams.get("query") === "no match";
+    return route.fulfill({
+      json: {
+        players: empty
+          ? []
+          : [{ ...player, name: offset ? "TEST Page Two" : player.name }],
+        total: empty ? 0 : 26,
+        hasMore: !empty && offset === 0,
+      },
+    });
+  });
+  await page.goto("/ui-fixture/search");
+  await expect.poll(() => calls.length).toBeGreaterThan(0);
+  await expect(
+    page.getByRole("button", { name: "Previous", exact: true }),
+  ).toBeDisabled();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.getByRole("link", { name: "TEST Page Two" })).toBeVisible();
+  expect(calls.at(-1)?.searchParams.get("offset")).toBe("25");
+  await page.getByLabel("Position", { exact: true }).selectOption("QB");
+  await expect(page.getByRole("link", { name: player.name })).toBeVisible();
+  expect(calls.at(-1)?.searchParams.get("offset")).toBe("0");
+  expect(calls.at(-1)?.searchParams.get("position")).toBe("QB");
+  fail = true;
+  await page.getByLabel("Search players", { exact: true }).fill("failure");
+  await expect(
+    page.getByText("Search is temporarily unavailable", { exact: true }),
+  ).toBeVisible();
+  await expect(page.locator("body")).not.toContainText(
+    "PRIVATE INTERNAL DETAIL",
+  );
+  fail = false;
+  await page.getByRole("button", { name: "Retry search" }).click();
+  await expect(page.getByRole("link", { name: player.name })).toBeVisible();
+  await page.getByLabel("Search players", { exact: true }).fill("no match");
+  await expect(
+    page.getByText("No players found", { exact: true }),
+  ).toBeVisible();
+  for (const url of calls) {
+    expect(url.searchParams.get("limit")).toBe("25");
+    expect(url.searchParams.get("season")).toBe("2026");
+  }
+});
+
+test("malformed search payloads fail closed rather than rendering invented results", async ({
+  page,
+}) => {
+  await page.route("**/api/nfl/players?*", (route) =>
+    route.fulfill({ json: { players: "invalid", total: 999, hasMore: true } }),
+  );
+  await page.goto("/ui-fixture/search");
+  await expect(
+    page.getByText("Search is temporarily unavailable", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: player.name })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Next", exact: true }),
+  ).toBeDisabled();
+});
+
+test("a stale search cannot replace the latest result", async ({ page }) => {
+  let release!: () => void;
+  let requested!: () => void;
+  const slow = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const started = new Promise<void>((resolve) => {
+    requested = resolve;
+  });
+  await page.route("**/api/nfl/players?*", async (route) => {
+    const query = new URL(route.request().url()).searchParams.get("query");
+    if (query === "slow") {
+      requested();
+      await slow;
+    }
+    await route
+      .fulfill({
+        json: {
+          players: [
+            {
+              ...player,
+              name: query === "slow" ? "STALE RESULT" : "CURRENT RESULT",
+            },
+          ],
+          total: 1,
+          hasMore: false,
+        },
+      })
+      .catch(() => {}); // Expected if AbortController canceled the old request.
+  });
+  await page.goto("/ui-fixture/search");
+  await page.getByLabel("Search players", { exact: true }).fill("slow");
+  await started;
+  await page.getByLabel("Search players", { exact: true }).fill("latest");
+  await expect(
+    page.getByRole("link", { name: "CURRENT RESULT" }),
+  ).toBeVisible();
+  release();
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByRole("link", { name: "STALE RESULT" })).toHaveCount(0);
 });

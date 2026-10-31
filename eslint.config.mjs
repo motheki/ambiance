@@ -5,12 +5,13 @@ export default defineConfig([
   ...nextVitals,
   ...nextTypescript,
   globalIgnores([
-    ".next/**",
-    ".next-test/**",
-    ".next-preview/**",
+    ".next*/**",
     "data/**",
     "public/duckdb/**",
-    "convex/_generated/**",
+    ".tooling-verification/**",
+    "coverage/**",
+    "test-results/**",
+    "playwright-report/**",
     "next-env.d.ts",
   ]),
 ]);

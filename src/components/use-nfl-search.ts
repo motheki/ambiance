@@ -1,93 +1,63 @@
 "use client";
-
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { NflPlayer } from "../lib/nfl-types";
-import {
-  startNflSearchRequest,
-  type NflSearchOptions,
-  type NflSearchState,
-} from "../lib/nfl-search";
-import type { NflWasmSession } from "../lib/nfl-wasm";
-
-const EMPTY: NflSearchState = {
-  players: [],
-  total: 0,
-  loading: true,
-  engine: "loading",
-  error: null,
-};
-
-/** One worker per mounted source, not per keystroke. React Activity hides run
- * effect cleanup just like unmount; StrictMode replay creates a fresh lifetime.
- * No fallback scan/sort or DuckDB import occurs during SSR/initial render. */
+import { useEffect, useState } from "react";
+import type { PlayerSearchInput, PlayerSearchResult } from "@/lib/nfl-types";
+import { PAGE_SIZE } from "@/components/nfl-ui";
+export function searchUrl(input: PlayerSearchInput): string {
+  const params = new URLSearchParams({
+    query: input.query.trim().slice(0, 100),
+    limit: String(PAGE_SIZE),
+    offset: String(Math.max(0, Math.min(4000, input.offset ?? 0))),
+  });
+  if (input.season !== undefined) params.set("season", String(input.season));
+  if (input.position) params.set("position", input.position);
+  if (input.team) params.set("team", input.team);
+  return `/api/nfl/players?${params}`;
+}
 export function useNflSearch(
-  players: NflPlayer[],
-  options: NflSearchOptions,
-): NflSearchState {
-  const { query, position, team, sort, limit, offset } = options;
-  const request = useMemo(
-    () => ({ query, position, team, sort, limit, offset }),
-    [query, position, team, sort, limit, offset],
-  );
-  const owner = useRef<{
-    source: NflPlayer[];
-    ready: Promise<NflWasmSession>;
-  } | null>(null);
-  const [state, setState] = useState<{
-    source: NflPlayer[];
-    request: NflSearchOptions;
-    result: NflSearchState;
-  } | null>(null);
-
+  input: PlayerSearchInput,
+  initial: PlayerSearchResult,
+) {
+  const url = searchUrl(input);
+  const [state, setState] = useState({ url, result: initial, error: false });
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    let session: NflWasmSession | undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const loading = import("../lib/nfl-wasm").then(async (module) => {
-      if (controller.signal.aborted)
-        throw new Error("Search initialization cancelled");
-      const value = await module.createNflWasmSession(players, {
-        signal: controller.signal,
-      });
-      if (controller.signal.aborted) {
-        await value.dispose();
-        throw new Error("Search initialization cancelled");
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch(url, {
+          signal: AbortSignal.any([
+            controller.signal,
+            AbortSignal.timeout(15_000),
+          ]),
+          headers: { Accept: "application/json" },
+        });
+        if (!response.ok) throw new Error("Search unavailable");
+        const result: PlayerSearchResult = await response.json();
+        if (
+          !Array.isArray(result.players) ||
+          !Number.isFinite(result.total) ||
+          typeof result.hasMore !== "boolean"
+        )
+          throw new Error("Invalid response");
+        if (!controller.signal.aborted) setState({ url, result, error: false });
+      } catch {
+        if (!controller.signal.aborted)
+          setState({
+            url,
+            result: { players: [], total: 0, hasMore: false },
+            error: true,
+          });
       }
-      session = value;
-      return value;
-    });
-    const ready = Promise.race([
-      loading,
-      new Promise<never>((_, reject) => {
-        // Includes downloading the dynamic JS chunk, not just WASM startup.
-        timer = setTimeout(() => {
-          controller.abort();
-          reject(new Error("Search initialization timed out"));
-        }, 20_000);
-      }),
-    ]).finally(() => clearTimeout(timer));
-    // Observe rejection even if React cleans up before the query effect runs.
-    void ready.catch(() => undefined);
-    const current = { source: players, ready };
-    owner.current = current;
+    }, 250);
     return () => {
       clearTimeout(timer);
       controller.abort();
-      void session?.dispose();
-      if (owner.current === current) owner.current = null;
     };
-  }, [players]);
-
-  useEffect(() => {
-    const current = owner.current;
-    if (!current || current.source !== players) return;
-    return startNflSearchRequest(players, request, current.ready, (result) => {
-      setState({ source: players, request, result });
-    });
-  }, [players, request]);
-
-  // Never display results from an older source/filter even before effects run.
-  return state?.source === players && state.request === request
-    ? state.result
-    : EMPTY;
+  }, [url, retry]);
+  return {
+    result: state.url === url ? state.result : null,
+    loading: state.url !== url,
+    error: state.url === url && state.error,
+    retry: () => setRetry((v) => v + 1),
+  };
 }
