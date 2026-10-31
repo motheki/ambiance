@@ -1,106 +1,95 @@
 # Ambiance
 
-An auditable full-PPR fantasy football draft room built with **Next.js 16 App Router, React 19, MotherDuck, Tailwind CSS 4, and shadcn/ui**. No Python runtime or build tools are required.
-
-The application uses MotherDuck through its PostgreSQL-compatible endpoint with certificate-verified TLS. The preserved 568-player board has been imported; live checks verified capability isolation, persistent draft saves, and concurrent revision checks.
+A public, read-only NFL explorer for **2025 and 2026**: players, teams, schedules, scores, and source provenance. Built with Next.js 16, React 19, MotherDuck, browser DuckDB-Wasm, Tailwind CSS 4, and shadcn/ui. No accounts or public drafting. The app and administrator tools use JavaScript/TypeScript; no Python runtime is required.
 
 ## Run locally
 
-Use Node 22.13+ (Node 24 recommended) and Bun. `bun.lock` is the only current lockfile.
+Use **Node 26** to match deployment and CI, and **Bun 1.4.4**. Node 22.13+ remains supported by `engines`; `bun.lock` is the dependency lockfile.
 
 ```sh
 bun install
-cp .env.example .env.local
-# Supply AMBIANCE_MOTHERDUCK_TOKEN securely in .env.local; never commit it.
-# Fetch real public inputs, or use an existing saved artifact.
-bun run data:build --season 2026
-node --import tsx scripts/import-motherduck.ts --dry-run
+cp -n .env.example .env.local
+# Supply the server-only MotherDuck token securely; preserve existing values.
 bun run dev
 ```
 
-Configure these server-only variables in `.env.local`:
+Open the local URL printed by Next.js. Set `AMBIANCE_MOTHERDUCK_TOKEN`, `AMBIANCE_MOTHERDUCK_HOST=pg.us-east-1-aws.motherduck.com`, and `AMBIANCE_MOTHERDUCK_DATABASE=my_db` in `.env.local`. `CRON_SECRET` authorizes scheduled imports, not browsing. Never expose credentials through `NEXT_PUBLIC_*`, URLs, browser code, logs, or commits.
 
-- `AMBIANCE_MOTHERDUCK_TOKEN`: a read/write token, already stored as a Vercel secret. Never use a `NEXT_PUBLIC_*` variable or a credential-bearing URL.
-- `AMBIANCE_MOTHERDUCK_HOST=pg.us-east-1-aws.motherduck.com`
-- `AMBIANCE_MOTHERDUCK_DATABASE=my_db`
+## Architecture and routes
 
-The existing database is `my_db`; application tables live in `my_db.ambiance`. The server connects through the PostgreSQL-compatible endpoint with certificate-verified TLS. No local Convex server is needed.
+The server reads native published snapshots in `my_db.nfl` over certificate-verified PostgreSQL-compatible TLS. Private legacy archives and drafts remain isolated in `my_db.ambiance`. The bounded public contract is [`NflDataset`](src/lib/nfl-types.ts), served by `GET /api/nfl` and streamed into pages behind Suspense with Cache Components and Partial Prefetching.
 
-Importing is an administrator CLI operation, not a public browser mutation. Dry-run is the default and makes no database connection or writes. The authorized apply command is:
+| Route           | Content                                                          |
+| --------------- | ---------------------------------------------------------------- |
+| `/`             | Player search, team/position filters, sorting, 25-row pagination |
+| `/players/[id]` | Biography, regular-season totals, latest team results            |
+| `/teams`        | Team directory, roster counts, scored-game W–L–T                 |
+| `/games`        | Schedule, scores, team/week/season-type filters                  |
+| `/sources`      | Source URLs, licenses, raw row counts, retrieval times           |
+| `/methodology`  | Rating formula, missing-data rules, publication metadata         |
 
-```sh
-node --env-file=.env.local --import tsx scripts/import-motherduck.ts --apply --confirm-database my_db
-```
+Use `?season=2025` or `?season=2026`; omission selects the latest published season. Duplicate, unknown, or unsupported query parameters are rejected. Missing configuration/publication produces an empty state; backend failures produce an unavailable state. Invalid seasons and unknown players have not-found recovery. No invented statistics or substitute seasons are displayed. `/api/board` and `/api/draft` return **410 Gone** without private-data access.
 
-Apply creates additive tables and atomically publishes an immutable snapshot; it retains prior snapshots and drafts. Existing `data/draft/draft-board.json` artifacts can be imported without rebuilding. See [ingestion documentation](scripts/README.md). `bun run data:import` runs the MotherDuck importer with `.env.local` and defaults to dry-run.
+Player search runs locally over the public projection in an in-memory DuckDB-Wasm worker, with an explicitly labeled JavaScript fallback. There is no browser MotherDuck connection, credential, or CDN fallback. Assets are pinned to `1.33.1-dev110.0`; `dev`, `build`, and `test:e2e:build` run `prepare:duckdb` to copy them from the installed package into ignored `public/duckdb/`. Do not commit generated assets.
 
-Open the URL printed by Next.js (normally http://localhost:3000). Missing configuration shows setup instructions; no published board shows an empty state; connection failures show retry. No fabricated rankings are shown.
+CSS `prefers-color-scheme` and `color-scheme` follow system light/dark appearance without reload, account preferences, or a JavaScript theme bootstrap. Reduced-motion styles and keyboard-visible focus are included.
 
-The requested Vercel CLI deployment target is a **preview of the existing `ambiance` project**, not production. Verify that project and its Preview environment have the server-side configuration before deploying; keep the testing API disabled. Do not use `--prod` or create a replacement project.
+## Data and ratings
 
-## Draft room
+Both seasons have been imported from five core NFLverse sources: players, rosters, schedules, teams, and regular-season player statistics. [`nflread.ts`](src/lib/nflread.ts) records the verified nflreadpy revision. Additional catalog plans are not published datasets or full Python/Polars parity. See [pipeline contracts and limits](scripts/README.md).
 
-- Search and filter by position, availability, injury watch, or your roster; sort the board and inspect player history, projections, injury evidence, coaching changes, and attributed news.
-- Mark opponents' picks **Taken**, your picks **Mine**, choose your snake-draft slot, and undo picks. Roster-aware recommendations reserve starting slots and defer K/DST and injury stashes.
-- Save and restore validated version-1 JSON backups. Reset/restore requires confirmation and downloads the current state first. Snapshot-bound Convex backups reject a snapshot mismatch: they need a separate reviewed conversion or migration, not automatic restore.
-- MotherDuck stores immutable board snapshots and draft state in `my_db.ambiance`. A cryptographically random browser capability grants access to one private draft; only its SHA256 hash is stored in the database. There is no account or list of other drafts. SQL transactions compare the expected revision and serialize saves and publication through the board head to prevent publish/save write skew.
-- Browser storage holds the private capability, **not** draft data. Clearing storage loses access: export backups before switching browsers/devices. Backups transfer state, not access to the same live draft. Avoid sharing browser profiles or capabilities.
-- Publishing a new board retains prior immutable snapshots and database drafts. Old drafts report `BOARD_CHANGED`; they are never silently rebound or overwritten. Export before refreshing the board, and explicitly start a new draft afterward. Legacy backups lacking a snapshot ID remain validated against season, league, and player IDs.
-- The browser checks same-origin `/api/board` and `/api/draft` routes every four seconds and on focus. This is polling, not WebSocket subscriptions. Only explicit draft actions write state.
+`rating` is a within-position **production percentile**, not an NFL grade, official passer rating, prediction, or efficiency measure:
 
-Convex source and tests remain as legacy migration references, not active runtime. Existing Convex draft records have not been migrated or deleted.
+- Eligible: QB/RB/WR/TE, at least three stat-recorded regular-season games, and a finite, non-null standard **non-PPR** `fantasy_points` season total.
+- Rank that total ascending within the exact position and published season. Ties receive their mean 1-based rank (`midrank`).
+- Calculate `Math.round(1000 * (midrank - 1) / (N - 1)) / 10`; `N` includes every eligible player at that position, regardless of UI filters.
+- `N < 2`, ineligible positions, insufficient games, or unavailable statistics yield `null` (a dash), not zero. Cumulative production favors availability.
 
-Routes: `/` (draft room), `/sources` (coverage/provenance), `/methodology` (scoring assumptions).
+Player totals exclude postseason; schedules retain source season types. Team W–L–T counts games with both scores across included types, not official regular-season standings. Team results do not prove player participation. This is not a live score feed.
 
-## Data and scoring
-
-Defaults: 12 teams, full PPR, 1 QB, 2 RB, 2 WR, 1 TE, 1 FLEX, 6 bench, 1 K, 1 DST, four-point passing touchdowns. Supported lineup overrides:
+## Refresh and release
 
 ```sh
-bun run data:build --season 2026 --teams 10 --wr 3 --flex 2 --bench 5
-bun run data:build --season 2026 --offline
+# Offline catalog validation; no network, connection, or writes.
+bun run data:refresh
+# Administrator-only publication after reviewing the target.
+bun run data:refresh --apply --confirm-database my_db
 ```
 
-The Node pipeline preserves FantasyPros consensus/market order, ESPN projections/coaching, nflverse historical statistics/injury reports, DynastyProcess IDs, ffopportunity, Sleeper metadata, and dated editorial context in `src/data/draft-context.json`. Outputs are JSON, CSV, and `source-audit.json` under ignored `data/draft/`. Required-source failures do not replace the previous board; offline rebuilds retain original retrieval dates. Feed refreshes do not re-review editorial notes. External feeds are refreshed by the CLI, not polled by the UI.
+The CLI uses Node `--env-file=.env.local --import tsx scripts/import-nfl.ts`; both seasons are the default. Without an env file, use `node --import tsx scripts/import-nfl.ts --dry-run`.
 
-The board blends 70% consensus rank with 30% positional-value rank, flex-aware replacement, bounded historical adjustments, and explicit planned-game allowances. Market order is not actual ADP. Missing historical data is not zero, and missing statistical games do not establish injury absences. See [pipeline documentation](scripts/README.md) for numerical parity, source coverage, and limitations.
+Strict source validation precedes atomic raw/staging/analytics publication. Database coordination rejects concurrent/stale imports. Failures preserve the previous publication; unchanged content retains its snapshot and timestamps. Reads never download upstream assets. Historical snapshots are retained without an automatic retention job. The JSON API uses bounded HTTP caching; there is no browser polling or live-sync guarantee.
 
-The old generic DuckDB all-season sync, table inspection, and export CLI has been retired rather than recreated as a parallel database. Its ignored local database files are untouched. The Next app replaces the standalone generated HTML; the draft model and source-ingestion workflow are ported to TypeScript.
+Vercel Production has the token, host, database, and `CRON_SECRET` configured. Deploying `master` activates the daily **10:00 UTC** schedule in `vercel.json`. `GET /api/cron/nfl` requires `Authorization: Bearer <CRON_SECRET>` before any importer work. Configuration and scheduling do not establish a successful scheduled run; inspect run results and publication timestamps separately.
 
-## Rendering and verification
+Release through a **jj feature branch/bookmark → GitHub PR → merge to `master`**. The Git integration deploys the existing Vercel `ambiance` project, whose canonical production domain is `ambiance-five.vercel.app`. Confirm the deployed commit before treating that domain as running a particular revision. Do not use ad-hoc Vercel CLI production deployments.
 
-Cache Components and Partial Prefetching keep navigation, headings, and useful loading states in the shared shell. Live server-side MotherDuck reads stream behind focused Suspense boundaries and are not cached across requests. Default Next links prefetch the shared shell; no link requests a full per-URL prefetch.
+## Verification
 
 ```sh
 bun run lint
 bun run typecheck
-bunx vitest run
+bun run test
 bun run build
-```
-
-There is no `test` script; invoke Vitest directly. For copy-only changes in the board UI, focused lint is:
-
-```sh
-bunx eslint src/components/board-primitives.tsx src/components/board-load-error.tsx src/components/methodology.tsx src/lib/board-types.ts
-```
-
-Production-mode browser tests require configured MotherDuck access and a successfully imported real board. `AMBIANCE_E2E_DATABASE=my_db` is explicit opt-in to actual remote draft writes under isolated random capabilities. Independently confirm that the server targets `my_db.ambiance`; the opt-in does not configure the server. Tests retain those records and perform no destructive cleanup. Do not use real user capabilities or enable capability-bearing traces, HAR, or network/debug logs.
-
-```sh
 bunx playwright install chromium
 bun run test:e2e:build
-AMBIANCE_E2E_DATABASE=my_db bun run test:e2e
+bun run test:e2e
 ```
 
-Playwright owns port 3108, serves `.next-test`, and tests persistence, backup/restore, filtering, dialogs, mobile navigation, and `@next/playwright` instant shells. Its current server command still invokes `npm start` internally; the commands above are the Bun entry points. The testing API is enabled **only** by `EXPOSE_TESTING_API=1` during both the test build and Playwright-owned server startup; normal preview/production builds and startup leave it disabled. See [the navigation test rig](instant-nav.rig.md). The raw-cache parity test skips on fresh checkouts without the optional local historical fixture. Historical Convex test passes do not verify the MotherDuck replacement.
+[`checks.yml`](.github/workflows/checks.yml) uses commit-pinned actions, Node 26, and Bun 1.4.4 for lint, typecheck, unit tests, and a normal build without database credentials. `bun run test` invokes Vitest (`npm test` also works), not Bun's native runner. Recorded unit verification: 346 passed, with 2 live opt-in checks skipped.
 
-To preview a normal production build alongside development and tests, use a separate output directory (testing API disabled):
+The **25 UI + 6 instant-navigation tests** require actual published seasons and are read-only, with no database mutations. Playwright owns port **3108** and `.next-test`; normal preview/production must leave `EXPOSE_TESTING_API` unset. See [the navigation rig](instant-nav.rig.md) for prerequisites and assertions.
+
+Optional live warehouse verification requires configured `.env.local` and explicit authorization for rollback-only lock writes:
 
 ```sh
-NEXT_DIST_DIR=.next-preview bun run build
-NEXT_DIST_DIR=.next-preview bun run start --hostname 127.0.0.1 --port 3109
+NFL_LIVE_TEST=1 node --env-file=.env.local node_modules/vitest/vitest.mjs run tests/nfl-live.test.ts
 ```
 
-The repository also retains a Nix/devenv shell configured for Node/npm; that does not make npm canonical. Use Bun and retain `bun.lock` when changing dependencies.
+These two checks passed separately: native aggregates/publication consistency and concurrency/stale-run rejection. The lock check updates rows inside transactions that are rolled back; it does not import or publish data and is not part of the read-only browser suite.
 
-Framework references: [App Router](https://nextjs.org/docs/app), [Cache Components](https://nextjs.org/docs/app/guides/migrating-to-cache-components), [Partial Prefetching](https://nextjs.org/docs/app/guides/adopting-partial-prefetching), [MotherDuck](https://motherduck.com/docs/), [shadcn/ui](https://ui.shadcn.com/docs/installation/next).
+## Private legacy retention
+
+The completed local/cloud-development archive migration preserved **614 documents: 44 drafts, 1 snapshot, 568 players, 1 head**. The 30 existing MotherDuck drafts were unchanged; an idempotent rerun inserted nothing. Migration verification passed 72 unit tests, and `--verify-only` matched all original documents/checksums without database or source writes.
+
+Owner-only artifacts remain ignored under `data/private-legacy-migration/`. Never publish exports, keys, row data, or source fingerprints. Archives, Convex references, and legacy board models are administrator/code references, not public APIs or setup requirements. The migration utility uses `fflate` with bounded JavaScript ZIP/ZIP64 validation.
