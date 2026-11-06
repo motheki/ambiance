@@ -28,10 +28,6 @@ const nextConfig: NextConfig = {
     ],
     minimumCacheTTL: 86400,
   },
-  distDir: process.env.NEXT_DIST_DIR || ".next",
-  experimental: {
-    exposeTestingApiInProductionBuild: process.env.EXPOSE_TESTING_API === "1",
-  },
 };
 
 export default nextConfig;

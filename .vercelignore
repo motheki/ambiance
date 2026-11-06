@@ -5,7 +5,6 @@
 .jj
 .convex
 .devenv
-.direnv
 .vercel
 node_modules
 /.tooling-verification
@@ -14,8 +13,9 @@ node_modules
 /public/duckdb
 .next*
 /data
-test-results
-playwright-report
 *.tsbuildinfo
 *.log
 .DS_Store
+/.tmp
+/devenv.local.nix
+/devenv.local.yaml

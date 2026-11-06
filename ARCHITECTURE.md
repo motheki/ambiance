@@ -51,13 +51,13 @@ The centralized attribution page reads a small grouped source inventory, not the
 
 ## Loading efficiently and safely
 
-Acquisition downloads changed published files in batches and retains Parquet. The native DuckDB client performs bulk CTAS into temporary MotherDuck tables; no row-by-row application inserts or browser uploads are used. Large immutable raw tables use 50,000-row bulk inserts after checking their physical row-ID range, avoiding one very large transfer for all historical play-by-play. Named source columns called `rowid` are treated as data, never as pagination cursors.
+TypeScript discovers published Parquet and CSV assets and MotherDuck imports changed variants with bulk CTAS into an isolated staging database. Source tables, intermediate models and validation results stay in MotherDuck. RDS-only archives are inventoried as excluded from refresh; existing archival tables are retained.
 
-Versioned source fingerprints allow unchanged raw tables to remain in MotherDuck after their existence and counts are verified. Changed raw tables, serving models, and metadata are uploaded; older receipts without fingerprints trigger a complete upload. Persisted source paths are relative so lineage remains valid across developer machines and CI.
+Versioned source fingerprints allow unchanged raw inputs to be copied within MotherDuck after existence and row-count checks. Format-version changes trigger a fresh import. Lineage paths are source URLs, with upstream version metadata retained; independent byte hashes are not claimed.
 
-Validation precedes the transaction that replaces the changed tables. The publication fence is checked again inside that transaction, and all table counts—including reused raw tables—are checked before commit. Source fingerprints and an immutable local receipt prevent partial refreshes from becoming visible. Raw tables are treated as immutable publication outputs; manual edits require a fresh publication, not an assumption that a matching row count proves unchanged content.
+Validation precedes the transaction that replaces owned tables. The publication fence is checked again inside that transaction, and all table counts are verified before commit. The remote publication receipt records source identity, model checks and counts. A second discovery rejects upstream changes during a build. An unknown COMMIT outcome retains the staging database for inspection and is never retried automatically. Raw tables are treated as immutable outputs; manual edits require a fresh publication, not an assumption that a matching count proves unchanged content.
 
-The local model pins a MotherDuck-supported DuckDB version. Do not upgrade it merely because DuckDB's latest documentation defaults to a newer version. Query plans and measured payload sizes should guide tuning; connection counts and thread counts are not universal performance settings.
+The TypeScript data tooling pins a MotherDuck-supported native DuckDB client version and runs its models in a remote staging database. Do not upgrade it merely because DuckDB's latest documentation defaults to a newer version. Query plans and measured payload sizes should guide tuning; connection counts and thread counts are not universal performance settings.
 
 ## Reference documentation
 

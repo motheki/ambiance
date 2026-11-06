@@ -1,82 +1,44 @@
 # NFLverse import operations
 
-The active data path is NFLverse → source cache/Parquet → validated DuckDB publication → MotherDuck. The old ESPN TypeScript importer is retained for reference and tests; do not run it against this publication.
+The active path is published NFLverse Parquet/CSV → MotherDuck staging → validated serving tables. TypeScript inventories sources and orchestrates the SQL in `scripts/nflverse/sql/`. No local database publication or external loader checkout is required. The retired ESPN importer remains disabled.
 
-## Set up
+## Commands
 
-Use Python 3.12, git and an authenticated GitHub CLI (`GH_TOKEN` in CI):
-
-```sh
-python3.12 -m venv .tooling-verification/nflverse-venv
-source .tooling-verification/nflverse-venv/bin/activate
-python scripts/setup-nflverse.py
-pip install -r scripts/requirements-nflverse.txt -e .tooling-verification/nflreadpy
-```
-
-The setup script preserves dirty existing clones and pins nflreadpy to a reviewed commit. Dependencies are pinned in `requirements-nflverse.txt`. Downloads are public and anonymous; GitHub authentication is used for release metadata, not to bypass source access restrictions.
-
-## Import all available history and publish
+Enter `devenv shell`, then install dependencies with `bun install --frozen-lockfile`. Scripts use Node 24 and dotenvx for `.env.local`. Set `AMBIANCE_MOTHERDUCK_TOKEN` for database operations; `GH_TOKEN` is optional locally and supplies GitHub metadata access in CI. Tokens are never sent to data download URLs.
 
 ```sh
-# Downloads and builds locally; does not modify MotherDuck.
-python scripts/sync-nflverse.py
-
-# Uses the existing encrypted server credential; modifies owned tables in my_db.
-bunx dotenvx run -f .env.local -- python scripts/sync-nflverse.py --publish --confirm-database my_db
+bun run data:refresh                                       # Inventory only; no database connection
+bun run data:refresh --validate                            # Build/check a temporary MotherDuck database
+bun run data:refresh --publish --confirm-database my_db     # Validate and replace owned serving tables
+bun run data:verify                                        # Read-only receipt/table-count verification
 ```
 
-The sync command inventories all published assets and requires a complete manifest before modeling. `--max-assets` bounds acquisition work per invocation; the default is 5000. Re-run to resume. It refreshes assets whose upstream metadata changed and checksum-verifies cached files before skipping them. HTTP 401/403 failures are recorded without bypass attempts. New failures prevent publishing; the previous serving snapshot remains available.
+`--validate` creates and deletes a uniquely named remote staging database, but does not replace serving tables. It requires a write-capable token and incurs warehouse work. Neither shell entry nor a normal app build runs ingestion. Run publication only through one operator or the serialized GitHub workflow.
 
-For individual steps:
+## Source scope and provenance
 
-```sh
-python scripts/backfill-nflverse.py --discover --retry-failed --max-assets 5000
-python scripts/model-nflverse.py
-python scripts/publish-nflverse.py                          # Dry-run plan
-bunx dotenvx run -f .env.local -- python scripts/publish-nflverse.py --apply --confirm-database my_db
-bun run data:verify                                        # Read-only smoke test
-```
+Discovery paginates NFLverse and ffopportunity release metadata and pins DynastyProcess files to a Git commit. It prefers Parquet to duplicate CSV files, keeps different releases/grains separate, and rejects missing or ambiguous canonical inputs. MotherDuck reads the public source URLs directly. Private raw tables retain source URLs, release descriptions, license boundaries, version fingerprints and retrieval times. The full inventory, including exclusions, is stored in `nflverse_meta.metadata_files`.
 
-`data/nflverse-backfill/manifest.json` records assets, checksums, loader exceptions and licenses. `data/nflverse-serving/CURRENT.json` points to an immutable validated publication. `validation.json`, `TABLES.md` and `HANDOFF.md` beside its database record coverage, exclusions and numerical checks. All data artifacts are private/ignored and excluded from Vercel uploads.
+RDS-only archives are explicitly excluded from new refreshes. Existing raw archive tables are preserved; their records are not counted as newly refreshed assets. Canonical serving inputs and supplemental season observations use published Parquet/CSV variants. There is no claim that unsupported archives stay current. New formats or renamed canonical variants require a reviewed SQL/inventory change; a missing required table stops publication.
 
-The publisher verifies the local checksum, bulk-copies one table at a time over a verified native connection to a uniquely named temporary MotherDuck database, checks table counts, and replaces only owned tables in one transaction. It preserves unrelated schemas, including legacy `my_db.nfl`. Raw tables no longer listed by upstream are retained as history; `nflverse_meta.assets` is the authoritative inventory for the current publication. It removes its temporary database when finished. Repeating the same publication verifies existing table counts. A failed or disconnected COMMIT must be inspected before retrying; do not assume it rolled back.
+The current pipeline records upstream asset versions/digests, not independent byte checksums. `nflverse_meta.files.path` is a source URL; `bytes` and `sha256` are null when not independently measured. File-format version 3 fingerprints cover every asset ID and upstream version in a variant. Only matching fingerprints plus verified physical row counts permit raw-table reuse. Earlier publication formats rebuild raw inputs on their first refresh. No local download cache is needed.
 
-Offline ingestion regression checks: `python3 -B scripts/test-nflverse.py`.
-With the pinned DuckDB environment, `python -B scripts/test-publish-sql.py` verifies bounded raw-table transfers preserve every row, including nulls and nested values. Large immutable raw tables are uploaded in 50,000-row batches; serving tables and final publication still use the same atomic validation boundary.
+FTN/share-alike and unverified-license variants stay private. Serving model checks require CC-BY-4.0 for each selected source family. The current `nflverse_meta.assets` table is the authoritative refresh inventory; raw tables no longer inventoried are retained as archival data.
 
-## Daily operation
+## Model and publication
 
-`.github/workflows/data-refresh.yml` runs at 10:17 UTC on `master`, with one non-canceling publication job at a time. It restores/checks the source cache, refreshes changed files, rebuilds the serving model and publishes. Manual workflow dispatch uses the same path. GitHub schedules can be delayed; check run status and warehouse publication time instead of promising a live feed.
+The SQL files retain source-aware identity resolution, biography precedence, team-specific traded-player totals, historical roster seasons, and explicit percentage conversions. Missing statistics remain unknown. Canonical weekly facts alone drive additive totals; overlapping seasonal variants and rate measurements are never summed. REG and POST stay distinct. Biography provenance, ambiguous aliases, exclusions, source usage and metric definitions remain queryable.
 
-The repository secret `AMBIANCE_MOTHERDUCK_TOKEN` supplies the database credential; Vercel uses its own server environment with the same variable name. No token is written into cached data, command arguments, reports or source code. Source cache may be evicted safely; a cache miss performs the full download again.
+`model.ts` uses the application DDL, aggregate models and validation SQL directly from `src/lib/football/sql.ts`. Intermediate tables, views and macros live in the remote staging database's `main` schema; only the five owned schemas are published. Per-season profile construction and validation bound JSON work. Any failing source/model check aborts before publication.
 
-Application caches expire within 15 minutes. Optional `POST /api/nfl/revalidate`, authorized with `Bearer <CRON_SECRET>`, invalidates immediately. No extra cron or source fetch runs inside Vercel. Deploying the workflow to the default branch is necessary before scheduled execution starts.
+After validation, discovery runs again to catch source changes during the build. The publisher fences against concurrent or older publications, copies owned tables inside one transaction, and checks every table count before COMMIT. Unrelated schemas, including `my_db.nfl`, are untouched. A pre-commit failure rolls back. A failed/disconnected COMMIT has an unknown outcome: the script retains the staging database and prints its name and publication ID for inspection. It does not automatically retry. Inspect `my_db.nflverse_meta.publications` before deciding whether to rerun; remove only that run's staging database after resolving the outcome.
 
-## Meaning of coverage
+Successful and ordinary failed builds remove their staging database. Abrupt process termination can leave an `ambiance_build_*` database; verify it is not in use before deleting it. Validation receipts are stored in MotherDuck rather than ignored local files.
 
-Raw tables include multiple releases and grains, so their total row count is **not** a count of unique games or plays. The model selects canonical weekly facts, keeps REG/POST distinct, audits unmatched rows, and checks referential integrity and aggregate consistency. The public season catalog distinguishes game-backed and roster-only historical seasons. Missing metrics are not zero-filled. FTN and unverified-license variants stay private; broad repository licenses are not silently treated as licenses for every underlying dataset.
+## Daily operation and checks
 
-## Reconciliation, historical identities, and source precedence
+`.github/workflows/data-refresh.yml` runs at 10:17 UTC on `master`, with one non-canceling publication job at a time. It installs the locked TypeScript dependencies, runs offline tests, and invokes the same refresh command. Configure the repository secret `AMBIANCE_MOTHERDUCK_TOKEN`. Deploying the workflow to the default branch enables the schedule; schedules may be delayed.
 
-`scripts/nflverse_enrichment.py` models the additional source families. Its source hash is part of the immutable publication ID, alongside the main model and application contracts.
+Application caches expire within 15 minutes. Optional authenticated `POST /api/nfl/revalidate` invalidates them immediately. No source acquisition runs inside Vercel.
 
-- Identity preference is a valid GSIS ID, a unique external-ID crosswalk, then source PFR/ESPN IDs. Legacy numeric ESPN links and PFR links resolve through `football_analytics.player_aliases`. Ambiguous aliases are withheld and recorded; games use the same unique-only policy for legacy ESPN links.
-- An exact normalized name **and** birth date may bridge records only when they identify one known external player. No fuzzy or name-only cross-source match is performed. Records with no external ID receive a deterministic `roster-` local identifier. Without a birth date, it is scoped to source season, team and name, rather than asserting a continuous career. These are local identities, not invented NFL identifiers; unresolved duplicates remain possible and are visible in the identity audit.
-- Biography fields independently prefer the latest weekly roster observation, annual roster, canonical weekly statistics, master player record, published PFR roster, combine, then draft record. Missing fields fall through to the next source. Master-record team, jersey and status apply only to its reported last season; they never fill earlier historical season state. Blank strings and invalid zero weights remain unknown. Height uses integer feet and bounded fractional inches. `nflverse_meta.biography_provenance` records the chosen asset for each field.
-- Historical roster seasons are available even without schedules. `season_catalog` distinguishes roster-only years; they have unavailable game coverage and null game statistics. Team IDs prefixed `historical-` preserve the source abbreviation without claiming modern franchise continuity. No missing schedules or season totals are generated.
-- `team_players` combines observed roster membership and game participation. Its regular-season statistics are calculated separately for each team; a traded player's full-season totals are never copied to both teams. Roster membership without game observations has unknown totals, not zeroes.
-- Published snap counts supplement game participation and season summaries. All-zero snap records do not create appearances. Per-game snap percentages are not averaged into a season percentage.
-- NGS metrics use the published REG `week=0` season observation. PFR advanced metrics prefer a unique published aggregate across teams, then a unique single-team row. Ambiguous multiple-team rate rows remain raw-only rather than being averaged or added. Draft and combine observations are labeled by event year and never enter career counting totals.
-- Source percentage units are explicit: NGS `rush_pct_over_expected` and PFR `drop_percent`, defensive `cmp_percent`, and `m_tkl_percent` are converted from fractions to percentages. Already-percent fields are unchanged. Source anomalies such as a pressure percentage above 100 are retained and flagged, not clamped. Definitions and exceptions are stored in `metric_definitions`, `enrichment_ambiguities`, and `enrichment_quality_flags`.
-
-`nflverse_meta.source_usage` inventories every raw variant, including injuries, depth charts, contracts, trades, officials, participation and fantasy sources. It states whether each is serving, overlapping/versioned raw context, or outside the public licensing boundary. Historical game/stat coverage remains limited by actual published source availability; additional raw variants are not automatically independent corroboration.
-
-The 2026-10-31 publication passes 354 source/model checks and expands player-season records from 67,685 to 142,143, retains every previously served player-season ID, and adds 71,027 roster-only historical player-seasons across a 1920–2026 catalog. It supplies 151,037 team memberships and supplemental metrics for 75,238 player-seasons. In the existing player-season cohort it fills 23,064 missing college fields, 829 headshots, 15 heights and seven weights; blank colleges and zero weights are normalized to unknown. It also corrects 63,521 fractional-feet height strings. The publication's JSON reports are the authoritative, updated counts after subsequent refreshes.
-
-Run `python -B scripts/test-enrichment.py` in the pinned ingestion environment for offline height, percentage-unit, team-summary, postseason participation, historical-state and portable-lineage checks. The full model additionally verifies alias/enrichment uniqueness, finite metrics, historical coverage, team-specific totals, and public response limits.
-
-## Portable raw storage and refresh fingerprints
-
-Raw format version 2 stores `_source_path` and `nflverse_meta.files.path` relative to the raw-data root. Absolute paths are used only while reading local Parquet. This keeps lineage valid when a scheduled CI run reuses an unchanged raw table originally uploaded from another machine.
-
-The validation receipt contains `raw_table_fingerprints`, computed from the raw-format version and every variant's asset ID, relative Parquet path, SHA-256, byte count and row count. Changes to raw materialization semantics must bump `RAW_FORMAT_VERSION`. Serving and metadata models are always rebuilt; matching raw fingerprints are an optimization, not permission to skip row-count validation.
+`bun test` runs offline unit and integration checks, including inventory selection, source/version fingerprints, publication fencing, rollback behavior, and unknown COMMIT handling. No credentials or production data are required. `bun run data:verify` checks the published receipt and table counts; it is an operator diagnostic, not an application end-to-end test.

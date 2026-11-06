@@ -13,11 +13,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "eslint .",
     "test": "bun test",
-    "test:e2e:ui": "node __tests__/e2e/run-ui.mjs",
-    "test:sql": "dotenvx run -f .env.local --ignore=MISSING_ENV_FILE -- node --import tsx __tests__/live/warehouse-sql.ts",
-    "test:e2e": "dotenvx run -f .env.local --ignore=MISSING_ENV_FILE -- playwright test",
-    "test:e2e:build": "NEXT_DIST_DIR=.next-test dotenvx run -f .env.local --ignore=MISSING_ENV_FILE -- next build",
-    "data:refresh": "dotenvx run -f .env.local --ignore=MISSING_ENV_FILE -- python3 scripts/sync-nflverse.py",
+    "data:refresh": "dotenvx run -f .env.local --ignore=MISSING_ENV_FILE -- node --import tsx scripts/sync-nflverse.ts",
     "data:verify": "dotenvx run -f .env.local --ignore=MISSING_ENV_FILE -- node --import tsx scripts/verify-nflverse.ts"
   },
   "dependencies": {
@@ -40,8 +36,7 @@
     "tw-animate-css": "^1.4.0"
   },
   "devDependencies": {
-    "@next/playwright": "16.4.3",
-    "@playwright/test": "^1.58.0",
+    "@duckdb/node-api": "1.5.6-r.2",
     "@types/bun": "^1.4.4",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.2.0",
