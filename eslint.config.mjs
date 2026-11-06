@@ -7,11 +7,10 @@ export default defineConfig([
   globalIgnores([
     ".next*/**",
     "data/**",
+    ".devenv/**",
     "public/duckdb/**",
     ".tooling-verification/**",
     "coverage/**",
-    "test-results/**",
-    "playwright-report/**",
     "next-env.d.ts",
   ]),
 ]);

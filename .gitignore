@@ -1,27 +1,21 @@
 /data/
 /node_modules/
 /public/duckdb/
-/.next/
-/.next-test/
-/.next-preview/
-/.next-dev/
+/.next*/
 /.convex/
 /.tooling-verification/
 /coverage/
 /ambiance-logo.png
 .env*
 !.env.example
-.direnv/
 .devenv/
 *.tsbuildinfo
-/test-results/
-/playwright-report/
 *.log
 .DS_Store
 .vercel
 
-# Python ingestion caches
-__pycache__/
-*.py[cod]
 # DuckDB spill files from local diagnostic connections.
 /.tmp/
+
+/devenv.local.nix
+/devenv.local.yaml
