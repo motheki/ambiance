@@ -1,0 +1,69 @@
+/** Next.js server adapter. All football reads and question execution live in Convex. */
+import "server-only";
+import { ConvexHttpClient } from "convex/browser";
+import { ConvexError } from "convex/values";
+import type {
+  FunctionArgs,
+  FunctionReference,
+  FunctionReturnType,
+} from "convex/server";
+import { api } from "../../convex/_generated/api";
+import { NflError } from "./nflread";
+import { NflQuestionError } from "./nfl-question-parser";
+import type { PlayerSearchInput } from "./nfl-types";
+let cached: { url: string; client: ConvexHttpClient } | undefined;
+async function read<Q extends FunctionReference<"query", "public">>(
+  reference: Q,
+  args: FunctionArgs<Q>,
+): Promise<FunctionReturnType<Q>> {
+  const url = process.env.NEXT_PUBLIC_CONVEX_URL;
+  if (!url) throw new NflError("NOT_CONFIGURED");
+  if (!cached || cached.url !== url)
+    cached = { url, client: new ConvexHttpClient(url) };
+  try {
+    return await cached.client.query(reference, args);
+  } catch (error) {
+    if (
+      error instanceof ConvexError &&
+      error.data &&
+      typeof error.data === "object" &&
+      "status" in error.data &&
+      error.data.status === 400 &&
+      "code" in error.data &&
+      "message" in error.data &&
+      typeof error.data.code === "string" &&
+      typeof error.data.message === "string"
+    )
+      throw new NflQuestionError(error.data.code, error.data.message);
+    console.error("[convex] Football query failed");
+    throw new NflError("BACKEND_UNAVAILABLE");
+  }
+}
+const seasonArg = (season?: number) => (season === undefined ? {} : { season });
+export function createConvexNflStore() {
+  return {
+    getAvailableSeasons: () => read(api.football.seasons, {}),
+    getDataSources: () => read(api.football.sources, {}),
+    getDataset: (season?: number) =>
+      read(api.football.dataset, seasonArg(season)),
+    getDirectory: (season?: number, kind: "games" | "teams" = "games") =>
+      read(api.football.directory, { ...seasonArg(season), kind }),
+    getTeams: (season: number) => read(api.football.teams, { season }),
+    getTeam: (id: string, season: number) =>
+      read(api.football.team, { id, season }),
+    getPlayerProfile: (id: string, season?: number) =>
+      read(api.football.playerProfile, { id, ...seasonArg(season) }),
+    getTeamProfile: (id: string, season?: number) =>
+      read(api.football.teamProfile, { id, ...seasonArg(season) }),
+    getGameProfile: (id: string) => read(api.football.gameProfile, { id }),
+    searchPlayers: (input: PlayerSearchInput) =>
+      read(
+        api.football.search,
+        Object.fromEntries(
+          Object.entries(input).filter(([, v]) => v !== undefined),
+        ) as FunctionArgs<typeof api.football.search>,
+      ),
+  };
+}
+export const answerConvexQuestion = (question: string, season?: number) =>
+  read(api.questions.ask, { question, ...seasonArg(season) });

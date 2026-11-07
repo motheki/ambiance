@@ -13,8 +13,11 @@
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "eslint .",
     "test": "bun test",
-    "data:refresh": "dotenvx run -f .env.local --ignore=MISSING_ENV_FILE -- node --import tsx scripts/sync-nflverse.ts",
-    "data:verify": "dotenvx run -f .env.local --ignore=MISSING_ENV_FILE -- node --import tsx scripts/verify-nflverse.ts"
+    "data:refresh": "node --import tsx scripts/convex/refresh.ts",
+    "data:verify": "node --import tsx scripts/convex/verify.ts",
+    "test:convex": "vitest run",
+    "data:export": "node --import tsx scripts/convex/export.ts",
+    "data:import": "node --import tsx scripts/convex/load.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -23,6 +26,8 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cn": "^0.5.1",
+    "convex": "^1.49.0",
+    "fflate": "^0.8.3",
     "lucide-react": "^0.577.0",
     "next": "16.4.3",
     "pg": "^8.23.1",
@@ -37,14 +42,17 @@
   },
   "devDependencies": {
     "@duckdb/node-api": "1.5.6-r.2",
+    "@edge-runtime/vm": "^5.0.0",
     "@types/bun": "^1.4.4",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
+    "convex-test": "^0.0.67",
     "eslint": "^9.39.4",
     "eslint-config-next": "16.4.3",
     "prettier": "^3.0.0",
     "tsx": "^4.20.0",
-    "typescript": "^5.9.0"
+    "typescript": "^5.9.0",
+    "vitest": "^5.1.0"
   }
 }

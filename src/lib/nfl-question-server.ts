@@ -1,9 +1,10 @@
 import "server-only";
 import { cache } from "react";
 import { cacheLife, cacheTag } from "next/cache";
-import { createNflQuestionStore, parseNflQuestion } from "./nfl-question";
+import { parseNflQuestion } from "./nfl-question-parser";
+import { answerConvexQuestion } from "./convex-store";
 
-const answer = createNflQuestionStore();
+const answer = answerConvexQuestion;
 async function cachedAnswer(question: string, season?: number) {
   "use cache";
   cacheLife({ stale: 30, revalidate: 60, expire: 300 });

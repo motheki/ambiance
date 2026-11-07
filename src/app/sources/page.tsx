@@ -47,12 +47,11 @@ export default function SourcesPage() {
           </CardHeader>
           <CardContent className="flex flex-col gap-4 text-sm leading-relaxed">
             <p>
-              Ambiance imports published NFLverse datasets into a central
-              MotherDuck database. Player, team, and game views combine
-              schedules, annual and weekly rosters, player identities, player
-              and team statistics, and play-by-play records. Supplemental
-              records include snap counts, advanced statistics, draft
-              information, and combine measurements.
+              Ambiance imports and validates published NFLverse datasets.
+              Player, team, and game views combine schedules, annual and weekly
+              rosters, player identities, player and team statistics, and
+              play-by-play records. Supplemental records include snap counts,
+              advanced statistics, draft information, and combine measurements.
             </p>
             <p>
               The import follows the dataset families exposed by{" "}

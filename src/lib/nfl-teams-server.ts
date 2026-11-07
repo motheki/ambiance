@@ -1,12 +1,12 @@
 import "server-only";
 import { cache } from "react";
 import { cacheLife, cacheTag } from "next/cache";
-import { createNflStore } from "./nfl-store";
+import { createConvexNflStore } from "./convex-store";
 import { validateNflSeason } from "./nflread";
 import { footballTeamId } from "./football/ids";
 import type { NflTeam } from "./nfl-types";
 
-const store = createNflStore();
+const store = createConvexNflStore();
 
 async function teams(season: number): Promise<NflTeam[]> {
   "use cache";
