@@ -55,6 +55,7 @@ async function answer(
   const pub = active.publication;
   const seasons = (await view<SeasonView[]>(ctx, pub, "seasons")) ?? [];
   const teamCache = new Map<number, NflTeam[]>();
+  const historyBudget = { remaining: 8 * 1024 * 1024 };
   async function teamName(p: NflPlayer) {
     let teams = teamCache.get(p.season);
     if (!teams) {
@@ -68,33 +69,37 @@ async function answer(
     season?: number,
   ): Promise<QuestionPlayerMatch[]> {
     let candidates: NflPlayer[] = [];
-    if (name) {
-      const names = await ctx.db
-        .query("footballNames")
-        .withSearchIndex("search_name", (q) =>
-          q.search("searchName", compactName(name)).eq("publication", pub),
-        )
-        .take(41);
-      if (names.length > 40)
-        throw new NflQuestionError(
-          "AMBIGUOUS_PLAYER",
-          "Too many players match. Use a full name and season.",
-        );
-      for (const item of names) {
-        const h = await view<PlayerHistoryView>(
-          ctx,
-          pub,
-          `history/${item.playerId}`,
-        );
-        if (h) candidates.push(...h.seasonStats);
-      }
-    } else
+    // A season projection is already bounded to 4,000 players. Search within it
+    // before considering historical names, so unrelated eras cannot crowd it out.
+    if (season !== undefined || !name) {
       candidates =
         (await view<NflPlayer[]>(
           ctx,
           pub,
           `players/${season ?? seasons[0]?.season}`,
         )) ?? [];
+    } else {
+      const names = await ctx.db
+        .query("footballNames")
+        .withSearchIndex("search_name", (q) =>
+          q.search("searchName", compactName(name)).eq("publication", pub),
+        )
+        .take(1001);
+      if (names.length > 1000)
+        throw new NflQuestionError(
+          "QUERY_TOO_BROAD",
+          "This historical search is too broad. Specify a season or a full name.",
+        );
+      for (const item of names) {
+        const h = await view<PlayerHistoryView>(
+          ctx,
+          pub,
+          `history/${item.playerId}`,
+          historyBudget,
+        );
+        if (h) candidates.push(...h.seasonStats);
+      }
+    }
     const matches: QuestionPlayerMatch[] = [];
     const seen = new Set<string>();
     candidates.sort(
@@ -125,28 +130,10 @@ async function answer(
     const exact = name
       ? matches.filter((p) => compactName(p.name) === compactName(name))
       : [];
-    return (exact.length ? exact : matches).slice(0, 12);
-  }
-  const names =
-    parsed.playerNames ?? (parsed.playerName ? [parsed.playerName] : []);
-  const matches: QuestionPlayerMatch[] = [];
-  let ambiguous = false;
-  for (const name of names.length ? names : parsed.discovery ? [null] : []) {
-    let found = await find(
-      name,
-      parsed.explicitSeason || (!name && parsed.discovery)
-        ? parsed.season
-        : undefined,
-    );
-    if (
-      !parsed.explicitSeason &&
-      parsed.season !== undefined &&
-      found.length > 1
-    ) {
-      const current = found.filter((p) => p.season === parsed.season);
-      if (current.length) found = current;
-    }
-    if (!parsed.discovery && found.length > 1) {
+    let scoped = exact.length ? exact : matches;
+    // Preserve exact-name precedence and only infer positions when needed to
+    // disambiguate. Do this before the result limit can discard the right player.
+    if (!parsed.discovery && scoped.length > 1) {
       const category = metricFor(parsed).category;
       const positions = ["passing", "ngs_passing", "pfr_passing"].includes(
         category,
@@ -158,8 +145,25 @@ async function answer(
             ? ["P"]
             : [];
       if (positions.length)
-        found = found.filter((p) => positions.includes(p.position));
+        scoped = scoped.filter((p) => positions.includes(p.position));
     }
+    return scoped.slice(0, 12);
+  }
+  const names =
+    parsed.playerNames ?? (parsed.playerName ? [parsed.playerName] : []);
+  const matches: QuestionPlayerMatch[] = [];
+  let ambiguous = false;
+  for (const name of names.length ? names : parsed.discovery ? [null] : []) {
+    let found = await find(name, parsed.season);
+    // The UI season is a preference. Retired players still fall back to their
+    // historical records; an explicitly named year never falls back silently.
+    if (
+      name &&
+      !found.length &&
+      !parsed.explicitSeason &&
+      parsed.season !== undefined
+    )
+      found = await find(name);
     if (!parsed.discovery && found.length !== 1) ambiguous = true;
     for (const p of found)
       if (!matches.some((m) => m.playerId === p.playerId)) matches.push(p);

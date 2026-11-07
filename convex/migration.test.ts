@@ -277,3 +277,93 @@ test("the publication fence handles DuckDB timestamps and rejects older data", a
     }),
   ).rejects.toThrow("STALE_PUBLICATION");
 });
+
+async function commonSurnameFixture(currentNoise = false) {
+  const { t, publish } = await fixture();
+  await t.mutation(internal.migration.publish, publish);
+  const target = player("9001", "Zach Smith", 400);
+  const unrelated = Array.from({ length: 60 }, (_, i) => ({
+    ...player(String(100 + i), `Aaron ${i} Smith`, null),
+    position: "WR",
+    team: "NYJ",
+    season: currentNoise ? 2024 : 1980,
+  }));
+  await t.run(async (ctx) => {
+    async function replace(key: string, value: unknown) {
+      const data = { publication: pub, ...(await projection(key, value)) };
+      const old = await ctx.db
+        .query("footballViews")
+        .withIndex("by_publication_and_key", (q) =>
+          q.eq("publication", pub).eq("key", key),
+        )
+        .unique();
+      if (old) await ctx.db.replace("footballViews", old._id, data);
+      else await ctx.db.insert("footballViews", data);
+    }
+    await replace("players/2024", [target, ...(currentNoise ? unrelated : [])]);
+    for (const p of [...unrelated, target]) {
+      await replace(`history/${p.id}`, { seasonStats: [p], careerMetrics: [] });
+      await ctx.db.insert("footballNames", {
+        publication: pub,
+        playerId: p.id,
+        searchName: `${p.name.toLowerCase().replaceAll(" ", "")} smith`,
+      });
+    }
+    await replace("statistics/passingYards/2/2024/all", [
+      {
+        playerId: target.id,
+        name: target.name,
+        position: "QB",
+        team: "KC",
+        season: 2024,
+        value: 400,
+        perGame: 200,
+        qualified: true,
+      },
+    ]);
+  });
+  return t;
+}
+
+test("season scope excludes common-surname matches from unrelated eras", async () => {
+  const t = await commonSurnameFixture();
+  const result = await t.query(api.questions.ask, {
+    question: "Find Smith in 2024",
+  });
+  expect(result.matches?.map((p) => p.playerId)).toEqual(["9001"]);
+});
+
+test("historical team and position scopes apply before limiting name matches", async () => {
+  const t = await commonSurnameFixture();
+  for (const question of [
+    "Find Smith for the Chiefs",
+    "Find quarterback Smith",
+  ]) {
+    const result = await t.query(api.questions.ask, { question });
+    expect(result.matches?.map((p) => p.playerId)).toEqual(["9001"]);
+  }
+});
+
+test("passing disambiguation happens before a common surname fills the result limit", async () => {
+  const t = await commonSurnameFixture(true);
+  const result = await t.query(api.questions.ask, {
+    question: "Smith passing yards in 2024",
+  });
+  expect(result.kind).toBe("statistics");
+  expect(result.rows).toMatchObject([{ playerId: "9001", value: 400 }]);
+});
+
+test("the UI season scopes a surname while retired players retain fallback", async () => {
+  const t = await commonSurnameFixture();
+  const scoped = await t.query(api.questions.ask, {
+    question: "Smith passing yards",
+    season: 2024,
+  });
+  expect(scoped.rows).toMatchObject([{ playerId: "9001", value: 400 }]);
+  const retired = await t.query(api.questions.ask, {
+    question: "Zach Smith passing yards",
+    season: 2025,
+  });
+  expect(retired.season).toBe(2024);
+  expect(retired.rows).toMatchObject([{ playerId: "9001", value: 400 }]);
+});

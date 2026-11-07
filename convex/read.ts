@@ -18,6 +18,7 @@ export async function view<T>(
   ctx: QueryCtx,
   publication: string,
   key: string,
+  budget?: { remaining: number },
 ): Promise<T | null> {
   const row = await ctx.db
     .query("footballViews")
@@ -27,6 +28,16 @@ export async function view<T>(
     .unique();
   if (!row) return null;
   if (row.rawBytes > 8 * 1024 * 1024) throw new ConvexError("PROJECTION_LIMIT");
+  if (budget) {
+    if (row.rawBytes > budget.remaining)
+      throw new ConvexError({
+        code: "QUERY_TOO_BROAD",
+        status: 400,
+        message:
+          "This historical search is too broad. Specify a season or a full name.",
+      });
+    budget.remaining -= row.rawBytes;
+  }
   const decoded = gunzipSync(new Uint8Array(row.data));
   if (decoded.length !== row.rawBytes)
     throw new ConvexError("INVALID_PUBLICATION");
