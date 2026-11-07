@@ -42,3 +42,11 @@ Successful and ordinary failed builds remove their staging database. Abrupt proc
 Application caches expire within 15 minutes. Optional authenticated `POST /api/nfl/revalidate` invalidates them immediately. No source acquisition runs inside Vercel.
 
 `bun test` runs offline unit and integration checks, including inventory selection, source/version fingerprints, publication fencing, rollback behavior, and unknown COMMIT handling. No credentials or production data are required. `bun run data:verify` checks the published receipt and table counts; it is an operator diagnostic, not an application end-to-end test.
+
+## Database access outages
+
+If all data pages show “Data is temporarily unavailable,” check the server logs or run `bun run data:verify`. The connection boundary emits `[motherduck] Backend operation failed` with an allowlisted reason, without logging raw driver messages, credentials, query data, or stacks. Public responses remain generic.
+
+`TRIAL_EXPIRED` means MotherDuck reported that the organization's trial ended. An organization admin must select a plan in [MotherDuck](https://app.motherduck.com) to restore access. Redeploying the app, rotating the token, or rerunning ingestion does not resolve this account restriction. After access is restored, run the read-only verification command and check Players, Teams, and Games in production. Allow existing caches to expire or use the authenticated revalidation endpoint.
+
+`BACKEND_UNAVAILABLE` is an unclassified backend failure, not proof of an expired trial. Check the configured destination, account access, and network connectivity without printing tokens or raw driver errors into shared logs.
