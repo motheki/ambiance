@@ -18,6 +18,17 @@ const unavailable = () =>
     "The backend is unavailable. Please try again.",
     503,
   );
+
+function reportBackendFailure(error: unknown): void {
+  // Inspect driver text only to select an allowlisted diagnostic. Never log the
+  // error itself: messages, details, and stacks can contain tokens or query data.
+  const trialExpired =
+    error instanceof Error &&
+    /your motherduck trial has ended/i.test(error.message);
+  console.error("[motherduck] Backend operation failed", {
+    reason: trialExpired ? "TRIAL_EXPIRED" : "BACKEND_UNAVAILABLE",
+  });
+}
 export function connectionConfig(env: Environment = process.env) {
   const host = env.AMBIANCE_MOTHERDUCK_HOST;
   const database = env.AMBIANCE_MOTHERDUCK_DATABASE;
@@ -220,6 +231,7 @@ export function createConnection(
       return await work(client, config.database);
     } catch (error) {
       if (error instanceof MotherDuckError) throw error;
+      reportBackendFailure(error);
       throw unavailable();
     } finally {
       await client?.end().catch(() => {});
