@@ -6,6 +6,7 @@ export default defineConfig([
   ...nextTypescript,
   globalIgnores([
     ".next*/**",
+    "convex/_generated/**",
     "data/**",
     ".devenv/**",
     "public/duckdb/**",

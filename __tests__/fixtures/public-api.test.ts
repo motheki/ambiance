@@ -26,7 +26,9 @@ mock.module("next/cache", () => ({
   cacheTag: mock(() => {}),
   revalidateTag: invalidate,
 }));
-mock.module("../../src/lib/nfl-store", () => ({ createNflStore: () => store }));
+mock.module("../../src/lib/convex-store", () => ({
+  createConvexNflStore: () => store,
+}));
 mock.module("../../src/lib/football/ingest", () => ({
   createFootballImporter: () => importer,
 }));

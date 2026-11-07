@@ -10,7 +10,7 @@ permissions:
 
 # One publisher, including manual runs. Never cancel a running COMMIT.
 concurrency:
-  group: ambiance-nflverse-my-db
+  group: ambiance-nflverse-convex
   cancel-in-progress: false
 
 jobs:
@@ -30,8 +30,8 @@ jobs:
           bun-version: "1.4.4"
       - run: bun install --frozen-lockfile
       - run: bun test
-      - name: Discover, validate in MotherDuck and publish
+      - name: Rebuild from NFLverse, validate and publish to Convex
         env:
           GH_TOKEN: ${{ github.token }}
-          AMBIANCE_MOTHERDUCK_TOKEN: ${{ secrets.AMBIANCE_MOTHERDUCK_TOKEN }}
-        run: bun run data:refresh --publish --confirm-database my_db
+          CONVEX_DEPLOY_KEY: ${{ secrets.CONVEX_DEPLOY_KEY }}
+        run: bun run data:refresh --publish --deployment trustworthy-aardvark-731 --confirm-deployment trustworthy-aardvark-731

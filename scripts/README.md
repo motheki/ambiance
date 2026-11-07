@@ -1,3 +1,7 @@
+# Current backend: Convex
+
+Use [CONVEX.md](CONVEX.md) for current refresh, import, verification and recovery commands. The MotherDuck and Python instructions below are historical recovery references; they are not the production refresh path.
+
 # NFLverse import operations
 
 The active path is published NFLverse Parquet/CSV → MotherDuck staging → validated serving tables. TypeScript inventories sources and orchestrates the SQL in `scripts/nflverse/sql/`. No local database publication or external loader checkout is required. The retired ESPN importer remains disabled.
