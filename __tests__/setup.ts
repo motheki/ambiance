@@ -12,7 +12,7 @@ for (const key of unsafe) {
 // Bun/dotenvx may load .env.local. Never hand real credentials to a unit test.
 for (const key of Object.keys(process.env)) {
   if (
-    /^(?:AMBIANCE_MOTHERDUCK_|MOTHERDUCK_|PG|DATABASE_URL$|CRON_SECRET$|DOTENV_PRIVATE_KEY)/.test(
+    /^(?:CONVEX_|NEXT_PUBLIC_CONVEX_URL$|AMBIANCE_MOTHERDUCK_|MOTHERDUCK_|PG|DATABASE_URL$|CRON_SECRET$|DOTENV_PRIVATE_KEY)/.test(
       key,
     )
   ) {

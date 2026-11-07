@@ -1,11 +1,10 @@
 import "server-only";
 import { cache } from "react";
-import { cacheLife, cacheTag, revalidateTag } from "next/cache";
-import { createNflStore } from "./nfl-store";
+import { cacheLife, cacheTag } from "next/cache";
+import { createConvexNflStore } from "./convex-store";
 import { validateNflSeason } from "./nflread";
 import { footballId, footballTeamId } from "./football/ids";
 import { normalizePlayerSearch } from "./football/queries";
-import type { ImportOptions } from "./football/ingest";
 import type { PlayerSearchInput } from "./nfl-types";
 export type {
   Coverage,
@@ -22,7 +21,7 @@ export type {
   PlayerSearchResult,
   TeamProfile,
 } from "./nfl-types";
-const store = createNflStore();
+const store = createConvexNflStore();
 const seasonArg = (season?: number) =>
   season === undefined ? undefined : validateNflSeason(season);
 // Validate BEFORE entering a cache scope, so malformed arguments never form cache keys.
@@ -107,13 +106,4 @@ export async function searchPlayers(input: PlayerSearchInput) {
     limit: n.limit,
     offset: n.offset,
   });
-}
-/** Called ONLY after explicit operator enablement in the cron route. */
-export async function importNflData(options: ImportOptions) {
-  try {
-    const { createFootballImporter } = await import("./football/ingest");
-    return await createFootballImporter()(options);
-  } finally {
-    revalidateTag("football", { expire: 0 });
-  }
 }

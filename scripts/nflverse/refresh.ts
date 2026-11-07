@@ -266,7 +266,8 @@ export async function refresh(
   );
   const publication = fingerprint([inventory, sources, stage]).slice(0, 24);
   let retain = false;
-  await db.run(`CREATE DATABASE ${id(stage)}`);
+  if (db.createStage) await db.createStage(stage);
+  else await db.run(`CREATE DATABASE ${id(stage)}`);
   try {
     await db.run(`USE ${id(stage)}`);
     const fingerprints = await landRaw(db, inventory, previous, retrievedAt);
@@ -320,7 +321,8 @@ export async function refresh(
   } finally {
     if (!retain) {
       await db.run("USE my_db");
-      await db.run(`DROP DATABASE ${id(stage)}`);
+      if (db.dropStage) await db.dropStage(stage);
+      else await db.run(`DROP DATABASE ${id(stage)}`);
     }
   }
 }

@@ -4,15 +4,15 @@ Ambiance separates acquisition, modeling, database publication, server reads, an
 
 ## Boundaries
 
-| Layer              | Owner                                   | Contract                                                                                          |
-| ------------------ | --------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Source acquisition | `scripts/backfill-nflverse.py`          | Published NFLverse release assets, source bytes, checksums, license metadata, normalized Parquet  |
-| Reconciliation     | `scripts/model-nflverse.py`             | Immutable DuckDB snapshot, source precedence, identity aliases, coverage and validation receipt   |
-| Publication        | `scripts/publish-nflverse.py`           | Bulk upload into temporary MotherDuck storage; validated, atomic replacement of owned schemas     |
-| Database transport | `src/lib/motherduck.ts`                 | Server credential, verified TLS, bounded pool, exclusive connection for each snapshot transaction |
-| Queries            | `src/lib/nfl-store.ts`                  | Parameterized, bounded projections; plain serializable records defined in `nfl-types.ts`          |
-| Next cache         | `src/lib/nfl-server.ts`                 | Validated arguments before cache keys, bounded freshness, shared `football` invalidation tag      |
-| Presentation       | Server pages and `src/components/nfl-*` | Position-aware metrics, explicit unavailable values, small chart datasets at client boundaries    |
+| Layer              | Owner                                                        | Contract                                                                       |
+| ------------------ | ------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| Source acquisition | `scripts/nflverse/catalog.ts`                                | TypeScript NFLreadpy port: published assets, versions, licenses and exclusions |
+| Reconciliation     | `scripts/nflverse/refresh.ts` and SQL models                 | Local DuckDB staging, identity aliases, coverage and validation receipt        |
+| Export/publication | `scripts/convex/export.ts`, `load.ts`, `convex/migration.ts` | Bounded compressed views, resumable verified batches and atomic active pointer |
+| Queries            | `convex/football.ts`, `convex/questions.ts`                  | Indexed, bounded projections and deterministic statistical questions           |
+| Server adapter     | `src/lib/convex-store.ts`                                    | Public Convex HTTP queries; no admin credentials in request handling           |
+| Next cache         | `src/lib/nfl-server.ts`                                      | Validated arguments, bounded freshness and shared `football` invalidation tag  |
+| Presentation       | Server pages and `src/components/nfl-*`                      | Position-aware metrics, explicit unavailable values and small chart datasets   |
 
 ## Record semantics
 
@@ -35,40 +35,26 @@ The serving model therefore preserves canonical weekly identity corrections, use
 
 Use the smallest query for the view: paginated players for search, team metadata for a team label, directory data for schedules, and a profile only for its detail page. Keep database aggregation and reconciliation out of browser components. Do not serialize an entire player or game history when a chart only needs labels, IDs, and metric values.
 
-The PostgreSQL endpoint is a thin server-side transport. Pool reuse avoids reconnecting for every query; the pool is a connection resource, not durable application state. One checked-out connection owns an entire read transaction so related records come from one database snapshot. `pg` queues operations on that connection, so `Promise.all` cannot parallelize its SQL. Independent page reads may run concurrently on separate checkouts. Client query timeouts are used because the endpoint does not support PostgreSQL `statement_timeout`.
+Convex is the authoritative serving database. An immutable publication contains compressed JSON read models, a name search index, unambiguous aliases and metadata. Queries select the active publication and use compound indexes to fetch bounded views. All arguments and return values have validators. Public functions expose only projected football data; import, archive and cleanup functions are internal and require operator credentials.
 
-Next Cache Components cache successful projections under validated, normalized inputs. The cache can be evicted or cold on a new function instance; the warehouse remains authoritative. Production cache expiry and authenticated tag invalidation control freshness. Loading boundaries stream the page shell while data is pending; chart code is loaded only where needed.
+Compression keeps the existing analytical model within practical document storage sizes without duplicating wide statistical indexes. Individual gzip payloads are capped at 900 KB and decode to at most 8 MiB. The exporter computes season, career and team observations; Convex evaluates the parsed question, qualification, per-game values, ties and named-player selection. Arbitrary SQL and request-driven ingestion are impossible.
 
-DuckDB-WASM was considered. It runs a database engine in the browser and is useful for local/offline analysis. These pages require small, centrally governed query results, so the existing server-only PostgreSQL path avoids adding an engine download and client database authentication. Revisit WASM for a distinct offline analysis feature, using an explicitly scoped public dataset.
+Next Cache Components cache successful projections under normalized arguments. Cache expiry and authenticated tag invalidation control freshness. A cold function reads Convex; RAM and filesystem state are never authoritative. Browser code receives serializable records and never contains deployment credentials or a DuckDB engine.
 
-### Images and DuckLake
-
-MotherDuck supports DuckLake for analytical tables backed by Parquet and a catalog. This app has no requirement for an open table format or customer-owned bucket, so native MotherDuck remains the serving store. Published NFLverse files and other analytical records already reside in the warehouse.
-
-MotherDuck can store image BLOBs for analytical uses such as Dives, but its documentation explicitly recommends a web server or CDN for efficient image delivery. DuckLake is not a public media CDN. Moving every headshot into a database would add a database query and binary transfer to image requests without improving this website's delivery path. Image URLs and identity metadata remain in MotherDuck; images use Next.js's image optimizer and cache, restricted to the known provider hosts and paths. Branding is packaged with the application. No new storage service or image corpus duplication is needed.
+Image URLs remain part of the projections. Images use Next.js's optimizer and cache, restricted to known provider hosts and paths. Branding is packaged with the application.
 
 The centralized attribution page reads a small grouped source inventory, not the player population. Game detail pages render the full bounded play-by-play on the server; client charts receive only the series they use. Lucide icons use static named imports, which the installed Next.js version optimizes automatically. Native React View Transitions preserve navigation continuity and honor reduced-motion preferences.
 
 ## Loading efficiently and safely
 
-TypeScript discovers published Parquet and CSV assets and MotherDuck imports changed variants with bulk CTAS into an isolated staging database. Source tables, intermediate models and validation results stay in MotherDuck. RDS-only archives are inventoried as excluded from refresh; existing archival tables are retained.
+TypeScript discovers published Parquet/CSV assets. Native DuckDB builds and validates temporary local staging tables, then publishes the local warehouse transactionally. Source fingerprints allow unchanged inputs to be reused. A second discovery rejects upstream changes during the build. This heavy job runs in GitHub Actions because analytical imports exceed Convex/Vercel function resource limits.
 
-Versioned source fingerprints allow unchanged raw inputs to be copied within MotherDuck after existence and row-count checks. Format-version changes trigger a fresh import. Lineage paths are source URLs, with upstream version metadata retained; independent byte hashes are not claimed.
+The exporter preserves the existing app contract, nulls, aliases, REG/POST separation and license-filtered projections. Its manifest records counts and the original warehouse SHA-256. The initial full source archive is stored privately in ordered, hash-checked Convex file chunks; raw licensed/unverified datasets never enter public queries.
 
-Validation precedes the transaction that replaces owned tables. The publication fence is checked again inside that transaction, and all table counts are verified before commit. The remote publication receipt records source identity, model checks and counts. A second discovery rejects upstream changes during a build. An unknown COMMIT outcome retains the staging database for inspection and is never retried automatically. Raw tables are treated as immutable outputs; manual edits require a fresh publication, not an assumption that a matching count proves unchanged content.
+Convex batches are deterministic and resumable. The server validates compressed sizes and hashes, rejects duplicate keys and refuses changes to active publications. Publication checks batch continuity and counts before changing the active pointer in one mutation. Parity verification compares every season and representative detail/question results with the source warehouse. Only after verification can old serving views be pruned; cleanup cannot remove active data or source archives. Refreshes require temporary storage for both publications.
 
-The TypeScript data tooling pins a MotherDuck-supported native DuckDB client version and runs its models in a remote staging database. Do not upgrade it merely because DuckDB's latest documentation defaults to a newer version. Query plans and measured payload sizes should guide tuning; connection counts and thread counts are not universal performance settings.
+The original `nfl-store.ts`, `nfl-question.ts` SQL adapter and MotherDuck client remain offline parity/recovery tools. The application adapters and current refresh workflow do not import or require MotherDuck.
 
-## Reference documentation
-
-- [MotherDuck with Vercel](https://motherduck.com/docs/integrations/web-development/vercel/)
-- [MotherDuck PostgreSQL endpoint](https://motherduck.com/docs/sql-reference/postgres-endpoint/)
-- [Loading via the PostgreSQL endpoint](https://motherduck.com/docs/key-tasks/loading-data-into-motherduck/loading-data-via-postgres-endpoint/)
-- [DuckDB 1.5 workload tuning](https://duckdb.org/docs/1.5/guides/performance/how_to_tune_workloads.html)
-- [DuckDB-WASM](https://duckdb.org/docs/stable/clients/wasm/overview.html)
-- [MotherDuck DuckLake](https://motherduck.com/docs/integrations/file-formats/ducklake/)
-- [MotherDuck image storage and delivery guidance](https://motherduck.com/docs/key-tasks/dives/loading-images/)
-- [NFLreadpy source families](https://nflreadpy.nflverse.com/api/load_functions/)
-- [NFLverse availability and update schedules](https://nflreadr.nflverse.com/articles/nflverse_data_schedule.html)
+Operational commands, destinations and recovery are documented in [scripts/CONVEX.md](scripts/CONVEX.md).
 
 For Next.js implementation details, use the documentation shipped in `node_modules/next/dist/docs/` for the installed version, especially `use-cache`, server/client boundaries, and Cache Components. Operational commands and recovery are in [scripts/README.md](scripts/README.md).
