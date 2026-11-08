@@ -21,7 +21,7 @@ Historical coverage means supported assets in the discovered source inventory, n
 
 Games use NFLverse game IDs and players use GSIS IDs, with explicit source fallbacks and unambiguous legacy aliases. Older records without source IDs use documented local identifiers. Team IDs retain the existing franchise mapping where known; historical teams without a supported mapping remain distinct. Historical branding/alignment is not reconstructed. A profile requested for an unavailable season shows its latest observed season with an explicit notice.
 
-The UI uses position-specific production summaries, keeps non-additive context separate, formats numbers to at most two decimal places, and uses a tan light palette while preserving team colors and logos. See [ARCHITECTURE.md](ARCHITECTURE.md) for the frontend/backend contract, caching strategy, source semantics, and the bounded Convex query contract.
+The UI uses position-specific production summaries, keeps non-additive context separate, formats numbers to at most two decimal places, and uses pure white light-mode and pure black dark-mode surfaces while preserving team colors and logos. See [ARCHITECTURE.md](ARCHITECTURE.md) for the frontend/backend contract, caching strategy, source semantics, and the bounded Convex query contract.
 
 Core NFLverse data is attributed under its published CC-BY terms. FTN/share-alike and datasets with unverified data licenses remain in private raw tables and are not served through public routes. See `/sources` and `/methodology` for attribution and interpretation.
 
