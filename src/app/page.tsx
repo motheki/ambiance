@@ -49,7 +49,7 @@ export default function NflPage({ searchParams }: NflPageProps) {
   return (
     <PageTransition>
       <div data-testid="nfl-shell" className="flex flex-col gap-8">
-        <header className="nfl-hero flex flex-col items-start gap-5 py-10 sm:py-16">
+        <header className="flex flex-col items-start gap-5 py-10 sm:py-16">
           <Badge variant="outline">FOOTBALL, IN FOCUS</Badge>
           <h1 className="max-w-4xl text-5xl leading-[1.05] font-semibold tracking-tight text-balance sm:text-7xl">
             Ask a question.

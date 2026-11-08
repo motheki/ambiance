@@ -50,37 +50,37 @@
 :root {
   color-scheme: light;
   --radius: 0.625rem;
-  --card: #f4eadb;
-  --primary: #493b2b;
-  --primary-foreground: #fffaf2;
-  --secondary: #e6d6bf;
-  --muted: #e2d3bd;
-  --muted-foreground: #5b5146;
-  --accent: #ddc8a9;
+  --card: #ffffff;
+  --primary: #171717;
+  --primary-foreground: #ffffff;
+  --secondary: #f5f5f5;
+  --muted: #f5f5f5;
+  --muted-foreground: #525252;
+  --accent: #e5e5e5;
   --destructive: oklch(0.577 0.245 27.325);
-  --border: #ddd0bd;
-  --input: #c5b49d;
-  --background: #eadfcf;
-  --foreground: #29231b;
-  --card-foreground: #29231b;
-  --popover: #f4eadb;
-  --popover-foreground: #29231b;
-  --secondary-foreground: #493b2b;
-  --accent-foreground: #493b2b;
-  --ring: #8d643a;
+  --border: #e5e5e5;
+  --input: #d4d4d4;
+  --background: #ffffff;
+  --foreground: #171717;
+  --card-foreground: #171717;
+  --popover: #ffffff;
+  --popover-foreground: #171717;
+  --secondary-foreground: #171717;
+  --accent-foreground: #171717;
+  --ring: #737373;
   --chart-1: #8d643a;
   --chart-2: #516d59;
   --chart-3: #78617a;
   --chart-4: #586c83;
   --chart-5: #9c5038;
-  --sidebar: #e6d6bf;
-  --sidebar-foreground: #29231b;
-  --sidebar-primary: #493b2b;
-  --sidebar-primary-foreground: #fffaf2;
-  --sidebar-accent: #ddc8a9;
-  --sidebar-accent-foreground: #493b2b;
-  --sidebar-border: #ddd0bd;
-  --sidebar-ring: #8d643a;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #171717;
+  --sidebar-primary: #171717;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e5e5e5;
+  --sidebar-accent-foreground: #171717;
+  --sidebar-border: #e5e5e5;
+  --sidebar-ring: #737373;
 }
 
 @layer base {
@@ -89,11 +89,6 @@
   }
   body {
     @apply antialiased bg-background text-foreground;
-    background-image: radial-gradient(
-      ellipse 65% 460px at 50% 0%,
-      color-mix(in srgb, var(--primary) 7%, transparent),
-      transparent
-    );
   }
   button:not(:disabled),
   summary {
@@ -115,11 +110,11 @@
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --background: oklch(0.145 0 0);
+    --background: #000000;
     --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
+    --card: #000000;
     --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
+    --popover: #000000;
     --popover-foreground: oklch(0.985 0 0);
     --primary: oklch(0.922 0 0);
     --primary-foreground: oklch(0.205 0 0);
@@ -138,7 +133,7 @@
     --chart-3: oklch(0.439 0 0);
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.205 0 0);
+    --sidebar: #000000;
     --sidebar-foreground: oklch(0.985 0 0);
     --sidebar-primary: oklch(0.922 0 0);
     --sidebar-primary-foreground: oklch(0.205 0 0);
@@ -280,14 +275,6 @@
   /* The accessible InputGroup button already owns clearing this search. */
   #player-search::-webkit-search-cancel-button {
     appearance: none;
-  }
-
-  .nfl-hero {
-    background-image: radial-gradient(
-      ellipse 50% 70% at 50% 30%,
-      color-mix(in srgb, var(--muted) 70%, transparent),
-      transparent
-    );
   }
 
   @media (prefers-reduced-motion: reduce) {
