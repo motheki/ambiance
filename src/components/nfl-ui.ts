@@ -96,6 +96,16 @@ export function gameDate(date: string): string {
         timeZone: "UTC",
       });
 }
+export function gameWeekLabel(type: string, week: number): string {
+  const phase =
+    (
+      { PRE: "Preseason", REG: "Regular season", POST: "Playoffs" } as Record<
+        string,
+        string
+      >
+    )[type] ?? type;
+  return `${phase} · Week ${week}`;
+}
 export function gameStatus(game: NflGame): string {
   return (
     game.status || (game.completed ? "Final" : "Scheduled / status unavailable")

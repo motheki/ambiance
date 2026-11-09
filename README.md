@@ -42,7 +42,7 @@ The server needs `NEXT_PUBLIC_CONVEX_URL`. Vercel's Convex integration manages t
 
 ## Import and refresh
 
-The [data-refresh workflow](.github/workflows/data-refresh.yml) runs daily at **10:17 UTC** and can be dispatched manually. It rebuilds from upstream sources without MotherDuck, validates the model, publishes to Convex and compares serving results with the local warehouse. It requires repository secret `CONVEX_DEPLOY_KEY`. Failed acquisition or import leaves the previous active publication intact.
+The [data-refresh workflow](.github/workflows/data-refresh.yml) runs daily at **10:17 UTC** (04:17 CST / 05:17 CDT) and can be dispatched manually. GitHub may delay scheduled starts. It rebuilds from upstream sources without MotherDuck, validates the model, publishes to Convex and compares serving results with the local warehouse. It requires repository secret `CONVEX_DEPLOY_KEY`. If upstream assets change during a build, it retries with a fresh inventory up to three total attempts before publishing. Other failures are not retried automatically. Failed acquisition or import leaves the previous active publication intact. Scores are daily snapshots, not live updates; the games page shows when its schedule source was retrieved.
 
 See [scripts/CONVEX.md](scripts/CONVEX.md) for explicit destination and confirmation arguments. New preview deployments require their own seed data. Vercel deploys pushes to `master`; the retired ingestion endpoint returns `410 REFRESH_MOVED`.
 
