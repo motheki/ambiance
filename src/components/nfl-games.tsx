@@ -56,12 +56,15 @@ function GameGroup({
                 : upcoming
                   ? "Scheduled"
                   : "Result pending";
+              const scoreSummary = upcoming
+                ? ""
+                : ` · Away score: ${game.awayScore === null ? "unavailable" : number(game.awayScore)} · Home score: ${game.homeScore === null ? "unavailable" : number(game.homeScore)}`;
               return (
                 <Link
                   key={game.id}
                   href={`/games/${encodeURIComponent(game.id)}`}
                   transitionTypes={["nav-forward"]}
-                  aria-label={`${teamName(game.awayTeam, teams)} at ${teamName(game.homeTeam, teams)} · ${status} · ${upcoming ? "Game preview" : "Game details"}`}
+                  aria-label={`${teamName(game.awayTeam, teams)} at ${teamName(game.homeTeam, teams)} · ${status}${scoreSummary} · ${upcoming ? "Game preview" : "Game details"}`}
                   className="flex flex-col gap-3 rounded-xl border bg-card p-4 transition-colors hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 >
                   <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">

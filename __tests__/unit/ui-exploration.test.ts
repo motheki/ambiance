@@ -82,6 +82,22 @@ describe("relevant, complete football exploration", () => {
     expect(html).not.toContain('id="game-type"');
     expect(html).toContain('aria-label="Away score: 0"');
     expect(html).toContain('aria-label="Home score: unavailable"');
+    expect(html).toMatch(
+      /<a\b[^>]*aria-label="TEST Away Club at TEST Home Club · Final · Away score: 0 · Home score: unavailable · Game details"/,
+    );
+  });
+
+  test("completed matchup links announce both scores to keyboard screen-reader users", () => {
+    const html = renderToStaticMarkup(
+      h(NflGames, {
+        games: [{ ...games[0], completed: true, awayScore: 17, homeScore: 24 }],
+        teams: [home, away],
+        asOfDate: "2026-10-01",
+      }),
+    );
+    expect(html).toMatch(
+      /<a\b[^>]*aria-label="TEST Away Club at TEST Home Club · Final · Away score: 17 · Home score: 24 · Game details"/,
+    );
   });
 
   test("game status and chronology separate future schedules, final results, and missing historical results", () => {
