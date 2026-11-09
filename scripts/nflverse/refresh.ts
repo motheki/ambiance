@@ -11,6 +11,35 @@ import {
 import { identifier as id, literal as q, type Database } from "./database";
 import { buildModel, modelSource } from "./model";
 
+export class SourceInventoryChangedError extends Error {
+  constructor() {
+    super(
+      "Source inventory changed during refresh; rerun with a fresh inventory",
+    );
+    this.name = "SourceInventoryChangedError";
+  }
+}
+
+/** Only retry source drift, which is detected before publication. */
+export async function withStableInventory<T>(
+  inventory: Inventory,
+  rebuild: (inventory: Inventory) => Promise<T>,
+  rediscover = discover,
+): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await rebuild(inventory);
+    } catch (error) {
+      if (!(error instanceof SourceInventoryChangedError) || attempt >= 3)
+        throw error;
+      console.warn(
+        `NFLverse changed during import; rebuilding with fresh sources (attempt ${attempt + 1}/3)`,
+      );
+      inventory = await rediscover();
+    }
+  }
+}
+
 export const SCHEMAS = [
   "football_raw",
   "football_staging",
@@ -286,9 +315,7 @@ export async function refresh(
       tables.push({ ...table, rows: Number(count.n) });
     }
     if (fingerprint(await rediscover()) !== fingerprint(inventory))
-      throw new Error(
-        "Source inventory changed during refresh; rerun with a fresh inventory",
-      );
+      throw new SourceInventoryChangedError();
     const receipt: Receipt = {
       publication,
       status: "passed",
