@@ -3,14 +3,6 @@ import { useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, CalendarDays, Trophy } from "lucide-react";
 import type { NflGame, NflTeam } from "@/lib/nfl-types";
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-  CardContent,
-  CardFooter,
-} from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -19,13 +11,7 @@ import {
   NativeSelectOption,
 } from "@/components/ui/native-select";
 import { EntityAvatar, NoData } from "@/components/nfl-shared";
-import {
-  gameDate,
-  gameStatus,
-  number,
-  teamName,
-  teamHref,
-} from "@/components/nfl-ui";
+import { gameDate, gameWeekLabel, number, teamName } from "@/components/nfl-ui";
 import { defaultGameWeeks, splitGames } from "@/components/nfl-order";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
@@ -43,68 +29,105 @@ function GameGroup({
   const [offset, setOffset] = useState(0);
   const pageSize = 16;
   const teamById = new Map(teams.map((team) => [team.id, team]));
-  const Icon = upcoming ? CalendarDays : Trophy;
+  const dates = new Map<string, NflGame[]>();
+  for (const game of games.slice(offset, offset + pageSize)) {
+    const date = game.date.slice(0, 10);
+    const fixtures = dates.get(date) ?? [];
+    fixtures.push(game);
+    dates.set(date, fixtures);
+  }
   return (
-    <section aria-label={title} className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="flex items-center gap-2 text-xl font-semibold">
-          <Icon aria-hidden="true" className="size-5" />
-          {title}
-        </h2>
+    <section aria-label={title} className="flex flex-col gap-5">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-xl font-semibold">{title}</h2>
         <p role="status" className="text-sm text-muted-foreground">
-          {games.length} games
+          {games.length} {games.length === 1 ? "game" : "games"}
         </p>
       </div>
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {games.slice(offset, offset + pageSize).map((game) => (
-          <Card key={game.id}>
-            <CardHeader>
-              <CardDescription>{gameDate(game.date)} · UTC</CardDescription>
-              <CardTitle>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3>
-                    {game.seasonType} · Week {game.week}
-                  </h3>
-                  <Badge variant="outline">{gameStatus(game)}</Badge>
-                </div>
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-4">
-              {[
-                { id: game.awayTeam, score: game.awayScore },
-                { id: game.homeTeam, score: game.homeScore },
-              ].map(({ id, score }) => (
-                <div key={id} className="flex items-center gap-3">
-                  <EntityAvatar
-                    name={teamName(id, teams)}
-                    src={teamById.get(id)?.logo}
-                  />
-                  <Link
-                    href={teamHref(id, game.season)}
-                    transitionTypes={["nav-forward"]}
-                    className="flex min-h-11 min-w-0 flex-1 items-center font-medium hover:underline"
-                  >
-                    {teamName(id, teams)}
-                  </Link>
-                  <span className="text-3xl font-semibold tabular-nums">
-                    {number(score)}
+      {[...dates].map(([date, fixtures]) => (
+        <div key={date} className="flex flex-col gap-2">
+          <h3 className="text-sm font-medium text-muted-foreground">
+            {gameDate(date)}
+          </h3>
+          <div className="grid gap-3 lg:grid-cols-2">
+            {fixtures.map((game) => {
+              const status = game.completed
+                ? "Final"
+                : upcoming
+                  ? "Scheduled"
+                  : "Result pending";
+              return (
+                <Link
+                  key={game.id}
+                  href={`/games/${encodeURIComponent(game.id)}`}
+                  transitionTypes={["nav-forward"]}
+                  aria-label={`${teamName(game.awayTeam, teams)} at ${teamName(game.homeTeam, teams)} · ${status} · ${upcoming ? "Game preview" : "Game details"}`}
+                  className="flex flex-col gap-3 rounded-xl border bg-card p-4 transition-colors hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                >
+                  <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                    <span>{gameWeekLabel(game.seasonType, game.week)}</span>
+                    <Badge variant="outline">{status}</Badge>
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    {[
+                      {
+                        id: game.awayTeam,
+                        score: game.awayScore,
+                        opponentScore: game.homeScore,
+                        side: "Away",
+                      },
+                      {
+                        id: game.homeTeam,
+                        score: game.homeScore,
+                        opponentScore: game.awayScore,
+                        side: "Home",
+                      },
+                    ].map(({ id, score, opponentScore, side }) => {
+                      const winner =
+                        game.completed &&
+                        score !== null &&
+                        opponentScore !== null &&
+                        score > opponentScore;
+                      return (
+                        <div key={side} className="flex items-center gap-3">
+                          <EntityAvatar
+                            name={teamName(id, teams)}
+                            src={teamById.get(id)?.logo}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p
+                              className={
+                                winner ? "font-semibold" : "font-medium"
+                              }
+                            >
+                              {teamName(id, teams)}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {side}
+                            </p>
+                          </div>
+                          {!upcoming && (
+                            <span
+                              aria-label={`${side} score: ${score === null ? "unavailable" : number(score)}`}
+                              className={`text-2xl tabular-nums ${winner ? "font-bold" : "font-medium"}`}
+                            >
+                              {number(score)}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <span className="flex items-center justify-end gap-1 text-xs text-muted-foreground">
+                    {upcoming ? "Game preview" : "Game details"}
+                    <ArrowUpRight aria-hidden="true" className="size-3.5" />
                   </span>
-                </div>
-              ))}
-            </CardContent>
-            <CardFooter>
-              <Link
-                className="flex min-h-11 w-full items-center justify-between gap-2"
-                href={`/games/${game.id}`}
-                transitionTypes={["nav-forward"]}
-              >
-                {upcoming ? "Game preview" : "Game details"}
-                <ArrowUpRight aria-hidden="true" className="size-4" />
-              </Link>
-            </CardFooter>
-          </Card>
-        ))}
-      </div>
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      ))}
       {games.length > pageSize && (
         <nav
           aria-label={`${title} pagination`}
@@ -147,30 +170,31 @@ export function NflGames({
   teams: NflTeam[];
   asOfDate?: string;
 }) {
-  const [view, setView] = useState<"scores" | "schedule">("scores");
+  const allGroups = splitGames(games, asOfDate);
+  const [view, setView] = useState<"scores" | "schedule">(() =>
+    allGroups.previous.length || allGroups.unresolved.length
+      ? "scores"
+      : "schedule",
+  );
   const [selections, setSelections] = useState(() =>
     defaultGameWeeks(games, asOfDate),
   );
   const { type, week } = selections[view];
-  const selectWeek = (value: { type?: string; week?: string }) =>
-    setSelections((previous) => ({
-      ...previous,
-      [view]: { ...previous[view], ...value },
-    }));
   const [team, setTeam] = useState("");
-  const allGroups = splitGames(games, asOfDate);
   const candidates =
     view === "schedule"
       ? allGroups.upcoming
       : [...allGroups.previous, ...allGroups.unresolved];
-  const types = [...new Set(candidates.map((game) => game.seasonType))];
   const weeks = [
-    ...new Set(
-      candidates
-        .filter((game) => !type || game.seasonType === type)
-        .map((game) => game.week),
+    ...new Map(
+      [...candidates]
+        .sort((a, b) => a.date.localeCompare(b.date))
+        .map((game) => [
+          `${game.seasonType}:${game.week}`,
+          { type: game.seasonType, week: String(game.week) },
+        ]),
     ),
-  ].sort((a, b) => a - b);
+  ];
   const visible = candidates.filter(
     (game) =>
       (!week || game.week === Number(week)) &&
@@ -179,87 +203,71 @@ export function NflGames({
   );
   const groups = splitGames(visible, asOfDate);
   const filterKey = `${view}:${type}:${week}:${team}`;
+  const clearFilters = () => {
+    setSelections((previous) => ({
+      ...previous,
+      [view]: { type: "", week: "" },
+    }));
+    setTeam("");
+  };
   return (
-    <div className="flex flex-col gap-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <ToggleGroup
-          aria-label="Games view"
-          variant="outline"
-          value={[view]}
-          onValueChange={(values) => {
-            const next = values[0];
-            if (next === "scores" || next === "schedule") setView(next);
-          }}
-        >
-          <ToggleGroupItem value="scores">
-            <Trophy aria-hidden="true" data-icon="inline-start" />
-            Scores
-          </ToggleGroupItem>
-          <ToggleGroupItem value="schedule">
-            <CalendarDays aria-hidden="true" data-icon="inline-start" />
-            Schedule
-          </ToggleGroupItem>
-        </ToggleGroup>
-        <p className="text-sm text-muted-foreground" role="status">
-          {type || "All season types"} · {week ? `Week ${week}` : "All weeks"}
-        </p>
-      </div>
-      <FieldGroup className="grid gap-4 sm:grid-cols-3">
-        {types.length > 1 && (
-          <Field>
-            <FieldLabel htmlFor="game-type">Season type</FieldLabel>
-            <NativeSelect
-              id="game-type"
-              value={type}
-              onChange={(event) => {
-                selectWeek({ type: event.target.value, week: "" });
-              }}
-            >
-              <NativeSelectOption value="">All types</NativeSelectOption>
-              {types.map((value) => (
-                <NativeSelectOption key={value} value={value}>
-                  {value}
+    <div className="flex flex-col gap-6">
+      <ToggleGroup
+        aria-label="Games view"
+        variant="outline"
+        value={[view]}
+        onValueChange={(values) => {
+          const next = values[0];
+          if (next === "scores" || next === "schedule") setView(next);
+        }}
+      >
+        <ToggleGroupItem value="scores">
+          <Trophy aria-hidden="true" data-icon="inline-start" />
+          Scores
+        </ToggleGroupItem>
+        <ToggleGroupItem value="schedule">
+          <CalendarDays aria-hidden="true" data-icon="inline-start" />
+          Schedule
+        </ToggleGroupItem>
+      </ToggleGroup>
+      <FieldGroup className="grid gap-3 sm:grid-cols-2">
+        <Field>
+          <FieldLabel htmlFor="game-week">Week</FieldLabel>
+          <NativeSelect
+            id="game-week"
+            value={week ? `${type}:${week}` : ""}
+            onChange={(event) => {
+              const selection = weeks.find(
+                ([key]) => key === event.target.value,
+              )?.[1] ?? { type: "", week: "" };
+              setSelections((previous) => ({ ...previous, [view]: selection }));
+            }}
+          >
+            <NativeSelectOption value="">All weeks</NativeSelectOption>
+            {weeks.map(([key, value]) => (
+              <NativeSelectOption key={key} value={key}>
+                {gameWeekLabel(value.type, Number(value.week))}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="game-team">Team</FieldLabel>
+          <NativeSelect
+            id="game-team"
+            value={team}
+            onChange={(event) => setTeam(event.target.value)}
+          >
+            <NativeSelectOption value="">All teams</NativeSelectOption>
+            {[...teams]
+              .sort((a, b) => a.name.localeCompare(b.name))
+              .map((value) => (
+                <NativeSelectOption key={value.id} value={value.id}>
+                  {value.name}
                 </NativeSelectOption>
               ))}
-            </NativeSelect>
-          </Field>
-        )}
-        {weeks.length > 1 && (
-          <Field>
-            <FieldLabel htmlFor="game-week">Week</FieldLabel>
-            <NativeSelect
-              id="game-week"
-              value={week}
-              onChange={(event) => selectWeek({ week: event.target.value })}
-            >
-              <NativeSelectOption value="">All weeks</NativeSelectOption>
-              {weeks.map((value) => (
-                <NativeSelectOption key={value} value={value}>
-                  Week {value}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </Field>
-        )}
-        {teams.length > 1 && (
-          <Field>
-            <FieldLabel htmlFor="game-team">Team</FieldLabel>
-            <NativeSelect
-              id="game-team"
-              value={team}
-              onChange={(event) => setTeam(event.target.value)}
-            >
-              <NativeSelectOption value="">All teams</NativeSelectOption>
-              {[...teams]
-                .sort((a, b) => a.name.localeCompare(b.name))
-                .map((value) => (
-                  <NativeSelectOption key={value.id} value={value.id}>
-                    {value.name}
-                  </NativeSelectOption>
-                ))}
-            </NativeSelect>
-          </Field>
-        )}
+          </NativeSelect>
+        </Field>
       </FieldGroup>
       {groups.upcoming.length > 0 && (
         <GameGroup
@@ -287,12 +295,19 @@ export function NflGames({
         />
       )}
       {visible.length === 0 && (
-        <NoData
-          title={
-            view === "scores" ? "No scores found" : "No upcoming games found"
-          }
-          detail="Try a different week, team, or season."
-        />
+        <div className="flex flex-col items-center gap-3">
+          <NoData
+            title={
+              view === "scores" ? "No scores found" : "No upcoming games found"
+            }
+            detail="Try another week, team, or season. Results appear after the daily refresh."
+          />
+          {(week || team) && (
+            <Button variant="outline" onClick={clearFilters}>
+              Show all {view === "scores" ? "scores" : "upcoming games"}
+            </Button>
+          )}
+        </div>
       )}
     </div>
   );

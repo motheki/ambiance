@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { spawn } from "node:child_process";
 import { discover } from "../nflverse/catalog";
 import { connectLocal } from "../nflverse/database";
-import { refresh } from "../nflverse/refresh";
+import { refresh, withStableInventory } from "../nflverse/refresh";
 import { adminClient } from "./client";
 import { internal } from "../../convex/_generated/api";
 const { values } = parseArgs({
@@ -39,7 +39,9 @@ const snapshot = resolve(directory, "my_db.duckdb");
 const db = await connectLocal(snapshot);
 let receipt;
 try {
-  receipt = await refresh(db, inventory, true);
+  receipt = await withStableInventory(inventory, (current) =>
+    refresh(db, current, true),
+  );
 } finally {
   db.close();
 }

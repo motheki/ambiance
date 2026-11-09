@@ -25,6 +25,65 @@ import {
 } from "../fixtures/ui/football";
 
 describe("relevant, complete football exploration", () => {
+  test("future-only seasons open the schedule without presenting unplayed scores", () => {
+    const html = renderToStaticMarkup(
+      h(NflGames, {
+        games: [
+          {
+            ...games[0],
+            completed: false,
+            date: "2027-09-10",
+            homeScore: null,
+            awayScore: null,
+          },
+        ],
+        teams: [home, away],
+        asOfDate: "2027-08-01",
+      }),
+    );
+    expect(html).toContain('aria-label="Upcoming games"');
+    expect(html).toContain("Scheduled");
+    expect(html).toContain("Game preview");
+    expect(html).toContain("Away");
+    expect(html).toContain("Home");
+    expect(html).not.toContain("score: unavailable");
+    expect(html).not.toContain("No scores found");
+  });
+
+  test("week choices distinguish season phases and completed games retain zero and missing scores", () => {
+    const html = renderToStaticMarkup(
+      h(NflGames, {
+        games: [
+          {
+            ...games[0],
+            seasonType: "PRE",
+            week: 1,
+            date: "2026-08-10",
+            completed: true,
+          },
+          {
+            ...games[1],
+            seasonType: "REG",
+            week: 1,
+            date: "2026-09-10",
+            completed: true,
+            awayScore: 0,
+            homeScore: null,
+          },
+        ],
+        teams: [home, away],
+        asOfDate: "2026-10-01",
+      }),
+    );
+    expect(html).toContain('value="PRE:1"');
+    expect(html).toContain('value="REG:1"');
+    expect(html).toContain("Preseason · Week 1");
+    expect(html).toContain("Regular season · Week 1");
+    expect(html).not.toContain('id="game-type"');
+    expect(html).toContain('aria-label="Away score: 0"');
+    expect(html).toContain('aria-label="Home score: unavailable"');
+  });
+
   test("game status and chronology separate future schedules, final results, and missing historical results", () => {
     const rows = [
       {
