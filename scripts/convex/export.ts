@@ -7,10 +7,7 @@ import { resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 import { DuckDBInstance, type DuckDBValue } from "@duckdb/node-api";
 import { createNflStore } from "../../src/lib/nfl-store";
-import {
-  relevantMetrics,
-  contextMetrics,
-} from "../../src/lib/football/position-metrics";
+import { relevantMetrics, contextMetrics } from "../../src/lib/football/position-metrics";
 import { ADDITIVE_KEYS } from "../../src/lib/football/sql";
 import { metricRows } from "../../src/lib/football/history";
 import { passerRating } from "../../src/lib/football/parse";
@@ -23,18 +20,11 @@ import {
   type PlayerDetailView,
   type StatisticRow,
 } from "../../src/lib/convex-model";
-import type {
-  FootballMetric,
-  GameProfile,
-  NflGame,
-  NflSource,
-} from "../../src/lib/nfl-types";
+import type { FootballMetric, GameProfile, NflGame, NflSource } from "../../src/lib/nfl-types";
 
 const [snapshot, receiptPath, outArg] = process.argv.slice(2);
 if (!snapshot || !receiptPath || !outArg)
-  throw new Error(
-    "Usage: export.ts <my_db.duckdb> <validation.json> <output-directory>",
-  );
+  throw new Error("Usage: export.ts <my_db.duckdb> <validation.json> <output-directory>");
 const receipt = JSON.parse(await readFile(receiptPath, "utf8"));
 if (receipt.status !== "passed" || !/^[a-f0-9]{24}$/.test(receipt.publication))
   throw new Error("A passed publication receipt is required");
@@ -57,11 +47,9 @@ async function record(value: unknown) {
 }
 async function save(key: string, value: unknown) {
   const raw = Buffer.from(JSON.stringify(value));
-  if (raw.length > 8 * 1024 * 1024)
-    throw new Error(`Projection too large: ${key}`);
+  if (raw.length > 8 * 1024 * 1024) throw new Error(`Projection too large: ${key}`);
   const data = gzipSync(raw, { level: 9 });
-  if (data.length > 900_000)
-    throw new Error(`Compressed document too large: ${key}`);
+  if (data.length > 900_000) throw new Error(`Compressed document too large: ${key}`);
   compressedBytes += data.length;
   rawBytes += raw.length;
   counts.views++;
@@ -79,11 +67,11 @@ const instance = await DuckDBInstance.create(snapshot, {
 });
 const db = await instance.connect();
 const rows = async (sql: string, values?: unknown[]) =>
-  (
-    await db.runAndReadAll(sql, values as DuckDBValue[] | undefined)
-  ).getRowObjectsJson() as Record<string, unknown>[];
-const decode = <T>(v: unknown): T =>
-  typeof v === "string" ? JSON.parse(v) : (v as T);
+  (await db.runAndReadAll(sql, values as DuckDBValue[] | undefined)).getRowObjectsJson() as Record<
+    string,
+    unknown
+  >[];
+const decode = <T>(v: unknown): T => (typeof v === "string" ? JSON.parse(v) : (v as T));
 const store = createNflStore({
   environment: {
     AMBIANCE_MOTHERDUCK_HOST: "pg.us-east-1-aws.motherduck.com",
@@ -97,9 +85,7 @@ const store = createNflStore({
   }),
 });
 try {
-  const official = await rows(
-    "SELECT count(*) n FROM football_staging.season_player_stats",
-  );
+  const official = await rows("SELECT count(*) n FROM football_staging.season_player_stats");
   if (Number(official[0].n))
     throw new Error(
       "This exporter requires the NFLverse weekly-fact publication, not legacy ESPN season summaries",
@@ -168,10 +154,7 @@ try {
         },
       ]),
     );
-    const appearances = new Map<
-      string,
-      { game: NflGame; metrics: FootballMetric[] }[]
-    >();
+    const appearances = new Map<string, { game: NflGame; metrics: FootballMetric[] }[]>();
     for (const r of await rows(
       "SELECT p.player_id,g.payload,p.metrics FROM football_staging.game_players p JOIN football_staging.games g ON p.game_id=g.id AND p.season=g.season WHERE p.season=$1 ORDER BY g.payload->>'date',p.game_id",
       [year],
@@ -187,22 +170,16 @@ try {
       const core = metrics.get(p.id) ?? [];
       const extra = enrichment.get(p.id);
       const games = appearances.get(p.id) ?? [];
-      if (games.length > 40)
-        throw new Error(`Too many player appearances: ${p.id}/${year}`);
+      if (games.length > 40) throw new Error(`Too many player appearances: ${p.id}/${year}`);
       const passing = [
         "completions",
         "passingAttempts",
         "passingYards",
         "passingTouchdowns",
         "interceptions",
-      ].map(
-        (key) =>
-          core.find((m) => m.category === "passing" && m.key === key)?.value,
-      );
+      ].map((key) => core.find((m) => m.category === "passing" && m.key === key)?.value);
       if (passing.every((v) => v !== undefined && v !== null)) {
-        const value = passerRating(
-          ...(passing as [number, number, number, number, number]),
-        );
+        const value = passerRating(...(passing as [number, number, number, number, number]));
         core.push({
           category: "derived",
           key: "passerRating",
@@ -230,13 +207,11 @@ try {
         games: games.map((g) => g.game),
         sources: observedSources,
       };
-      if (detail.metrics.length || games.length)
-        await save(`player/${p.id}/${year}`, detail);
+      if (detail.metrics.length || games.length) await save(`player/${p.id}/${year}`, detail);
     }
-    for (const r of await rows(
-      "SELECT id,profile FROM football_staging.games WHERE season=$1",
-      [year],
-    )) {
+    for (const r of await rows("SELECT id,profile FROM football_staging.games WHERE season=$1", [
+      year,
+    ])) {
       const p = decode<GameProfile>(r.profile);
       const profile: GameProfile = {
         game: p.game,
@@ -295,9 +270,7 @@ try {
   );
   for (const metric of QUESTION_METRICS) {
     const years = new Map<number, Set<number>>();
-    for (const career of metric.source === "enrichment"
-      ? [false]
-      : [false, true]) {
+    for (const career of metric.source === "enrichment" ? [false] : [false, true]) {
       const year = career ? "0" : "season";
       const numerator = `sum(value) FILTER(WHERE key='${metric.observedKey}')`;
       const denominator = metric.denominator
@@ -315,12 +288,7 @@ try {
       for (const r of await rows(sql)) {
         const season = Number(r.season),
           type = Number(r.season_type);
-        const key = statisticsKey(
-          metric.key,
-          season,
-          type,
-          String(r.team ?? ""),
-        );
+        const key = statisticsKey(metric.key, season, type, String(r.team ?? ""));
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key)!.push({
           playerId: String(r.player_id),
@@ -367,14 +335,9 @@ try {
     sourceCounts: {
       seasons: available.length,
       players: seasonViews.length
-        ? Number(
-            (await rows("SELECT count(*) n FROM football_analytics.players"))[0]
-              .n,
-          )
+        ? Number((await rows("SELECT count(*) n FROM football_analytics.players"))[0].n)
         : 0,
-      games: Number(
-        (await rows("SELECT count(*) n FROM football_staging.games"))[0].n,
-      ),
+      games: Number((await rows("SELECT count(*) n FROM football_staging.games"))[0].n),
     },
   };
   await writeFile(`${out}/manifest.json`, JSON.stringify(manifest, null, 2));

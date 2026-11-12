@@ -6,15 +6,7 @@ for (const [name, handlers] of [
   ["board", board],
   ["draft", draft],
 ] as const) {
-  for (const method of [
-    "GET",
-    "POST",
-    "PUT",
-    "PATCH",
-    "DELETE",
-    "HEAD",
-    "OPTIONS",
-  ] as const) {
+  for (const method of ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"] as const) {
     test(`${method} /api/${name} is permanently retired without reading a body or opening a connection`, async () => {
       const response = handlers[method]();
       expect(response.status).toBe(410);

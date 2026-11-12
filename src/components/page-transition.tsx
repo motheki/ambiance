@@ -24,13 +24,7 @@ export function PageTransition({ children }: { children: ReactNode }) {
 }
 
 /** Data reveals are separate transitions from the initial navigation. */
-export function DataReveal({
-  children,
-  fallback,
-}: {
-  children: ReactNode;
-  fallback: ReactNode;
-}) {
+export function DataReveal({ children, fallback }: { children: ReactNode; fallback: ReactNode }) {
   return (
     <Suspense
       fallback={

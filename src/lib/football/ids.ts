@@ -52,8 +52,7 @@ const TEAM_ALIASES: Record<string, string> = {
 export function footballTeamId(id: string): string {
   const alias = TEAM_ALIASES[id.toUpperCase()];
   if (alias) return alias;
-  if (!/^(?:\d{1,12}|historical-[A-Z0-9-]{1,8})$/.test(id))
-    throw new NflError("INVALID_ID", 400);
+  if (!/^(?:\d{1,12}|historical-[A-Z0-9-]{1,8})$/.test(id)) throw new NflError("INVALID_ID", 400);
   return id;
 }
 

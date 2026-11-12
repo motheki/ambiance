@@ -21,21 +21,14 @@ const batchArgs = {
   sha256: v.string(),
 };
 function timestamp(value: string) {
-  const parsed = Date.parse(
-    value.replace(" ", "T").replace(/([+-]\d{2})$/, "$1:00"),
-  );
+  const parsed = Date.parse(value.replace(" ", "T").replace(/([+-]\d{2})$/, "$1:00"));
   if (!Number.isFinite(parsed)) throw new ConvexError("INVALID_TIMESTAMP");
   return parsed;
 }
 function checkPublication(publication: string) {
-  if (!/^[a-f0-9]{24}-convex-v\d+$/.test(publication))
-    throw new ConvexError("INVALID_PUBLICATION");
+  if (!/^[a-f0-9]{24}-convex-v\d+$/.test(publication)) throw new ConvexError("INVALID_PUBLICATION");
 }
-const tableValidator = v.union(
-  v.literal("views"),
-  v.literal("names"),
-  v.literal("aliases"),
-);
+const tableValidator = v.union(v.literal("views"), v.literal("names"), v.literal("aliases"));
 export const put = internalMutation({
   args: {
     ...batchArgs,
@@ -58,10 +51,7 @@ export const put = internalMutation({
     const prior = await ctx.db
       .query("footballImportBatches")
       .withIndex("by_publication_and_table_and_batch", (q) =>
-        q
-          .eq("publication", args.publication)
-          .eq("table", args.rows.table)
-          .eq("batch", args.batch),
+        q.eq("publication", args.publication).eq("table", args.rows.table).eq("batch", args.batch),
       )
       .unique();
     if (prior) {
@@ -72,8 +62,7 @@ export const put = internalMutation({
       .query("footballPublications")
       .withIndex("by_key", (q) => q.eq("key", "active"))
       .unique();
-    if (active?.publication === args.publication)
-      throw new ConvexError("PUBLICATION_IS_IMMUTABLE");
+    if (active?.publication === args.publication) throw new ConvexError("PUBLICATION_IS_IMMUTABLE");
     if (args.rows.table === "views") {
       let bytes = 0;
       for (const row of args.rows.items) {
@@ -93,8 +82,7 @@ export const put = internalMutation({
         const data = new Uint8Array(row.data);
         if (
           data.length < 18 ||
-          new DataView(row.data).getUint32(data.length - 4, true) !==
-            row.rawBytes
+          new DataView(row.data).getUint32(data.length - 4, true) !== row.rawBytes
         )
           throw new ConvexError("INVALID_COMPRESSED_SIZE");
         // Validate compressed content before it can become the active publication.
@@ -102,10 +90,8 @@ export const put = internalMutation({
         const actualHash = [...new Uint8Array(digest)]
           .map((b) => b.toString(16).padStart(2, "0"))
           .join("");
-        if (actualHash !== row.sha256)
-          throw new ConvexError("VIEW_HASH_MISMATCH");
-        if (gunzipSync(data).length !== row.rawBytes)
-          throw new ConvexError("INVALID_VIEW");
+        if (actualHash !== row.sha256) throw new ConvexError("VIEW_HASH_MISMATCH");
+        if (gunzipSync(data).length !== row.rawBytes) throw new ConvexError("INVALID_VIEW");
         const existing = await ctx.db
           .query("footballViews")
           .withIndex("by_publication_and_key", (q) =>
@@ -142,9 +128,7 @@ export const put = internalMutation({
 });
 export const progress = internalQuery({
   args: { publication: v.string(), table: tableValidator },
-  returns: v.array(
-    v.object({ batch: v.number(), sha256: v.string(), count: v.number() }),
-  ),
+  returns: v.array(v.object({ batch: v.number(), sha256: v.string(), count: v.number() })),
   handler: async (ctx, args) => {
     const rows = await ctx.db
       .query("footballImportBatches")
@@ -182,8 +166,7 @@ export const archive = internalMutation({
       )
       .unique();
     if (existing) {
-      if (existing.sha256 !== args.sha256)
-        throw new ConvexError("ARCHIVE_CHANGED");
+      if (existing.sha256 !== args.sha256) throw new ConvexError("ARCHIVE_CHANGED");
       return null;
     }
     await ctx.db.insert("footballArchives", args);
@@ -192,15 +175,11 @@ export const archive = internalMutation({
 });
 export const archives = internalQuery({
   args: { publication: v.string() },
-  returns: v.array(
-    v.object({ part: v.number(), sha256: v.string(), bytes: v.number() }),
-  ),
+  returns: v.array(v.object({ part: v.number(), sha256: v.string(), bytes: v.number() })),
   handler: async (ctx, args) => {
     const rows = await ctx.db
       .query("footballArchives")
-      .withIndex("by_publication_and_part", (q) =>
-        q.eq("publication", args.publication),
-      )
+      .withIndex("by_publication_and_part", (q) => q.eq("publication", args.publication))
       .take(1001);
     if (rows.length > 1000) throw new ConvexError("ARCHIVE_LIMIT");
     return rows.map(({ part, sha256, bytes }) => ({ part, sha256, bytes }));
@@ -239,14 +218,9 @@ export const publish = internalMutation({
     }
     const archives = await ctx.db
       .query("footballArchives")
-      .withIndex("by_publication_and_part", (q) =>
-        q.eq("publication", args.publication),
-      )
+      .withIndex("by_publication_and_part", (q) => q.eq("publication", args.publication))
       .take(1001);
-    if (
-      archives.length !== args.archiveParts ||
-      archives.some((a, i) => a.part !== i)
-    )
+    if (archives.length !== args.archiveParts || archives.some((a, i) => a.part !== i))
       throw new ConvexError("MISSING_ARCHIVE");
     const seasons = await ctx.db
       .query("footballViews")
@@ -306,9 +280,7 @@ export const prune = internalMutation({
       bytes = 0;
     for await (const row of ctx.db
       .query("footballViews")
-      .withIndex("by_publication_and_key", (q) =>
-        q.eq("publication", args.publication),
-      )) {
+      .withIndex("by_publication_and_key", (q) => q.eq("publication", args.publication))) {
       bytes += row.data.byteLength;
       await ctx.db.delete("footballViews", row._id);
       deleted++;
@@ -325,23 +297,17 @@ export const prune = internalMutation({
     }
     const aliases = await ctx.db
       .query("footballAliases")
-      .withIndex("by_publication_and_kind_and_alias", (q) =>
-        q.eq("publication", args.publication),
-      )
+      .withIndex("by_publication_and_kind_and_alias", (q) => q.eq("publication", args.publication))
       .take(200);
     if (aliases.length) {
-      for (const row of aliases)
-        await ctx.db.delete("footballAliases", row._id);
+      for (const row of aliases) await ctx.db.delete("footballAliases", row._id);
       return aliases.length;
     }
     const batches = await ctx.db
       .query("footballImportBatches")
-      .withIndex("by_publication_and_table_and_batch", (q) =>
-        q.eq("publication", args.publication),
-      )
+      .withIndex("by_publication_and_table_and_batch", (q) => q.eq("publication", args.publication))
       .take(200);
-    for (const row of batches)
-      await ctx.db.delete("footballImportBatches", row._id);
+    for (const row of batches) await ctx.db.delete("footballImportBatches", row._id);
     return batches.length;
   },
 });

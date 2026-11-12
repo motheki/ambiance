@@ -1,12 +1,7 @@
 import { expect, test } from "bun:test";
 import { atomic, createConnection } from "../../src/lib/motherduck";
 import { publishBatch } from "../../src/lib/football/ingest";
-import {
-  DDL,
-  MODELS,
-  ADDITIVE_KEYS,
-  VALIDATE_SQL,
-} from "../../src/lib/football/sql";
+import { DDL, MODELS, ADDITIVE_KEYS, VALIDATE_SQL } from "../../src/lib/football/sql";
 import { batch, fake } from "../fixtures/football-import";
 test("all bulk stages and checkpoint commit together", async () => {
   const f = fake();
@@ -14,9 +9,7 @@ test("all bulk stages and checkpoint commit together", async () => {
   expect(f.statements[0].sql).toBe("BEGIN TRANSACTION");
   expect(f.statements.at(-1)?.sql).toBe("COMMIT");
   expect(
-    f.statements.find((s) =>
-      s.sql.includes('INSERT INTO "my_db"."football_raw".documents'),
-    )?.sql,
+    f.statements.find((s) => s.sql.includes('INSERT INTO "my_db"."football_raw".documents'))?.sql,
   ).toContain("json_each");
   expect(f.statements.some((s) => s.sql.includes('"my_db"."nfl"'))).toBe(false);
 });
@@ -29,22 +22,16 @@ test("each stage failure rolls back, never retries or publishes checkpoint separ
     VALIDATE_SQL,
   ]) {
     const f = fake((sql) => sql.includes(fragment));
-    await expect(
-      atomic(f.client, () => publishBatch(f.client, batch(), 0)),
-    ).rejects.toThrow();
+    await expect(atomic(f.client, () => publishBatch(f.client, batch(), 0))).rejects.toThrow();
     expect(f.statements.at(-1)?.sql).toBe("ROLLBACK");
     expect(f.statements.some((s) => s.sql === "COMMIT")).toBe(false);
   }
 });
 test("unknown COMMIT outcome is not automatically retried or rolled back", async () => {
   const f = fake((sql) => sql === "COMMIT");
-  await expect(
-    atomic(f.client, () => publishBatch(f.client, batch(), 0)),
-  ).rejects.toThrow();
+  await expect(atomic(f.client, () => publishBatch(f.client, batch(), 0))).rejects.toThrow();
   expect(f.statements.at(-1)?.sql).toBe("COMMIT");
-  expect(
-    f.statements.filter((s) => s.sql === "BEGIN TRANSACTION"),
-  ).toHaveLength(1);
+  expect(f.statements.filter((s) => s.sql === "BEGIN TRANSACTION")).toHaveLength(1);
 });
 test("failed writer fence prevents raw or curated writes", async () => {
   const f = fake();
@@ -52,9 +39,7 @@ test("failed writer fence prevents raw or curated writes", async () => {
     f.statements.push({ sql });
     return { rows: [] };
   };
-  await expect(
-    atomic(f.client, () => publishBatch(f.client, batch(), 10)),
-  ).rejects.toThrow();
+  await expect(atomic(f.client, () => publishBatch(f.client, batch(), 10))).rejects.toThrow();
   expect(f.statements).toHaveLength(3);
 });
 test("connection boundary redacts raw driver failures and closes checkout", async () => {
@@ -88,21 +73,15 @@ test("publication SQL is bulk, season scoped, allowlisted and checkpointed last"
   await atomic(f.client, () => publishBatch(f.client, batch(), 0));
   expect(DDL.every((sql) => !sql.includes('"my_db"."nfl"'))).toBe(true);
   const inserts = f.statements.filter((s) => s.sql.startsWith("INSERT INTO"));
-  expect(
-    inserts.filter((s) => s.sql.includes("json_each")).length,
-  ).toBeGreaterThan(5);
+  expect(inserts.filter((s) => s.sql.includes("json_each")).length).toBeGreaterThan(5);
   for (const sql of MODELS.filter((s) => s.startsWith("DELETE FROM")))
     expect(sql).toContain("WHERE season=$1");
-  for (const s of f.statements.filter(
-    (s) => MODELS.includes(s.sql) && s.sql.includes("$1"),
-  ))
+  for (const s of f.statements.filter((s) => MODELS.includes(s.sql) && s.sql.includes("$1")))
     expect(s.values).toEqual([2025]);
   expect(ADDITIVE_KEYS).not.toContain("passerRating");
   expect(ADDITIVE_KEYS).not.toContain("yardsPerPassAttempt");
   expect(ADDITIVE_KEYS).not.toContain("completionPercentage");
-  const checkpoint = f.statements.findIndex((s) =>
-    s.sql.includes("checkpoints ("),
-  );
+  const checkpoint = f.statements.findIndex((s) => s.sql.includes("checkpoints ("));
   const validate = f.statements.findIndex((s) => s.sql === VALIDATE_SQL);
   expect(checkpoint).toBeGreaterThan(0);
   expect(validate).toBeGreaterThan(checkpoint);

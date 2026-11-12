@@ -16,13 +16,8 @@ const { values } = parseArgs({
     directory: { type: "string", default: "data/convex-refresh" },
   },
 });
-if (
-  values.publish &&
-  (!values.deployment || values["confirm-deployment"] !== values.deployment)
-)
-  throw new Error(
-    "Publishing requires --deployment and matching --confirm-deployment",
-  );
+if (values.publish && (!values.deployment || values["confirm-deployment"] !== values.deployment))
+  throw new Error("Publishing requires --deployment and matching --confirm-deployment");
 const inventory = await discover();
 if (!values.publish) {
   console.log(JSON.stringify(inventory, null, 2));
@@ -39,9 +34,7 @@ const snapshot = resolve(directory, "my_db.duckdb");
 const db = await connectLocal(snapshot);
 let receipt;
 try {
-  receipt = await withStableInventory(inventory, (current) =>
-    refresh(db, current, true),
-  );
+  receipt = await withStableInventory(inventory, (current) => refresh(db, current, true));
 } finally {
   db.close();
 }
@@ -62,22 +55,13 @@ async function run(script: string, args: string[]) {
 }
 const exported = resolve(directory, "export");
 await run("export", [snapshot, receiptPath, exported]);
-await run("load", [
-  exported,
-  values.deployment!,
-  `--confirm=${values.deployment}`,
-]);
+await run("load", [exported, values.deployment!, `--confirm=${values.deployment}`]);
 await run("verify", [snapshot, exported, values.deployment!]);
 
 // Only reclaim the former serving publication after end-to-end parity passes.
 // The current snapshot can recreate it; private source archives are never pruned.
-if (
-  previous &&
-  previous !== (await client.query(internal.migration.active, {}))
-) {
-  while (
-    await client.mutation(internal.migration.prune, { publication: previous })
-  ) {
+if (previous && previous !== (await client.query(internal.migration.active, {}))) {
+  while (await client.mutation(internal.migration.prune, { publication: previous })) {
     /* bounded server batches */
   }
   console.log("Retired previous serving projections after verification");

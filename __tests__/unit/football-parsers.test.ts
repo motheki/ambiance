@@ -14,9 +14,7 @@ describe("direct ESPN parsing", () => {
     const g = parseSummary(summary(), 2025, 2, "401");
     expect(g.game.week).toBe(1);
     expect(g.playerStats).toHaveLength(1);
-    expect(
-      g.playerStats[0].metrics.find((m) => m.key === "completions")?.value,
-    ).toBe(20);
+    expect(g.playerStats[0].metrics.find((m) => m.key === "completions")?.value).toBe(20);
     expect(g.playerStats[0].player.rating).toBeNull();
     expect(g.teams[0].color).toBe("#004c54");
     expect(g.plays).toHaveLength(1);
@@ -27,9 +25,7 @@ describe("direct ESPN parsing", () => {
     delete (body as { drives?: unknown }).drives;
     const g = parseSummary(body, 1999, 2, "190913007");
     expect(g.plays).toEqual([]);
-    expect(g.validations.some((v) => v.code === "PLAYS_UNAVAILABLE")).toBe(
-      true,
-    );
+    expect(g.validations.some((v) => v.code === "PLAYS_UNAVAILABLE")).toBe(true);
   });
   test("reject identity, season, stat alignment and duplicate keys", () => {
     expect(() => parseSummary(summary(), 2025, 2, "999")).toThrow();
@@ -56,9 +52,7 @@ describe("direct ESPN parsing", () => {
   test("same-provider disagreements are explicitly identified", () => {
     const s = summary();
     s.boxscore.teams[0].statistics[0].value = 100;
-    expect(parseSummary(s, 2025, 2, "401").validations[0].code).toBe(
-      "RUSHING_TOTAL_DISAGREEMENT",
-    );
+    expect(parseSummary(s, 2025, 2, "401").validations[0].code).toBe("RUSHING_TOTAL_DISAGREEMENT");
   });
   test("core categorized season stats retain category and source values", () => {
     expect(

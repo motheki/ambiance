@@ -11,9 +11,7 @@ export const metadata: Metadata = {
   description:
     "Explore NFL players, teams, and games. Season statistics, game details, and career trends from available public records.",
 };
-export default function RootLayout({
-  children,
-}: Readonly<{ children: React.ReactNode }>) {
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" className={cn("font-sans", geist.variable)}>
       <body className="min-h-screen font-sans">

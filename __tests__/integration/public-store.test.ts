@@ -14,12 +14,8 @@ function harness(options: { ready?: boolean; tooMany?: boolean } = {}) {
         throw new Error(`Serving attempted a write: ${sql}`);
       if (sql.includes("duckdb_tables()"))
         return { rows: [{ count: options.ready === false ? 0 : 1 }] };
-      if (sql.startsWith("SELECT DISTINCT season"))
-        return { rows: [{ season: 2025 }] };
-      if (
-        sql.startsWith("SELECT payload") &&
-        sql.includes('"football_analytics".players')
-      ) {
+      if (sql.startsWith("SELECT DISTINCT season")) return { rows: [{ season: 2025 }] };
+      if (sql.startsWith("SELECT payload") && sql.includes('"football_analytics".players')) {
         return {
           rows: Array.from({ length: options.tooMany ? 4001 : 1 }, () => ({
             payload: JSON.stringify({
@@ -33,8 +29,7 @@ function harness(options: { ready?: boolean; tooMany?: boolean } = {}) {
           })),
         };
       }
-      if (sql.startsWith("SELECT count(*) AS total"))
-        return { rows: [{ total: 1 }] };
+      if (sql.startsWith("SELECT count(*) AS total")) return { rows: [{ total: 1 }] };
       if (sql.includes("max(observed_at)"))
         return { rows: [{ updated_at: "2025-10-01T00:00:00Z" }] };
       return { rows: [] };
@@ -57,9 +52,7 @@ test("an empty warehouse is a read-only absence, not fabricated data or automati
     total: 0,
     hasMore: false,
   });
-  expect(
-    h.calls.every(({ sql }) => /^(SELECT|BEGIN TRANSACTION|COMMIT)/.test(sql)),
-  ).toBe(true);
+  expect(h.calls.every(({ sql }) => /^(SELECT|BEGIN TRANSACTION|COMMIT)/.test(sql))).toBe(true);
   expect(h.client.end).toHaveBeenCalledTimes(3);
 });
 test("attribution inventory groups receipts without fetching player or game payloads", async () => {
@@ -160,17 +153,15 @@ test("invalid seasons and ESPN identities cannot open a database connection", as
   await expect(h.store.getGameProfile("../../secret")).rejects.toMatchObject({
     status: 400,
   });
-  await expect(
-    h.store.searchPlayers({ query: "x", limit: 0 }),
-  ).rejects.toMatchObject({ status: 400 });
+  await expect(h.store.searchPlayers({ query: "x", limit: 0 })).rejects.toMatchObject({
+    status: 400,
+  });
   expect(h.factory).not.toHaveBeenCalled();
 });
 test("missing selected season remains absent and never falls back to a different year", async () => {
   const h = harness();
   expect(await h.store.getDataset(2024)).toBeNull();
-  expect(h.calls.some(({ sql }) => sql.startsWith("SELECT payload"))).toBe(
-    false,
-  );
+  expect(h.calls.some(({ sql }) => sql.startsWith("SELECT payload"))).toBe(false);
 });
 test("oversized public projection fails closed and rolls back the read transaction", async () => {
   const h = harness({ tooMany: true });

@@ -10,13 +10,7 @@ import { number, type TrendPoint } from "@/components/nfl-ui";
 const config = {
   value: { label: "Value", color: "var(--team-chart)" },
 } satisfies ChartConfig;
-export default function NflTrendChart({
-  points,
-  label,
-}: {
-  points: TrendPoint[];
-  label: string;
-}) {
+export default function NflTrendChart({ points, label }: { points: TrendPoint[]; label: string }) {
   return (
     <ChartContainer
       config={{ value: { ...config.value, label } }}
@@ -30,18 +24,8 @@ export default function NflTrendChart({
         margin={{ left: 0, right: 16, top: 16, bottom: 8 }}
       >
         <CartesianGrid vertical={false} />
-        <XAxis
-          dataKey="label"
-          tickLine={false}
-          axisLine={false}
-          minTickGap={24}
-        />
-        <YAxis
-          tickLine={false}
-          axisLine={false}
-          width={56}
-          tickFormatter={number}
-        />
+        <XAxis dataKey="label" tickLine={false} axisLine={false} minTickGap={24} />
+        <YAxis tickLine={false} axisLine={false} width={56} tickFormatter={number} />
         <ChartTooltip content={<ChartTooltipContent />} />
         <Line
           dataKey="value"

@@ -1,8 +1,5 @@
 import type { FootballMetric, NflGame, NflPlayer } from "@/lib/nfl-types";
-import {
-  positionGroup,
-  relevantMetrics,
-} from "@/lib/football/position-metrics";
+import { positionGroup, relevantMetrics } from "@/lib/football/position-metrics";
 
 // Rank familiar counting statistics before specialist rates and measurements.
 const commonKeys = [
@@ -66,19 +63,13 @@ const advancedKeys = [
   "pfr_defensive_cmp_percent",
   "pfr_defensive_rat",
 ];
-const ranks = new Map(
-  [...commonKeys, ...advancedKeys].map((key, index) => [key, index]),
-);
+const ranks = new Map([...commonKeys, ...advancedKeys].map((key, index) => [key, index]));
 
-export function orderMetrics(
-  metrics: FootballMetric[],
-  position?: string,
-): FootballMetric[] {
+export function orderMetrics(metrics: FootballMetric[], position?: string): FootballMetric[] {
   const group = positionGroup(position);
   const roleRank = (metric: FootballMetric) =>
     (group === "WR" || group === "TE") &&
-    (metric.category.endsWith("receiving") ||
-      /^(?:receiv|reception|target)/.test(metric.key))
+    (metric.category.endsWith("receiving") || /^(?:receiv|reception|target)/.test(metric.key))
       ? -1
       : 0;
   return [...metrics].sort(
@@ -89,14 +80,10 @@ export function orderMetrics(
   );
 }
 
-export function advancedMetrics(
-  metrics: FootballMetric[],
-  position?: string,
-): FootballMetric[] {
+export function advancedMetrics(metrics: FootballMetric[], position?: string): FootballMetric[] {
   return orderMetrics(
     relevantMetrics(metrics, position).filter(
-      (metric) =>
-        /^(?:ngs|pfr)_/.test(metric.category) && metric.value !== null,
+      (metric) => /^(?:ngs|pfr)_/.test(metric.category) && metric.value !== null,
     ),
     position,
   );
@@ -110,8 +97,7 @@ const roleRank = (player: NflPlayer) => {
 function involvement(player: NflPlayer): number {
   const group = positionGroup(player.position);
   if (group === "QB") return player.passingYards ?? 0;
-  if (group === "RB")
-    return (player.rushingYards ?? 0) + (player.receivingYards ?? 0);
+  if (group === "RB") return (player.rushingYards ?? 0) + (player.receivingYards ?? 0);
   if (group === "WR" || group === "TE") return player.receivingYards ?? 0;
   const preferred =
     group === "DEF"
@@ -124,9 +110,7 @@ function involvement(player: NflPlayer): number {
             ? ["offenseSnaps"]
             : ["specialTeamsSnaps"];
   for (const key of preferred) {
-    const value = player.summaryMetrics?.find(
-      (metric) => metric.key === key,
-    )?.value;
+    const value = player.summaryMetrics?.find((metric) => metric.key === key)?.value;
     if (value !== null && value !== undefined) return value;
   }
   return player.games ?? 0;

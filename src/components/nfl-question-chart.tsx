@@ -2,11 +2,7 @@
 
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import { number } from "@/components/nfl-ui";
-import {
-  ChartContainer,
-  ChartTooltip,
-  ChartTooltipContent,
-} from "@/components/ui/chart";
+import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 
 export default function QuestionChart({
   rows,
@@ -29,12 +25,7 @@ export default function QuestionChart({
         margin={{ left: 0, right: 24, top: 4, bottom: 4 }}
       >
         <CartesianGrid horizontal={false} />
-        <XAxis
-          type="number"
-          tickLine={false}
-          axisLine={false}
-          tickFormatter={number}
-        />
+        <XAxis type="number" tickLine={false} axisLine={false} tickFormatter={number} />
         <YAxis
           dataKey="name"
           type="category"
@@ -44,12 +35,7 @@ export default function QuestionChart({
           tick={{ fontSize: 11 }}
         />
         <ChartTooltip content={<ChartTooltipContent />} />
-        <Bar
-          dataKey="value"
-          fill="var(--color-value)"
-          radius={4}
-          isAnimationActive={false}
-        />
+        <Bar dataKey="value" fill="var(--color-value)" radius={4} isAnimationActive={false} />
       </BarChart>
     </ChartContainer>
   );

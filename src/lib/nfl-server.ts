@@ -48,10 +48,7 @@ async function directory(season: number | undefined, kind: "teams" | "games") {
   return store.getDirectory(season, kind);
 }
 const requestDirectory = cache(directory);
-export async function getNflDirectory(
-  season?: number,
-  kind: "teams" | "games" = "games",
-) {
+export async function getNflDirectory(season?: number, kind: "teams" | "games" = "games") {
   return requestDirectory(seasonArg(season), kind);
 }
 export async function getAvailableSeasons() {

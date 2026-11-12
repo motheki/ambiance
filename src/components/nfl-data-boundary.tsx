@@ -20,11 +20,7 @@ export async function readSeason(searchParams: NflPageProps["searchParams"]) {
     notFound();
   }
 }
-export function NflUnavailable({
-  title = "Statistics unavailable",
-}: {
-  title?: string;
-}) {
+export function NflUnavailable({ title = "Statistics unavailable" }: { title?: string }) {
   return (
     <section className="flex flex-col gap-6" data-testid="nfl-data-error">
       <PageHeading title={title} />

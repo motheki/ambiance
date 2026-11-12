@@ -55,10 +55,7 @@ function ActiveNavigation() {
 
 export function SiteHeader() {
   return (
-    <header
-      style={{ viewTransitionName: "site-header" }}
-      className="border-b bg-background/80"
-    >
+    <header style={{ viewTransitionName: "site-header" }} className="border-b bg-background/80">
       <a
         href="#main-content"
         className="sr-only z-50 rounded bg-primary p-3 text-primary-foreground focus:not-sr-only focus:absolute"

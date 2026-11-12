@@ -106,12 +106,7 @@ export const summary = (id = "401", year = 2025) => ({
     ],
   },
 });
-export const page = (
-  ids: string[],
-  count = ids.length,
-  pageIndex = 1,
-  pageSize = 100,
-) => ({
+export const page = (ids: string[], count = ids.length, pageIndex = 1, pageSize = 100) => ({
   count,
   pageIndex,
   pageSize,

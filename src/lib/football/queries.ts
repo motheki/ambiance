@@ -8,8 +8,7 @@ export function normalizePlayerSearch(input: PlayerSearchInput) {
     typeof input.query !== "string" ||
     input.query.length > 128 ||
     Object.keys(input).some(
-      (k) =>
-        !["query", "season", "team", "position", "limit", "offset"].includes(k),
+      (k) => !["query", "season", "team", "position", "limit", "offset"].includes(k),
     )
   )
     throw new NflError("INVALID_SEARCH", 400);
@@ -42,10 +41,7 @@ export function normalizePlayerSearch(input: PlayerSearchInput) {
     offset,
   };
 }
-export function playerSearchPlan(
-  input: ReturnType<typeof normalizePlayerSearch>,
-  season: number,
-) {
+export function playerSearchPlan(input: ReturnType<typeof normalizePlayerSearch>, season: number) {
   const compactName = "regexp_replace(name_key,'[^a-z0-9]','','g')";
   const compactQuery = "regexp_replace($2::VARCHAR,'[^a-z0-9]','','g')";
   const filter = `season=$1 AND ($2::VARCHAR='' OR contains(name_key,$2) OR (${compactQuery}<>'' AND contains(${compactName},${compactQuery}))) AND ($3::VARCHAR IS NULL OR team_id=$3) AND ($4::VARCHAR IS NULL OR position=$4)`;

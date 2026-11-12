@@ -1,9 +1,5 @@
 import { expect, test } from "bun:test";
-import {
-  connectionConfig,
-  isConfigured,
-  isWriteConflict,
-} from "../../src/lib/motherduck";
+import { connectionConfig, isConfigured, isWriteConflict } from "../../src/lib/motherduck";
 import { environment } from "../fixtures/environment";
 
 test("configuration requires an explicit MotherDuck destination and verified TLS", () => {
@@ -37,9 +33,7 @@ test.each([
   "http://pg.us-east-1-aws.motherduck.com",
   "localhost",
 ])("rejects host %s", (host) => {
-  expect(isConfigured({ ...environment, AMBIANCE_MOTHERDUCK_HOST: host })).toBe(
-    false,
-  );
+  expect(isConfigured({ ...environment, AMBIANCE_MOTHERDUCK_HOST: host })).toBe(false);
 });
 test.each(["", 'x"; DROP TABLE x', "x.y", "x y", "1name", "a".repeat(129)])(
   "rejects database %s",
@@ -62,14 +56,8 @@ test("empty token cannot fall back to inherited PG credentials", () => {
   ).toBe(false);
 });
 test("write conflicts are classified without treating transport failures as retryable", () => {
-  for (const code of ["40001", "40P01", "23505"])
-    expect(isWriteConflict({ code })).toBe(true);
+  for (const code of ["40001", "40P01", "23505"]) expect(isWriteConflict({ code })).toBe(true);
   expect(isWriteConflict(new Error("Conflict on update!"))).toBe(true);
-  for (const error of [
-    null,
-    "40001",
-    new Error("socket reset"),
-    { code: "08P01" },
-  ])
+  for (const error of [null, "40001", new Error("socket reset"), { code: "08P01" }])
     expect(isWriteConflict(error)).toBe(false);
 });

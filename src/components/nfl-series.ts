@@ -22,10 +22,7 @@ export function playerMetrics(
 ): FootballMetric[] {
   const summary = relevantMetrics(
     fields
-      .filter(
-        ([key]) =>
-          typeof player[key] === "number" && Number.isFinite(player[key]),
-      )
+      .filter(([key]) => typeof player[key] === "number" && Number.isFinite(player[key]))
       .map(([key, label]) => ({
         category: "regular",
         key,
@@ -46,17 +43,12 @@ export function playerMetrics(
     ...relevantMetrics(details, player.position)
       .filter(
         (metric) =>
-          metric.key !== "games" &&
-          !metric.category.startsWith("season:") &&
-          metric.value !== null,
+          metric.key !== "games" && !metric.category.startsWith("season:") && metric.value !== null,
       )
       .sort((a, b) => rank(a) - rank(b)),
   ].slice(0, 8);
 }
-export function careerSeries(
-  stats: NflPlayer[],
-  position?: string,
-): TrendSeries[] {
+export function careerSeries(stats: NflPlayer[], position?: string): TrendSeries[] {
   const sorted = [...stats].sort((a, b) => a.season - b.season);
   const allowed = new Set(
     relevantMetrics(
@@ -78,21 +70,12 @@ export function careerSeries(
       points: sorted.map((p) => ({ label: String(p.season), value: p[key] })),
     }));
 }
-export function metricSeries(
-  rows: { label: string; metrics: FootballMetric[] }[],
-): TrendSeries[] {
+export function metricSeries(rows: { label: string; metrics: FootballMetric[] }[]): TrendSeries[] {
   const known = new Map<string, FootballMetric>();
-  rows.forEach((r) =>
-    r.metrics.forEach((m) => known.set(`${m.category}:${m.key}`, m)),
-  );
+  rows.forEach((r) => r.metrics.forEach((m) => known.set(`${m.category}:${m.key}`, m)));
   const indexed = rows.map(
     (row) =>
-      new Map(
-        row.metrics.map((metric) => [
-          `${metric.category}:${metric.key}`,
-          metric.value,
-        ]),
-      ),
+      new Map(row.metrics.map((metric) => [`${metric.category}:${metric.key}`, metric.value])),
   );
   return orderMetrics([...known.values()]).map((metric) => ({
     key: `${metric.category}:${metric.key}`,
@@ -103,10 +86,7 @@ export function metricSeries(
     })),
   }));
 }
-export function playerGameSeries(
-  profile: PlayerProfile,
-  recent = false,
-): TrendSeries[] {
+export function playerGameSeries(profile: PlayerProfile, recent = false): TrendSeries[] {
   const rows = [...(profile.gameStats ?? [])].sort(
     (a, b) => a.date.localeCompare(b.date) || a.gameId.localeCompare(b.gameId),
   );
@@ -115,9 +95,7 @@ export function playerGameSeries(
     (recent ? rows.slice(-5) : rows).map((row) => {
       const game = games.get(row.gameId);
       return {
-        label: game
-          ? `${game.seasonType} W${game.week}`
-          : row.date.slice(0, 10),
+        label: game ? `${game.seasonType} W${game.week}` : row.date.slice(0, 10),
         metrics: relevantMetrics(row.metrics, profile.player?.position),
       };
     }),

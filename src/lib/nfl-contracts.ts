@@ -1,23 +1,16 @@
-import type {
-  FootballMetric,
-  NflPlayer,
-  PlayerSearchResult,
-} from "./nfl-types";
+import type { FootballMetric, NflPlayer, PlayerSearchResult } from "./nfl-types";
 import { isFootballId } from "./football/ids";
 
 const record = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 const nullableNumber = (value: unknown) =>
   value === null || (typeof value === "number" && Number.isFinite(value));
-const nullableString = (value: unknown) =>
-  value === null || typeof value === "string";
+const nullableString = (value: unknown) => value === null || typeof value === "string";
 
 export function isFootballMetric(value: unknown): value is FootballMetric {
   return (
     record(value) &&
-    ["category", "key", "label"].every(
-      (key) => typeof value[key] === "string",
-    ) &&
+    ["category", "key", "label"].every((key) => typeof value[key] === "string") &&
     nullableNumber(value.value) &&
     nullableString(value.displayValue)
   );
@@ -59,9 +52,7 @@ function isPlayer(value: unknown): value is NflPlayer {
 }
 
 /** Validate the browser boundary before malformed records reach tables/charts. */
-export function isPlayerSearchResult(
-  value: unknown,
-): value is PlayerSearchResult {
+export function isPlayerSearchResult(value: unknown): value is PlayerSearchResult {
   return (
     record(value) &&
     Array.isArray(value.players) &&

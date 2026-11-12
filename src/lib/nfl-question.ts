@@ -15,15 +15,8 @@ import {
   metricFor,
   type ParsedNflQuestion,
 } from "./nfl-question-parser";
-export {
-  parseNflQuestion,
-  NflQuestionError,
-  type ParsedNflQuestion,
-} from "./nfl-question-parser";
-import type {
-  NflQuestionResult,
-  QuestionPlayerMatch,
-} from "./nfl-question-types";
+export { parseNflQuestion, NflQuestionError, type ParsedNflQuestion } from "./nfl-question-parser";
+import type { NflQuestionResult, QuestionPlayerMatch } from "./nfl-question-types";
 
 const compactName = (name: string) =>
   name
@@ -46,16 +39,11 @@ function observationSql(metric: QuestionMetric, parsed: ParsedNflQuestion) {
     : `SELECT player_id,season,key,value FROM ${ANALYTICS}.player_metrics WHERE ($1::INTEGER IS NULL OR season=$1) AND season_type=$2 AND category='${metric.category}' AND key IN (${keys})`;
   return `SELECT player_id,max(season) AS season,${value} AS value FROM (${source}) GROUP BY player_id${parsed.career ? "" : ",season"}${metric.denominator && !parsed.playerName ? ` HAVING sum(value) FILTER(WHERE key='${metric.denominator}')>=${metric.minimumSamples ?? 1}` : ""}`;
 }
-export function nflQuestionPlan(
-  parsed: ParsedNflQuestion,
-  season: number,
-  playerIds?: string[],
-) {
+export function nflQuestionPlan(parsed: ParsedNflQuestion, season: number, playerIds?: string[]) {
   const metric = metricFor(parsed);
   const scopeSeason = parsed.career ? null : validateNflSeason(season);
   const limit = parsed.limit ?? 10;
-  if (!Number.isInteger(limit) || limit < 1 || limit > 50)
-    throw new NflQuestionError();
+  if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw new NflQuestionError();
   const direction = parsed.direction === "asc" ? "ASC" : "DESC";
   const ids = playerIds ?? [];
   const idFilter = ids.length
@@ -68,11 +56,7 @@ export function nflQuestionPlan(
     parsed.seasonType === "POST" ? 3 : 2,
     parsed.position ?? null,
     parsed.team ?? null,
-    ...(ids.length
-      ? ids
-      : parsed.playerName
-        ? [compactName(parsed.playerName)]
-        : []),
+    ...(ids.length ? ids : parsed.playerName ? [compactName(parsed.playerName)] : []),
   ];
   const perGame = parsed.perGame
     ? `LEFT JOIN (SELECT player_id,count(DISTINCT game_id) AS games FROM ${STAGE}.game_players gp WHERE ($1::INTEGER IS NULL OR season=$1) AND season_type=$2 AND ($4::VARCHAR IS NULL OR team_id IN (SELECT id FROM ${STAGE}.teams WHERE season=$1 AND upper(payload->>'abbreviation')=$4)) GROUP BY player_id) a ON a.player_id=o.player_id`
@@ -131,40 +115,25 @@ export function createNflQuestionStore(
     return operation((client, database) => {
       if (database !== "my_db") throw new NflError("INVALID_DATABASE");
       return atomic(client, async () => {
-        const names =
-          parsed.playerNames ?? (parsed.playerName ? [parsed.playerName] : []);
+        const names = parsed.playerNames ?? (parsed.playerName ? [parsed.playerName] : []);
         const matches: QuestionPlayerMatch[] = [];
         let ambiguous = false;
-        for (const name of names.length
-          ? names
-          : parsed.discovery
-            ? [null]
-            : []) {
+        for (const name of names.length ? names : parsed.discovery ? [null] : []) {
           let found = await findPlayers(
             client,
             parsed,
             name,
-            parsed.explicitSeason || (!name && parsed.discovery)
-              ? parsed.season
-              : undefined,
+            parsed.explicitSeason || (!name && parsed.discovery) ? parsed.season : undefined,
           );
           // Selected app season narrows ambiguous surnames, without hiding retired players.
-          if (
-            !parsed.explicitSeason &&
-            parsed.season !== undefined &&
-            found.length > 1
-          ) {
-            const current = found.filter(
-              (player) => player.season === parsed.season,
-            );
+          if (!parsed.explicitSeason && parsed.season !== undefined && found.length > 1) {
+            const current = found.filter((player) => player.season === parsed.season);
             if (current.length) found = current;
           }
           if (!parsed.discovery && found.length > 1) {
             const category = metricFor(parsed).category;
             const positions =
-              category === "passing" ||
-              category === "ngs_passing" ||
-              category === "pfr_passing"
+              category === "passing" || category === "ngs_passing" || category === "pfr_passing"
                 ? ["QB"]
                 : category === "kicking"
                   ? ["K", "PK"]
@@ -172,23 +141,17 @@ export function createNflQuestionStore(
                     ? ["P"]
                     : [];
             if (positions.length)
-              found = found.filter((player) =>
-                positions.includes(player.position),
-              );
+              found = found.filter((player) => positions.includes(player.position));
           }
           if (!parsed.discovery && found.length !== 1) ambiguous = true;
           for (const player of found)
-            if (!matches.some((match) => match.playerId === player.playerId))
-              matches.push(player);
+            if (!matches.some((match) => match.playerId === player.playerId)) matches.push(player);
         }
         if (parsed.discovery || ambiguous)
           return {
             kind: "players",
             title: ambiguous ? "Choose a player" : "Player matches",
-            season:
-              parsed.season ??
-              matches[0]?.season ??
-              new Date().getUTCFullYear(),
+            season: parsed.season ?? matches[0]?.season ?? new Date().getUTCFullYear(),
             metric: parsed.metric,
             rows: [],
             sources: [],
@@ -219,10 +182,7 @@ export function createNflQuestionStore(
         }
         const metric = metricFor(parsed);
         let season = parsed.season;
-        if (
-          !parsed.explicitSeason &&
-          (season === undefined || matches.length)
-        ) {
+        if (!parsed.explicitSeason && (season === undefined || matches.length)) {
           const source =
             metric.source === "enrichment"
               ? `SELECT e.player_id,e.season FROM ${ANALYTICS}.player_enrichment e,json_each(e.metrics) j WHERE (j.value->>'key')='${metric.observedKey}' AND isfinite(try_cast(j.value->>'value' AS DOUBLE))`
@@ -259,14 +219,11 @@ export function createNflQuestionStore(
           )
         ).rows[0]?.sources;
         const sources =
-          typeof provenance === "string"
-            ? JSON.parse(provenance)
-            : (provenance ?? []);
+          typeof provenance === "string" ? JSON.parse(provenance) : (provenance ?? []);
         const rows = resultRows.map((row) => ({
           playerId: String(row.id),
           name: String(row.name),
-          team:
-            parsed.team ?? (row.team_id == null ? null : String(row.team_id)),
+          team: parsed.team ?? (row.team_id == null ? null : String(row.team_id)),
           position: String(row.position ?? "UNK"),
           season: Number(row.season ?? season),
           value: Number(row.value),
@@ -281,9 +238,7 @@ export function createNflQuestionStore(
             ? ` Minimum ${metric.minimumSamples} ${metric.denominator === "receptions" ? "receptions" : "attempts"}.`
             : "";
         const fallback =
-          !parsed.career &&
-          parsed.season !== undefined &&
-          parsed.season !== season
+          !parsed.career && parsed.season !== undefined && parsed.season !== season
             ? `No matching observation in ${parsed.season}; showing the latest matching season, ${season}. `
             : "";
         return {

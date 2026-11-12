@@ -70,13 +70,7 @@ const TEAMS: Record<string, string[]> = {
   SF: ["san francisco 49ers", "49ers", "niners"],
   TB: ["tampa bay buccaneers", "buccaneers", "bucs"],
   TEN: ["tennessee titans", "titans"],
-  WAS: [
-    "washington commanders",
-    "commanders",
-    "washington football team",
-    "redskins",
-    "wsh",
-  ],
+  WAS: ["washington commanders", "commanders", "washington football team", "redskins", "wsh"],
 };
 const POSITIONS: Record<string, string> = {
   quarterbacks: "QB",
@@ -114,10 +108,7 @@ const validName = (name: string) =>
     name,
   );
 
-export function parseNflQuestion(
-  question: string,
-  defaultSeason?: number,
-): ParsedNflQuestion {
+export function parseNflQuestion(question: string, defaultSeason?: number): ParsedNflQuestion {
   if (typeof question !== "string" || question.length > 200 || !question.trim())
     throw new NflQuestionError();
   if (defaultSeason !== undefined) validateNflSeason(defaultSeason);
@@ -161,9 +152,7 @@ export function parseNflQuestion(
     season = validateNflSeason(Number(years[0]));
     text = clean(
       text.replace(
-        new RegExp(
-          `(?:(?:in|for|during|from) (?:the )?)?\\b${years[0]}\\b(?: season)?`,
-        ),
+        new RegExp(`(?:(?:in|for|during|from) (?:the )?)?\\b${years[0]}\\b(?: season)?`),
         " ",
       ),
     );
@@ -174,30 +163,17 @@ export function parseNflQuestion(
       "CONFLICTING_SCOPE",
       "Choose either career totals or a single season.",
     );
-  text = clean(
-    text.replace(/\b(career|all[- ]time|regular[- ]season)\b/g, " "),
-  );
-  const seasonType = /\b(playoffs?|postseason|post-season)\b/.test(text)
-    ? "POST"
-    : "REG";
+  text = clean(text.replace(/\b(career|all[- ]time|regular[- ]season)\b/g, " "));
+  const seasonType = /\b(playoffs?|postseason|post-season)\b/.test(text) ? "POST" : "REG";
   text = clean(text.replace(/\b(playoffs?|postseason|post-season)\b/g, " "));
   const perGame = /\bper game\b/.test(text);
   text = clean(text.replace(/\bper game\b/g, " "));
-  const matched = vocabulary.find(({ alias }) =>
-    new RegExp(`\\b${escaped(alias)}\\b`).test(text),
-  );
+  const matched = vocabulary.find(({ alias }) => new RegExp(`\\b${escaped(alias)}\\b`).test(text));
   let metric = matched?.metric;
-  const ambiguousInterceptions =
-    matched?.alias === "interceptions" || matched?.alias === "picks";
+  const ambiguousInterceptions = matched?.alias === "interceptions" || matched?.alias === "picks";
   if (matched)
-    text = clean(
-      text.replace(new RegExp(`\\b${escaped(matched.alias)}\\b`), " @metric "),
-    );
-  if (
-    vocabulary.some(({ alias }) =>
-      new RegExp(`\\b${escaped(alias)}\\b`).test(text),
-    )
-  )
+    text = clean(text.replace(new RegExp(`\\b${escaped(matched.alias)}\\b`), " @metric "));
+  if (vocabulary.some(({ alias }) => new RegExp(`\\b${escaped(alias)}\\b`).test(text)))
     throw new NflQuestionError(
       "MULTIPLE_METRICS",
       "Compare players using one statistic at a time.",
@@ -212,10 +188,7 @@ export function parseNflQuestion(
       );
       if (pattern.test(text)) {
         if (team && team !== abbreviation)
-          throw new NflQuestionError(
-            "MULTIPLE_TEAMS",
-            "Choose one team for a leaderboard.",
-          );
+          throw new NflQuestionError("MULTIPLE_TEAMS", "Choose one team for a leaderboard.");
         team = abbreviation;
         text = clean(text.replace(pattern, " "));
         break;
@@ -227,10 +200,7 @@ export function parseNflQuestion(
     const pattern = new RegExp(`\\b(?:among |for )?${escaped(alias)}\\b`);
     if (pattern.test(text)) {
       if (position && position !== code)
-        throw new NflQuestionError(
-          "MULTIPLE_POSITIONS",
-          "Choose one position for a leaderboard.",
-        );
+        throw new NflQuestionError("MULTIPLE_POSITIONS", "Choose one position for a leaderboard.");
       position = code;
       text = clean(text.replace(pattern, " "));
     }
@@ -238,16 +208,10 @@ export function parseNflQuestion(
   const limitMatch = text.match(/\btop (\d{1,3})\b/);
   const limit = limitMatch ? Number(limitMatch[1]) : 10;
   if (limit < 1 || limit > 50)
-    throw new NflQuestionError(
-      "INVALID_LIMIT",
-      "Ask for between 1 and 50 players.",
-    );
+    throw new NflQuestionError("INVALID_LIMIT", "Ask for between 1 and 50 players.");
   text = text.replace(/\btop \d{1,3}\b/, "top");
   const direction = /\b(fewest|lowest|least)\b/.test(text) ? "asc" : "desc";
-  if (
-    metric?.source === "enrichment" &&
-    (career || perGame || seasonType === "POST" || team)
-  )
+  if (metric?.source === "enrichment" && (career || perGame || seasonType === "POST" || team))
     throw new NflQuestionError(
       "UNSUPPORTED_STAT_SCOPE",
       "Advanced statistics are available as single regular-season observations, without team, career, or per-game aggregation.",
@@ -269,9 +233,7 @@ export function parseNflQuestion(
     ),
   );
   text = clean(
-    text
-      .replace(/^what (?:are|were|is|was) (?:the )?/, "")
-      .replace(/^how (?:many|much) /, ""),
+    text.replace(/^what (?:are|were|is|was) (?:the )?/, "").replace(/^how (?:many|much) /, ""),
   );
   const leaderPattern =
     /^(?:(?:who (?:had|has)(?: the)? (?:most|fewest|least|highest|lowest)|who led(?: the nfl)? in|(?:the )?(?:top|most|fewest|least|highest|lowest)|(?:the )?leaders? (?:in|for)) )?@metric(?: leaders?| leaderboard| rankings?)?$/;
@@ -297,29 +259,20 @@ export function parseNflQuestion(
   text = clean(
     text
       .replace(/^compare /, "")
-      .replace(
-        /^(?:@metric (?:did|does) )(.+?) (?:have|record|gain|throw|get|score)$/,
-        "$1",
-      )
+      .replace(/^(?:@metric (?:did|does) )(.+?) (?:have|record|gain|throw|get|score)$/, "$1")
       .replace(/^@metric (?:for|by|of) /, "")
       .replace(/(?:'s|')? @metric$/, "")
       .replace(/^@metric /, "")
       .replace(/ (?:in|for) @metric$/, ""),
   );
   if (!metric) {
-    if (career || perGame || seasonType === "POST")
-      throw new NflQuestionError();
+    if (career || perGame || seasonType === "POST") throw new NflQuestionError();
     text = clean(
       text
         .replace(/(?:'s)? (?:stats|statistics|profile)$/, "")
         .replace(/^(?:stats|statistics|profile) (?:for|of) /, ""),
     );
-    if (
-      text === "players" ||
-      text === "roster" ||
-      (!text && (position || team))
-    )
-      text = "";
+    if (text === "players" || text === "roster" || (!text && (position || team))) text = "";
     if (text && !validName(text)) throw new NflQuestionError();
     if (!text && !position && !team) throw new NflQuestionError();
     return { ...common, playerName: text || null, discovery: true };
@@ -327,11 +280,7 @@ export function parseNflQuestion(
   const names = text
     .split(/\s+(?:and|vs\.?|versus)\s+/)
     .map((name) => name.trim().replace(/'s$/, ""));
-  if (
-    !names.length ||
-    names.length > 3 ||
-    names.some((name) => !validName(name))
-  )
+  if (!names.length || names.length > 3 || names.some((name) => !validName(name)))
     throw new NflQuestionError();
   return {
     ...common,
@@ -341,9 +290,7 @@ export function parseNflQuestion(
 }
 
 export function metricFor(parsed: ParsedNflQuestion): QuestionMetric {
-  const metric = QUESTION_METRICS.find(
-    (value) => value.key === parsed.metric.key,
-  );
+  const metric = QUESTION_METRICS.find((value) => value.key === parsed.metric.key);
   if (!metric) throw new NflQuestionError();
   return metric;
 }

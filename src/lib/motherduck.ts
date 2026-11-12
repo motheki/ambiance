@@ -13,18 +13,13 @@ export class MotherDuckError extends Error {
   }
 }
 const unavailable = () =>
-  new MotherDuckError(
-    "BACKEND_UNAVAILABLE",
-    "The backend is unavailable. Please try again.",
-    503,
-  );
+  new MotherDuckError("BACKEND_UNAVAILABLE", "The backend is unavailable. Please try again.", 503);
 
 function reportBackendFailure(error: unknown): void {
   // Inspect driver text only to select an allowlisted diagnostic. Never log the
   // error itself: messages, details, and stacks can contain tokens or query data.
   const trialExpired =
-    error instanceof Error &&
-    /your motherduck trial has ended/i.test(error.message);
+    error instanceof Error && /your motherduck trial has ended/i.test(error.message);
   console.error("[motherduck] Backend operation failed", {
     reason: trialExpired ? "TRIAL_EXPIRED" : "BACKEND_UNAVAILABLE",
   });
@@ -71,10 +66,7 @@ export function isConfigured(env: Environment = process.env): boolean {
 
 export interface SqlClient {
   connect(): Promise<unknown>;
-  query(
-    sql: string,
-    values?: unknown[],
-  ): Promise<{ rows: Record<string, unknown>[] }>;
+  query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
   end(): Promise<void>;
 }
 export type ClientFactory = (
@@ -99,9 +91,7 @@ function drainRetiredPool(entry: WarmPool): void {
 
 async function borrowPool(config: ReturnType<typeof connectionConfig>) {
   const { Pool } = await import("pg");
-  const fingerprint = createHash("sha256")
-    .update(JSON.stringify(config))
-    .digest("hex");
+  const fingerprint = createHash("sha256").update(JSON.stringify(config)).digest("hex");
   // No await between checking the key and reserving a checkout, so concurrent
   // first requests share a single pool even while the pg import is resolving.
   if (!warmPool || warmPool.fingerprint !== fingerprint) {
@@ -136,9 +126,7 @@ function unsafeConnection(error: unknown): boolean {
     severity === "FATAL" ||
     severity === "PANIC" ||
     /^(08|57)/.test(code ?? "") ||
-    /(?:timeout|timed out|connection|socket|protocol|ECONN|EPIPE)/i.test(
-      message ?? "",
-    )
+    /(?:timeout|timed out|connection|socket|protocol|ECONN|EPIPE)/i.test(message ?? "")
   )
     return true;
   if (isWriteConflict(error)) return false;
@@ -147,9 +135,7 @@ function unsafeConnection(error: unknown): boolean {
   return !/^[0-9][0-9A-Z]{4}$/.test(code ?? "");
 }
 
-export async function pgClient(
-  config: ReturnType<typeof connectionConfig>,
-): Promise<SqlClient> {
+export async function pgClient(config: ReturnType<typeof connectionConfig>): Promise<SqlClient> {
   let entry: WarmPool | undefined;
   let client: PoolClient | undefined;
   let discard = false;
@@ -239,10 +225,7 @@ export function createConnection(
   };
 }
 /** No retry after COMMIT: a lost response has an unknown outcome. */
-export async function atomic<T>(
-  client: SqlClient,
-  work: () => Promise<T>,
-): Promise<T> {
+export async function atomic<T>(client: SqlClient, work: () => Promise<T>): Promise<T> {
   await client.query("BEGIN TRANSACTION");
   let committing = false;
   try {

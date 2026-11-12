@@ -7,44 +7,16 @@ import {
   positionGroup,
   footballUnit,
 } from "../../src/lib/football/position-metrics";
-import {
-  playerMetrics,
-  playerGameSeries,
-  careerSeries,
-} from "../../src/components/nfl-series";
+import { playerMetrics, playerGameSeries, careerSeries } from "../../src/components/nfl-series";
 import { number, height, metricNumber } from "../../src/components/nfl-ui";
-import {
-  Metrics,
-  PlayerTable,
-  SeasonFallback,
-} from "../../src/components/nfl-shared";
+import { Metrics, PlayerTable, SeasonFallback } from "../../src/components/nfl-shared";
 import { player, playerProfile, metric } from "../fixtures/ui/football";
 
 describe("position-specific presentation", () => {
   test("game units recognize position aliases and retain unknown positions", () => {
-    for (const position of [
-      "QB",
-      "RB",
-      "FB",
-      "HB",
-      "WR",
-      "TE",
-      "C",
-      "OT",
-      "LG",
-    ])
+    for (const position of ["QB", "RB", "FB", "HB", "WR", "TE", "C", "OT", "LG"])
       expect(footballUnit(position)).toBe("Offense");
-    for (const position of [
-      "CB",
-      "DB",
-      "SAF",
-      "SS",
-      "LB",
-      "OLB",
-      "DE",
-      "DT",
-      "EDGE",
-    ])
+    for (const position of ["CB", "DB", "SAF", "SS", "LB", "OLB", "DE", "DT", "EDGE"])
       expect(footballUnit(position)).toBe("Defense");
     for (const position of ["K", "PK", "P", "LS"])
       expect(footballUnit(position)).toBe("Special teams");
@@ -66,12 +38,8 @@ describe("position-specific presentation", () => {
       "passingYards",
       "rushingYards",
     ]);
-    expect(relevantMetrics(mixed, "TE").map((m) => m.key)).toEqual([
-      "receivingYards",
-    ]);
-    expect(relevantMetrics(mixed, "CB").map((m) => m.key)).toEqual([
-      "soloTackles",
-    ]);
+    expect(relevantMetrics(mixed, "TE").map((m) => m.key)).toEqual(["receivingYards"]);
+    expect(relevantMetrics(mixed, "CB").map((m) => m.key)).toEqual(["soloTackles"]);
     expect(relevantMetrics(mixed, "PK").map((m) => m.value)).toEqual([0]);
     expect(relevantMetrics(mixed, "P").map((m) => m.key)).toEqual(["punts"]);
     expect(JSON.stringify(mixed)).toBe(before);
@@ -96,27 +64,17 @@ describe("position-specific presentation", () => {
       "pfr_pressures",
       "defenseSnaps",
     ]);
-    expect(contextMetrics(rows).map((m) => m.category)).toEqual([
-      "combine",
-      "draft",
-    ]);
-    expect(
-      relevantMetrics(rows, "UNK").some((m) => m.category === "combine"),
-    ).toBe(false);
+    expect(contextMetrics(rows).map((m) => m.category)).toEqual(["combine", "draft"]);
+    expect(relevantMetrics(rows, "UNK").some((m) => m.category === "combine")).toBe(false);
   });
   test("player headlines and charts omit irrelevant position metrics", () => {
     const qb = { ...player, receivingYards: 7, receivingTds: 1 };
-    expect(playerMetrics(qb).some((m) => m.key === "receivingYards")).toBe(
-      false,
-    );
-    expect(
-      careerSeries([qb], "QB").some(
-        (series) => series.key === "receivingYards",
-      ),
-    ).toBe(false);
-    expect(
-      playerMetrics({ ...player, position: "K" }, mixed).map((m) => m.key),
-    ).toEqual(["games", "fieldGoalsMade"]);
+    expect(playerMetrics(qb).some((m) => m.key === "receivingYards")).toBe(false);
+    expect(careerSeries([qb], "QB").some((series) => series.key === "receivingYards")).toBe(false);
+    expect(playerMetrics({ ...player, position: "K" }, mixed).map((m) => m.key)).toEqual([
+      "games",
+      "fieldGoalsMade",
+    ]);
     const profile = {
       ...playerProfile,
       gameStats: [{ ...playerProfile.gameStats[0], metrics: mixed }],
@@ -125,9 +83,7 @@ describe("position-specific presentation", () => {
       "passing:passingYards",
       "rushing:rushingYards",
     ]);
-    const html = renderToStaticMarkup(
-      h(PlayerTable, { players: [qb], season: 2026 }),
-    );
+    const html = renderToStaticMarkup(h(PlayerTable, { players: [qb], season: 2026 }));
     expect(html).toContain("Season production");
     expect(html).toContain("Passing yards");
     expect(html).not.toContain("Receiving yards");
@@ -136,10 +92,7 @@ describe("position-specific presentation", () => {
     const html = renderToStaticMarkup(
       h(Metrics, {
         title: "Career totals",
-        metrics: relevantMetrics(
-          playerProfile.careerMetrics,
-          playerProfile.player.position,
-        ),
+        metrics: relevantMetrics(playerProfile.careerMetrics, playerProfile.player.position),
       }),
     );
     const career = html.split("Career totals")[1];
@@ -166,18 +119,10 @@ describe("position-specific presentation", () => {
       position: "K",
       summaryMetrics: summaries,
     };
-    expect(playerMetrics(defender).map((m) => m.key)).toEqual([
-      "games",
-      "soloTackles",
-    ]);
-    expect(playerMetrics(kicker).map((m) => m.key)).toEqual([
-      "games",
-      "fieldGoalsMade",
-    ]);
+    expect(playerMetrics(defender).map((m) => m.key)).toEqual(["games", "soloTackles"]);
+    expect(playerMetrics(kicker).map((m) => m.key)).toEqual(["games", "fieldGoalsMade"]);
     expect(
-      playerMetrics({ ...player, summaryMetrics: summaries }).some(
-        (m) => m.key === "soloTackles",
-      ),
+      playerMetrics({ ...player, summaryMetrics: summaries }).some((m) => m.key === "soloTackles"),
     ).toBe(false);
     const html = renderToStaticMarkup(
       h(PlayerTable, { players: [defender, kicker], season: 2026 }),
@@ -197,9 +142,7 @@ describe("human-readable measurement formatting", () => {
     expect(metricNumber(null, "1.123456/2.765432")).toBe("1.12/2.77");
     const html = renderToStaticMarkup(
       h(Metrics, {
-        metrics: [
-          { ...metric("rating", 99.123456), displayValue: "99.123456" },
-        ],
+        metrics: [{ ...metric("rating", 99.123456), displayValue: "99.123456" }],
       }),
     );
     expect(html).toContain("99.12");

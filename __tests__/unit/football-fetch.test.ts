@@ -1,10 +1,5 @@
 import { expect, test } from "bun:test";
-import {
-  CORE,
-  createEspnClient,
-  paginatedRefs,
-  sourceUrl,
-} from "../../src/lib/football/espn";
+import { CORE, createEspnClient, paginatedRefs, sourceUrl } from "../../src/lib/football/espn";
 import { collectBatch } from "../../src/lib/football/ingest";
 import { page, summary } from "../fixtures/football";
 const url = `${CORE}/seasons/2025/types/2/events`;
@@ -39,10 +34,7 @@ test("HTTPS host/path allowlist rejects private refs, credentials, redirects and
     expect(() => sourceUrl(u)).toThrow();
 });
 test("pagination consumes all pages and validates count, duplicate refs, index drift", async () => {
-  const c = source([
-    Response.json(page(["1", "2"], 3, 1, 2)),
-    Response.json(page(["3"], 3, 2, 2)),
-  ]);
+  const c = source([Response.json(page(["1", "2"], 3, 1, 2)), Response.json(page(["3"], 3, 2, 2))]);
   expect(await paginatedRefs(c.client, url)).toHaveLength(3);
   for (const pages of [
     [page(["1"], 2, 1, 2)],
@@ -54,37 +46,24 @@ test("pagination consumes all pages and validates count, duplicate refs, index d
   }
 });
 test("empty index differs from unsupported summary and bounded resume", async () => {
-  const c = source([
-    Response.json(page(["401", "402"])),
-    Response.json(summary("401")),
-  ]);
+  const c = source([Response.json(page(["401", "402"])), Response.json(summary("401"))]);
   const batch = await collectBatch(c.client, 2025, 2, 1, undefined, {
     now: () => Date.UTC(2026, 9, 31),
   });
   expect(batch.checkpoint.nextOffset).toBe(1);
   expect(batch.checkpoint.complete).toBe(false);
   expect(batch.games).toHaveLength(1);
-  const next = source([
-    Response.json(page(["401", "402"])),
-    new Response(null, { status: 404 }),
-  ]);
-  const resumed = await collectBatch(
-    next.client,
-    2025,
-    2,
-    1,
-    batch.checkpoint,
-    { now: () => Date.UTC(2026, 9, 31) },
-  );
+  const next = source([Response.json(page(["401", "402"])), new Response(null, { status: 404 })]);
+  const resumed = await collectBatch(next.client, 2025, 2, 1, batch.checkpoint, {
+    now: () => Date.UTC(2026, 9, 31),
+  });
   expect(resumed.checkpoint.complete).toBe(true);
   expect(resumed.games).toHaveLength(0);
   expect(resumed.validations[0].code).toBe("SUMMARY_UNSUPPORTED");
   const empty = source([Response.json(page([]))]);
   expect((await collectBatch(empty.client, 1922, 2, 1)).status).toBe("empty");
   const missing = source([new Response(null, { status: 404 })]);
-  expect((await collectBatch(missing.client, 1922, 2, 1)).status).toBe(
-    "unsupported",
-  );
+  expect((await collectBatch(missing.client, 1922, 2, 1)).status).toBe("unsupported");
 });
 test("429 backoff respects Retry-After and throttles requests", async () => {
   const s = source([
@@ -108,9 +87,7 @@ test("403 halts the client; redirect is never followed; long backoff stops", asy
   ]);
   await expect(redirect.client.get(url)).rejects.toThrow();
   expect(redirect.calls()).toBe(1);
-  const retry = source([
-    new Response(null, { status: 429, headers: { "Retry-After": "3600" } }),
-  ]);
+  const retry = source([new Response(null, { status: 429, headers: { "Retry-After": "3600" } })]);
   await expect(retry.client.get(url)).rejects.toThrow();
   expect(retry.calls()).toBe(1);
 });

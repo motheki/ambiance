@@ -1,10 +1,8 @@
 import { mkdir, rm } from "node:fs/promises";
 import { dirname, resolve, basename } from "node:path";
 import { DuckDBInstance } from "@duckdb/node-api";
-export const identifier = (value: string) =>
-  '"' + value.replaceAll('"', '""') + '"';
-export const literal = (value: string) =>
-  "'" + value.replaceAll("'", "''") + "'";
+export const identifier = (value: string) => '"' + value.replaceAll('"', '""') + '"';
+export const literal = (value: string) => "'" + value.replaceAll("'", "''") + "'";
 export interface Database {
   run(sql: string): Promise<void>;
   rows(sql: string): Promise<Record<string, unknown>[]>;
@@ -54,15 +52,13 @@ export async function connectLocal(path: string): Promise<Database> {
       return (await connection.runAndReadAll(sql)).getRowObjectsJson();
     },
     async createStage(name) {
-      if (!/^ambiance_build_[a-f0-9]+$/.test(name))
-        throw new Error("Invalid stage");
+      if (!/^ambiance_build_[a-f0-9]+$/.test(name)) throw new Error("Invalid stage");
       await run(
         `ATTACH ${literal(resolve(dirname(path), name + ".duckdb"))} AS ${identifier(name)}`,
       );
     },
     async dropStage(name) {
-      if (!/^ambiance_build_[a-f0-9]+$/.test(name))
-        throw new Error("Invalid stage");
+      if (!/^ambiance_build_[a-f0-9]+$/.test(name)) throw new Error("Invalid stage");
       await run(`DETACH ${identifier(name)}`);
       await rm(resolve(dirname(path), name + ".duckdb"));
     },

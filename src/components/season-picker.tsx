@@ -2,10 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useId, useTransition } from "react";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 export function SeasonPicker({
   pathname,
   seasons,
@@ -18,9 +15,7 @@ export function SeasonPicker({
   const router = useRouter();
   const id = useId();
   const [pending, startTransition] = useTransition();
-  const values = [
-    ...new Set([...(selected ? [selected] : []), ...seasons]),
-  ].sort((a, b) => b - a);
+  const values = [...new Set([...(selected ? [selected] : []), ...seasons])].sort((a, b) => b - a);
   if (values.length <= 1) {
     return (
       <p className="flex min-h-11 items-center gap-2 text-sm">
@@ -45,9 +40,7 @@ export function SeasonPicker({
             )
           }
         >
-          {!selected && (
-            <NativeSelectOption value="">Latest available</NativeSelectOption>
-          )}
+          {!selected && <NativeSelectOption value="">Latest available</NativeSelectOption>}
           {values.map((year) => (
             <NativeSelectOption key={year} value={year}>
               {year}

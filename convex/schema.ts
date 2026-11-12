@@ -35,11 +35,7 @@ export default defineSchema({
     kind: v.union(v.literal("player"), v.literal("game")),
     alias: v.string(),
     target: v.string(),
-  }).index("by_publication_and_kind_and_alias", [
-    "publication",
-    "kind",
-    "alias",
-  ]),
+  }).index("by_publication_and_kind_and_alias", ["publication", "kind", "alias"]),
   // No public function exposes raw archives or upload capabilities.
   footballArchives: defineTable({
     publication: v.string(),
@@ -54,9 +50,5 @@ export default defineSchema({
     batch: v.number(),
     sha256: v.string(),
     count: v.number(),
-  }).index("by_publication_and_table_and_batch", [
-    "publication",
-    "table",
-    "batch",
-  ]),
+  }).index("by_publication_and_table_and_batch", ["publication", "table", "batch"]),
 });

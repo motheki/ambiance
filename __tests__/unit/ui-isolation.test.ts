@@ -18,8 +18,7 @@ const retired = [
   "use-draft-session.ts",
 ];
 test("retired draft components stay removed, and no production module imports test fixtures", () => {
-  for (const file of retired)
-    expect(existsSync(`${root}src/components/${file}`)).toBe(false);
+  for (const file of retired) expect(existsSync(`${root}src/components/${file}`)).toBe(false);
   expect(existsSync(`${root}src/app/ui-fixture`)).toBe(false);
   const obsolete = new Set(retired.map((file) => file.replace(/\.tsx?$/, "")));
   const violations: string[] = [];

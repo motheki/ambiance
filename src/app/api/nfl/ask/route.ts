@@ -7,9 +7,7 @@ export async function GET(request: Request): Promise<Response> {
     const params = new URL(request.url).searchParams;
     if (
       [...params.keys()].some(
-        (key) =>
-          !["question", "season"].includes(key) ||
-          params.getAll(key).length !== 1,
+        (key) => !["question", "season"].includes(key) || params.getAll(key).length !== 1,
       )
     )
       throw new NflQuestionError();

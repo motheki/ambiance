@@ -15,13 +15,7 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { EntityAvatar, NoData } from "@/components/nfl-shared";
 import { teamStyle, teamHref } from "@/components/nfl-ui";
-export function NflTeams({
-  teams,
-  season,
-}: {
-  teams: NflTeam[];
-  season: number;
-}) {
+export function NflTeams({ teams, season }: { teams: NflTeam[]; season: number }) {
   const [query, setQuery] = useState("");
   const filtered = [...teams]
     .sort((a, b) => a.name.localeCompare(b.name))
@@ -47,11 +41,7 @@ export function NflTeams({
       {filtered.length ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {filtered.map((t) => (
-            <Card
-              key={t.id}
-              className="team-surface team-card"
-              style={teamStyle(t)}
-            >
+            <Card key={t.id} className="team-surface team-card" style={teamStyle(t)}>
               <CardHeader>
                 <EntityAvatar name={t.name} src={t.logo} />
                 <CardTitle>
@@ -66,8 +56,7 @@ export function NflTeams({
                   </h2>
                 </CardTitle>
                 <CardDescription>
-                  {[t.conference, t.division].filter(Boolean).join(" · ") ||
-                    "Division unavailable"}
+                  {[t.conference, t.division].filter(Boolean).join(" · ") || "Division unavailable"}
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -81,18 +70,14 @@ export function NflTeams({
                   transitionTypes={["nav-forward"]}
                   className="flex min-h-11 w-full items-center justify-between text-sm"
                 >
-                  Roster & season{" "}
-                  <ArrowUpRight aria-hidden="true" className="size-4" />
+                  Roster & season <ArrowUpRight aria-hidden="true" className="size-4" />
                 </Link>
               </CardFooter>
             </Card>
           ))}
         </div>
       ) : (
-        <NoData
-          title="No teams found"
-          detail="Try a different name or season."
-        />
+        <NoData title="No teams found" detail="Try a different name or season." />
       )}
     </div>
   );

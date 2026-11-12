@@ -1,10 +1,8 @@
 import { createHash } from "node:crypto";
 import { NflError, validateNflSeason } from "../nflread";
 
-export const SITE =
-  "https://site.api.espn.com/apis/site/v2/sports/football/nfl";
-export const CORE =
-  "https://sports.core.api.espn.com/v2/sports/football/leagues/nfl";
+export const SITE = "https://site.api.espn.com/apis/site/v2/sports/football/nfl";
+export const CORE = "https://sports.core.api.espn.com/v2/sports/football/leagues/nfl";
 export const RIGHTS =
   "ESPN upstream observations; no redistribution license asserted. Logos/headshots retain third-party rights.";
 const HOSTS = new Set(["site.api.espn.com", "sports.core.api.espn.com"]);
@@ -24,23 +22,23 @@ export function sourceUrl(input: string): string {
     url.hash
   )
     throw new NflError("INVALID_SOURCE", 400);
-  if (!(
-    url.pathname.startsWith("/apis/site/v2/sports/football/nfl/") ||
-    url.pathname.startsWith("/v2/sports/football/leagues/nfl/")
-  ))
+  if (
+    !(
+      url.pathname.startsWith("/apis/site/v2/sports/football/nfl/") ||
+      url.pathname.startsWith("/v2/sports/football/leagues/nfl/")
+    )
+  )
     throw new NflError("INVALID_SOURCE", 400);
   url.protocol = "https:";
   return url.href;
 }
 export function espnId(value: unknown): string {
-  if (typeof value !== "string" || !/^\d{1,12}$/.test(value))
-    throw new NflError("INVALID_ID", 400);
+  if (typeof value !== "string" || !/^\d{1,12}$/.test(value)) throw new NflError("INVALID_ID", 400);
   return value;
 }
 export function eventIndexUrl(season: number, seasonType: number): string {
   validateNflSeason(season);
-  if (![1, 2, 3].includes(seasonType))
-    throw new NflError("INVALID_SEASON_TYPE", 400);
+  if (![1, 2, 3].includes(seasonType)) throw new NflError("INVALID_SEASON_TYPE", 400);
   return `${CORE}/seasons/${season}/types/${seasonType}/events`;
 }
 export interface RawDocument {
@@ -66,9 +64,7 @@ export interface FetchOptions {
 /** Sequential use, bounded bodies/time/retries; never redirects or follows private refs. */
 export function createEspnClient(options: FetchOptions = {}) {
   const now = options.now ?? Date.now;
-  const sleep =
-    options.sleep ??
-    ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  const sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   const deadline = options.deadline ?? now() + 150_000;
   const documents: RawDocument[] = [];
   let requests = 0,
@@ -86,19 +82,13 @@ export function createEspnClient(options: FetchOptions = {}) {
       nextRequest = now() + Math.max(350, options.intervalMs ?? 350);
       const response = await (options.fetch ?? fetch)(url, {
         redirect: "manual",
-        signal: AbortSignal.timeout(
-          Math.max(1, Math.min(12_000, deadline - now())),
-        ),
+        signal: AbortSignal.timeout(Math.max(1, Math.min(12_000, deadline - now()))),
         headers: {
           Accept: "application/json",
           "User-Agent": "ambiance-football/1.0",
         },
       });
-      if (
-        response.status === 403 ||
-        response.status === 401 ||
-        response.status === 404
-      ) {
+      if (response.status === 403 || response.status === 401 || response.status === 404) {
         await response.body?.cancel();
         documents.push({
           url,
@@ -119,10 +109,7 @@ export function createEspnClient(options: FetchOptions = {}) {
             : retry
               ? Date.parse(retry) - now()
               : 0;
-        const delay = Math.max(
-          1000 * 2 ** attempt,
-          Number.isFinite(seconds) ? seconds : 0,
-        );
+        const delay = Math.max(1000 * 2 ** attempt, Number.isFinite(seconds) ? seconds : 0);
         if (attempt === 3 || delay > 30_000 || now() + delay + 1000 >= deadline)
           throw new NflError("SOURCE_BACKOFF");
         await sleep(delay);
@@ -215,35 +202,25 @@ export async function paginatedRefs(
       body.items.length > Number(body.pageSize)
     )
       throw new NflError("SOURCE_PAGINATION");
-    if (
-      expected !== undefined &&
-      (expected !== count || pages !== Math.max(1, Number(pageCount)))
-    )
+    if (expected !== undefined && (expected !== count || pages !== Math.max(1, Number(pageCount))))
       throw new NflError("SOURCE_INDEX_CHANGED");
     expected = Number(count);
     pages = Math.max(1, Number(pageCount));
-    if (
-      Number(count) > 0 &&
-      Number(pageCount) !== Math.ceil(Number(count) / Number(body.pageSize))
-    )
+    if (Number(count) > 0 && Number(pageCount) !== Math.ceil(Number(count) / Number(body.pageSize)))
       throw new NflError("SOURCE_PAGINATION");
-    for (const item of body.items)
-      refs.push(sourceUrl(String(record(item).$ref)));
+    for (const item of body.items) refs.push(sourceUrl(String(record(item).$ref)));
   }
   if (refs.length !== expected || new Set(refs).size !== refs.length)
     throw new NflError("SOURCE_COUNT_MISMATCH");
   return refs;
 }
-export async function discoverSeasons(
-  client: Pick<EspnClient, "get">,
-): Promise<number[]> {
+export async function discoverSeasons(client: Pick<EspnClient, "get">): Promise<number[]> {
   const refs = await paginatedRefs(client, `${CORE}/seasons`);
   const years = refs.map((ref) => {
     const match = new URL(ref).pathname.match(/\/seasons\/(\d{4})$/);
     if (!match) throw new NflError("SOURCE_SHAPE");
     return validateNflSeason(Number(match[1]));
   });
-  if (new Set(years).size !== years.length)
-    throw new NflError("SOURCE_COUNT_MISMATCH");
+  if (new Set(years).size !== years.length) throw new NflError("SOURCE_COUNT_MISMATCH");
   return years.sort((a, b) => b - a);
 }

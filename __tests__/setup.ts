@@ -1,9 +1,5 @@
 /** Default tests are offline and cannot opt into a live write via inherited env. */
-const unsafe = [
-  "FOOTBALL_IMPORT_ENABLED",
-  "NFL_LIVE_TEST",
-  "ALLOW_DATABASE_WRITES",
-];
+const unsafe = ["FOOTBALL_IMPORT_ENABLED", "NFL_LIVE_TEST", "ALLOW_DATABASE_WRITES"];
 for (const key of unsafe) {
   if (["1", "true"].includes(process.env[key] ?? "")) {
     throw new Error(`${key} must be disabled for the offline test suite.`);

@@ -129,8 +129,7 @@ export async function collectBatch(
   try {
     refs = await paginatedRefs(client, eventIndexUrl(season, seasonType));
   } catch (error) {
-    if (!(error instanceof SourceUnavailable) || error.sourceStatus !== 404)
-      throw error;
+    if (!(error instanceof SourceUnavailable) || error.sourceStatus !== 404) throw error;
     batch.status = "unsupported";
     batch.checkpoint.complete = true;
     batch.documents = client.documents.slice(startDocuments);
@@ -147,13 +146,8 @@ export async function collectBatch(
   if (ids.length > 2000 || new Set(ids).size !== ids.length)
     throw new NflError("SOURCE_COUNT_MISMATCH");
   batch.indexIds = ids;
-  const indexHash = createHash("sha256")
-    .update(JSON.stringify(ids))
-    .digest("hex");
-  let offset =
-    previous?.indexHash === indexHash && !previous.complete
-      ? previous.nextOffset
-      : 0;
+  const indexHash = createHash("sha256").update(JSON.stringify(ids)).digest("hex");
+  let offset = previous?.indexHash === indexHash && !previous.complete ? previous.nextOffset : 0;
   if (!Number.isInteger(offset) || offset < 0 || offset > ids.length)
     throw new NflError("INVALID_CHECKPOINT");
   if (previous && previous.indexHash !== indexHash)
@@ -169,8 +163,7 @@ export async function collectBatch(
     batch.teams = parseTeams(await client.get(`${SITE}/teams?limit=100`));
   let recentIds: string[] = [];
   if (options.recent && maxGames > 1) {
-    const date = (ms: number) =>
-      new Date(ms).toISOString().slice(0, 10).replaceAll("-", "");
+    const date = (ms: number) => new Date(ms).toISOString().slice(0, 10).replaceAll("-", "");
     const scoreboard = record(
       await client.get(
         `${SITE}/scoreboard?dates=${date(now() - 7 * 86400000)}-${date(now() + 86400000)}&limit=100`,
@@ -202,14 +195,12 @@ export async function collectBatch(
       batch.games.push(game);
       batch.validations.push(...game.validations);
     } catch (error) {
-      if (!(error instanceof SourceUnavailable) || error.sourceStatus !== 404)
-        throw error;
+      if (!(error instanceof SourceUnavailable) || error.sourceStatus !== 404) throw error;
       batch.validations.push({
         code: "SUMMARY_UNSUPPORTED",
         severity: "warning",
         entityId: id,
-        detail:
-          "Indexed ESPN event has no site summary (404); not an empty game",
+        detail: "Indexed ESPN event has no site summary (404); not an empty game",
       });
     }
   }
@@ -221,24 +212,13 @@ export async function collectBatch(
     nextOffset: offset,
     complete: offset === ids.length,
   };
-  batch.status = !ids.length
-    ? "empty"
-    : offset === ids.length
-      ? "complete"
-      : "partial";
+  batch.status = !ids.length ? "empty" : offset === ids.length ? "complete" : "partial";
   // Optional bounded current roster enrichment. Historical absence is recorded, never synthesized.
   if (options.rosters) {
     const teams = batch.teams.length
       ? batch.teams
-      : [
-          ...new Map(
-            batch.games.flatMap((g) => g.teams).map((t) => [t.id, t]),
-          ).values(),
-        ];
-    for (const team of teams.slice(
-      options.rosterOffset ?? 0,
-      (options.rosterOffset ?? 0) + 4,
-    )) {
+      : [...new Map(batch.games.flatMap((g) => g.teams).map((t) => [t.id, t])).values()];
+    for (const team of teams.slice(options.rosterOffset ?? 0, (options.rosterOffset ?? 0) + 4)) {
       let players: NflPlayer[] = [];
       try {
         players = parseRoster(
@@ -247,8 +227,7 @@ export async function collectBatch(
           team.id,
         );
       } catch (error) {
-        if (!(error instanceof SourceUnavailable) || error.sourceStatus !== 404)
-          throw error;
+        if (!(error instanceof SourceUnavailable) || error.sourceStatus !== 404) throw error;
       }
       batch.roster.push(...players);
       batch.capabilities.push({
@@ -293,17 +272,12 @@ export async function publishBatch(
     [expectedEpoch],
   );
   if (guard.rows.length !== 1)
-    throw new MotherDuckError(
-      "IMPORT_CONFLICT",
-      "Another import advanced the checkpoint.",
-      409,
-    );
+    throw new MotherDuckError("IMPORT_CONFLICT", "Another import advanced the checkpoint.", 409);
   const conflicts = await client.query(
     `SELECT count(*) AS conflicts FROM ${STAGE}.games WHERE id IN (SELECT json_extract_string(value, '$') FROM (SELECT $3::JSON AS document) input, LATERAL json_each(input.document)) AND (season<>$1 OR season_type<>$2)`,
     [batch.season, batch.seasonType, JSON.stringify(ids)],
   );
-  if (Number(conflicts.rows[0]?.conflicts) !== 0)
-    throw new NflError("SOURCE_EVENT_CONFLICT");
+  if (Number(conflicts.rows[0]?.conflicts) !== 0) throw new NflError("SOURCE_EVENT_CONFLICT");
   await bulk(
     client,
     `INSERT INTO ${RAW}.documents SELECT value->>'runId',value->>'url',cast(value->>'retrievedAt' AS TIMESTAMPTZ),value->>'hash',cast(value->>'status' AS INTEGER),value->'payload' FROM (SELECT $1::JSON AS document) input, LATERAL json_each(input.document)`,
@@ -369,10 +343,7 @@ export async function publishBatch(
   );
   const teams = [
     ...new Map(
-      [...batch.teams, ...batch.games.flatMap((g) => g.teams)].map((t) => [
-        t.id,
-        t,
-      ]),
+      [...batch.teams, ...batch.games.flatMap((g) => g.teams)].map((t) => [t.id, t]),
     ).values(),
   ];
   await client.query(
@@ -385,10 +356,9 @@ export async function publishBatch(
     teams.map((t) => ({ id: t.id, season: batch.season, payload: t })),
   );
   // Rebuild boxscore identities from the retained game grain; roster identities stay distinct.
-  await client.query(
-    `DELETE FROM ${STAGE}.players WHERE season=$1 AND origin='boxscore'`,
-    [batch.season],
-  );
+  await client.query(`DELETE FROM ${STAGE}.players WHERE season=$1 AND origin='boxscore'`, [
+    batch.season,
+  ]);
   await client.query(
     `INSERT INTO ${STAGE}.players SELECT p.player_id,p.season,p.team_id,p.payload,'boxscore',cast(g.payload->>'date' AS TIMESTAMPTZ) FROM ${STAGE}.game_players p JOIN ${STAGE}.games g ON g.id=p.game_id WHERE p.season=$1 QUALIFY row_number() OVER (PARTITION BY p.season,p.player_id,p.team_id ORDER BY g.payload->>'date' DESC,p.game_id DESC)=1`,
     [batch.season],
@@ -423,27 +393,21 @@ export async function publishBatch(
       observedAt: batch.observedAt,
     })),
   );
-  await client.query(
-    `DELETE FROM ${STAGE}.coverage WHERE season=$1 AND season_type=$2`,
-    [batch.season, batch.seasonType],
-  );
+  await client.query(`DELETE FROM ${STAGE}.coverage WHERE season=$1 AND season_type=$2`, [
+    batch.season,
+    batch.seasonType,
+  ]);
   await client.query(
     `INSERT INTO ${STAGE}.coverage SELECT $1::INTEGER,$2::INTEGER,
     CASE WHEN $3='complete' AND count(*) < $4::INTEGER THEN 'unavailable' ELSE $3 END,$4::INTEGER,count(*)::INTEGER,
     count(*) FILTER (WHERE has_boxscore)::INTEGER,count(*) FILTER (WHERE has_plays)::INTEGER,$5::TIMESTAMPTZ
     FROM ${STAGE}.games WHERE season=$1 AND season_type=$2`,
-    [
-      batch.season,
-      batch.seasonType,
-      batch.status,
-      batch.expected,
-      batch.observedAt,
-    ],
+    [batch.season, batch.seasonType, batch.status, batch.expected, batch.observedAt],
   );
-  await client.query(
-    `DELETE FROM ${STAGE}.checkpoints WHERE season=$1 AND season_type=$2`,
-    [batch.season, batch.seasonType],
-  );
+  await client.query(`DELETE FROM ${STAGE}.checkpoints WHERE season=$1 AND season_type=$2`, [
+    batch.season,
+    batch.seasonType,
+  ]);
   await client.query(
     `INSERT INTO ${STAGE}.checkpoints (season,season_type,index_hash,next_offset,complete,updated_at,last_epoch) VALUES ($1,$2,$3,$4,$5,$6::TIMESTAMPTZ,$7)`,
     [
@@ -486,18 +450,14 @@ export async function publishBatch(
     [batch.runId, batch.season, batch.seasonType],
   );
   const validation = await client.query(VALIDATE_SQL);
-  if (Number(validation.rows[0]?.failures) !== 0)
-    throw new NflError("PUBLICATION_VALIDATION");
-  await client.query(
-    `INSERT INTO ${RAW}.runs VALUES ($1,$2::TIMESTAMPTZ,$3::TIMESTAMPTZ,$4,$5)`,
-    [
-      batch.runId,
-      batch.startedAt,
-      batch.observedAt,
-      batch.documents.length,
-      batch.games.length,
-    ],
-  );
+  if (Number(validation.rows[0]?.failures) !== 0) throw new NflError("PUBLICATION_VALIDATION");
+  await client.query(`INSERT INTO ${RAW}.runs VALUES ($1,$2::TIMESTAMPTZ,$3::TIMESTAMPTZ,$4,$5)`, [
+    batch.runId,
+    batch.startedAt,
+    batch.observedAt,
+    batch.documents.length,
+    batch.games.length,
+  ]);
 }
 export function createFootballImporter(
   options: {
@@ -573,8 +533,7 @@ export function createFootballImporter(
           ).rows;
           if (
             schedule.length > 3 ||
-            new Set(schedule.map((r) => Number(r.season_type))).size !==
-              schedule.length
+            new Set(schedule.map((r) => Number(r.season_type))).size !== schedule.length
           )
             throw new NflError("INVALID_CHECKPOINT");
           types.sort((a, b) => {
@@ -587,9 +546,7 @@ export function createFootballImporter(
         }
         for (const seasonType of types) {
           if (remaining <= 0 || Date.now() + 60_000 >= deadline) return results;
-          const state = await client.query(
-            `SELECT epoch FROM ${STAGE}.writer WHERE singleton=1`,
-          );
+          const state = await client.query(`SELECT epoch FROM ${STAGE}.writer WHERE singleton=1`);
           if (state.rows.length !== 1) throw new NflError("IMPORT_CONFLICT");
           const row = (
             await client.query(
@@ -607,11 +564,7 @@ export function createFootballImporter(
               }
             : undefined;
           // Completed historical scans are skipped on resume. Current/prior seasons cycle for corrections.
-          if (
-            config.resume &&
-            previous?.complete &&
-            season < new Date().getUTCFullYear() - 1
-          )
+          if (config.resume && previous?.complete && season < new Date().getUTCFullYear() - 1)
             continue;
           const rosterCount = (
             await client.query(
@@ -645,9 +598,7 @@ export function createFootballImporter(
               seasonType,
               candidates.length
                 ? candidates
-                : batch.games.flatMap((g) =>
-                    g.playerStats.map((p) => p.player.id),
-                  ),
+                : batch.games.flatMap((g) => g.playerStats.map((p) => p.player.id)),
             );
             batch.documents.push(...source.documents.slice(start));
             batch.capabilities.push(
@@ -658,16 +609,11 @@ export function createFootballImporter(
               })),
             );
           }
-          if (Date.now() + 30_000 >= deadline)
-            throw new NflError("IMPORT_DEADLINE");
-          await atomic(client, () =>
-            publishBatch(client, batch, Number(state.rows[0].epoch)),
-          );
+          if (Date.now() + 30_000 >= deadline) throw new NflError("IMPORT_DEADLINE");
+          await atomic(client, () => publishBatch(client, batch, Number(state.rows[0].epoch)));
           remaining -= Math.max(
             1,
-            batch.documents.filter((d) =>
-              new URL(d.url).pathname.endsWith("/summary"),
-            ).length,
+            batch.documents.filter((d) => new URL(d.url).pathname.endsWith("/summary")).length,
           );
           const coverage = (
             await client.query(

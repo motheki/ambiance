@@ -49,9 +49,7 @@ test("empty boxscore with zero-zero final is unverified rather than a fabricated
   const g = parseSummary(s, 2025, 2, "401");
   expect(g.game.homeScore).toBeNull();
   expect(g.game.awayScore).toBeNull();
-  expect(g.validations.some((v) => v.code === "FINAL_SCORE_UNVERIFIED")).toBe(
-    true,
-  );
+  expect(g.validations.some((v) => v.code === "FINAL_SCORE_UNVERIFIED")).toBe(true);
 });
 test("scheduled placeholder scores are unknown, not zero-zero results", () => {
   const s = summary();

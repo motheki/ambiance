@@ -3,11 +3,7 @@ import { getAvailableSeasons, searchPlayers } from "@/lib/nfl-server";
 import { getNflTeams } from "@/lib/nfl-teams-server";
 import type { NflTeam } from "@/lib/nfl-types";
 import { NflExplorer } from "@/components/nfl-explorer";
-import {
-  NflUnavailable,
-  readSeason,
-  type NflPageProps,
-} from "@/components/nfl-data-boundary";
+import { NflUnavailable, readSeason, type NflPageProps } from "@/components/nfl-data-boundary";
 import { NflLoading, NoData } from "@/components/nfl-shared";
 import { Badge } from "@/components/ui/badge";
 async function ExplorerData({ searchParams }: NflPageProps) {
@@ -36,13 +32,7 @@ async function ExplorerData({ searchParams }: NflPageProps) {
       />
     );
   return (
-    <NflExplorer
-      key={season}
-      initial={initial}
-      season={season}
-      seasons={seasons}
-      teams={teams}
-    />
+    <NflExplorer key={season} initial={initial} season={season} seasons={seasons} teams={teams} />
   );
 }
 export default function NflPage({ searchParams }: NflPageProps) {
@@ -57,8 +47,8 @@ export default function NflPage({ searchParams }: NflPageProps) {
             <span className="text-muted-foreground">Follow the numbers.</span>
           </h1>
           <p className="max-w-lg text-base text-muted-foreground sm:text-lg">
-            Explore NFL history through player statistics, season leaders, and
-            the games behind them.
+            Explore NFL history through player statistics, season leaders, and the games behind
+            them.
           </p>
         </header>
         <DataReveal fallback={<NflLoading title="Player explorer" />}>

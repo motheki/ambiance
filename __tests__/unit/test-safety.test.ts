@@ -2,25 +2,19 @@ import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 const cwd = fileURLToPath(new URL("../../", import.meta.url));
 
-test.each([
-  "FOOTBALL_IMPORT_ENABLED",
-  "NFL_LIVE_TEST",
-  "ALLOW_DATABASE_WRITES",
-])("offline setup rejects inherited write opt-in %s", (key) => {
-  const child = Bun.spawnSync(
-    [process.execPath, "--no-env-file", "run", "__tests__/setup.ts"],
-    {
+test.each(["FOOTBALL_IMPORT_ENABLED", "NFL_LIVE_TEST", "ALLOW_DATABASE_WRITES"])(
+  "offline setup rejects inherited write opt-in %s",
+  (key) => {
+    const child = Bun.spawnSync([process.execPath, "--no-env-file", "run", "__tests__/setup.ts"], {
       cwd,
       env: { PATH: process.env.PATH, [key]: "true" },
       stdout: "pipe",
       stderr: "pipe",
-    },
-  );
-  expect(child.exitCode).not.toBe(0);
-  expect(new TextDecoder().decode(child.stderr)).toContain(
-    `${key} must be disabled`,
-  );
-});
+    });
+    expect(child.exitCode).not.toBe(0);
+    expect(new TextDecoder().decode(child.stderr)).toContain(`${key} must be disabled`);
+  },
+);
 test("offline setup strips inherited secrets and disables writes", () => {
   const child = Bun.spawnSync(
     [
