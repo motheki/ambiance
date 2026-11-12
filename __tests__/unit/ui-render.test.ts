@@ -6,16 +6,8 @@ import ComparisonChart from "../../src/components/nfl-comparison-chart";
 import { NflTrends } from "../../src/components/nfl-trends";
 import { GameComparison } from "../../src/components/nfl-game-comparison";
 import { Metrics, CoverageNote } from "../../src/components/nfl-shared";
-import {
-  careerSeries,
-  playerGameSeries,
-} from "../../src/components/nfl-series";
-import {
-  playerProfile,
-  gameProfile,
-  games,
-  metric,
-} from "../fixtures/ui/football";
+import { careerSeries, playerGameSeries } from "../../src/components/nfl-series";
+import { playerProfile, gameProfile, games, metric } from "../fixtures/ui/football";
 
 // Responsive Recharts SVG layout requires a browser. These SSR tests exercise
 // actual component composition; ui.spec.ts verifies six hydrated chart surfaces.
@@ -80,9 +72,7 @@ describe("actual chart components render safe semantic HTML", () => {
         ],
       }),
     );
-    expect(
-      [...html.matchAll(/<dt[^>]*>(.*?)<\/dt>/g)].map((match) => match[1]),
-    ).toEqual([
+    expect([...html.matchAll(/<dt[^>]*>(.*?)<\/dt>/g)].map((match) => match[1])).toEqual([
       "YDS · passing",
       "YDS · rushing",
       "YDS · receiving",
@@ -95,11 +85,7 @@ describe("actual chart components render safe semantic HTML", () => {
     const html = renderToStaticMarkup(
       h(Metrics, {
         title: "<script>not executable</script>",
-        metrics: [
-          metric("yards", 0),
-          metric("negative", -5),
-          metric("missing", null),
-        ],
+        metrics: [metric("yards", 0), metric("negative", -5), metric("missing", null)],
       }),
     );
     expect(html).toContain("&lt;script&gt;");
@@ -107,9 +93,7 @@ describe("actual chart components render safe semantic HTML", () => {
     expect(html).toMatch(/>0</);
     expect(html).toMatch(/>-5</);
     expect(html).toContain("—");
-    expect(renderToStaticMarkup(h(CoverageNote, { coverage: [] }))).toContain(
-      "Partial coverage",
-    );
+    expect(renderToStaticMarkup(h(CoverageNote, { coverage: [] }))).toContain("Partial coverage");
   });
 });
 
@@ -117,27 +101,15 @@ describe("synthetic series numerical integrity", () => {
   test("sorting is nonmutating and PRE/POST appearances never masquerade as REG career totals", () => {
     const before = JSON.stringify(playerProfile);
     const season = playerGameSeries(playerProfile)[0];
-    expect(season.points.map((p) => p.value)).toEqual([
-      100,
-      0,
-      null,
-      300,
-      40,
-      -5,
-      90,
-    ]);
-    expect(playerGameSeries(playerProfile, true)[0].points).toEqual(
-      season.points.slice(-5),
-    );
+    expect(season.points.map((p) => p.value)).toEqual([100, 0, null, 300, 40, -5, 90]);
+    expect(playerGameSeries(playerProfile, true)[0].points).toEqual(season.points.slice(-5));
     expect(careerSeries(playerProfile.seasonStats)[0].points).toEqual([
       { label: "2024", value: null },
       { label: "2025", value: 0 },
       { label: "2026", value: 335 },
     ]);
     const reg = playerProfile.gameStats
-      .filter(
-        (row) => games.find((g) => g.id === row.gameId)?.seasonType === "REG",
-      )
+      .filter((row) => games.find((g) => g.id === row.gameId)?.seasonType === "REG")
       .reduce((sum, row) => sum + (row.metrics[0].value ?? 0), 0);
     expect(reg).toBe(335);
     expect(playerProfile.careerMetrics[0].value).toBe(reg);
@@ -146,9 +118,7 @@ describe("synthetic series numerical integrity", () => {
   test("fractional and negative observations survive without rounding or filling gaps", () => {
     const profile = {
       ...playerProfile,
-      gameStats: [
-        { ...playerProfile.gameStats[0], metrics: [metric("yards", -0.125)] },
-      ],
+      gameStats: [{ ...playerProfile.gameStats[0], metrics: [metric("yards", -0.125)] }],
     };
     expect(playerGameSeries(profile)[0].points[0].value).toBe(-0.125);
   });

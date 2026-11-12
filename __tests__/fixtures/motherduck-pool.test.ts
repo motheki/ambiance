@@ -12,9 +12,7 @@ beforeEach(async () => {
   api = await import(`../../src/lib/motherduck.ts?pool-case=${sequence++}`);
 });
 const read = (env = environment) =>
-  api.createConnection({ environment: env })((client) =>
-    client.query("SELECT $1", [1]),
-  );
+  api.createConnection({ environment: env })((client) => client.query("SELECT $1", [1]));
 const transact = () =>
   api.createConnection({ environment })((client) =>
     api.atomic(client, () => client.query("SELECT $1", [1])),
@@ -71,9 +69,7 @@ test("fourth borrower queues; rotation waits for both active and queued old borr
   const requests = Array.from({ length: 4 }, () => read());
   await until(() => old.pending.length === 1);
   expect(old.checkedOut.size).toBe(3);
-  expect(
-    old.clients.every((client) => client.listenerCount("error") === 1),
-  ).toBe(true);
+  expect(old.clients.every((client) => client.listenerCount("error") === 1)).toBe(true);
   await read({
     ...environment,
     AMBIANCE_MOTHERDUCK_TOKEN: "synthetic-rotated",
@@ -109,9 +105,7 @@ test("transaction owns its checkout until COMMIT finishes", async () => {
     return result();
   };
   const pending = transact();
-  await until(() =>
-    client.query.mock.calls.some(([text]) => text === "COMMIT"),
-  );
+  await until(() => client.query.mock.calls.some(([text]) => text === "COMMIT"));
   expect(client.release).not.toHaveBeenCalled();
   gate.resolve();
   await pending;
@@ -166,8 +160,7 @@ test.each(["BEGIN TRANSACTION", "COMMIT", "ROLLBACK"])(
     const pool = pools[0],
       client = pool.clients[0];
     pool.execute = async (_client, text) => {
-      if (statement === "ROLLBACK" && text.startsWith("SELECT"))
-        throw { code: "40001" };
+      if (statement === "ROLLBACK" && text.startsWith("SELECT")) throw { code: "40001" };
       if (text === statement) throw new Error("private failure");
       return result();
     };
@@ -176,8 +169,7 @@ test.each(["BEGIN TRANSACTION", "COMMIT", "ROLLBACK"])(
     });
     expect(client.release).toHaveBeenLastCalledWith(true);
     expect(pool.connect).toHaveBeenCalledTimes(2);
-    if (statement === "COMMIT")
-      expect(client.query.mock.calls.at(-1)?.[0]).toBe("COMMIT");
+    if (statement === "COMMIT") expect(client.query.mock.calls.at(-1)?.[0]).toBe("COMMIT");
   },
 );
 test("timeout never queues ROLLBACK on the still-running socket", async () => {
@@ -191,9 +183,7 @@ test("timeout never queues ROLLBACK on the still-running socket", async () => {
   await expect(transact()).rejects.toMatchObject({
     code: "BACKEND_UNAVAILABLE",
   });
-  expect(client.query.mock.calls.some(([text]) => text === "ROLLBACK")).toBe(
-    false,
-  );
+  expect(client.query.mock.calls.some(([text]) => text === "ROLLBACK")).toBe(false);
   expect(client.release).toHaveBeenLastCalledWith(true);
 });
 test("unclosed transactions are destroyed; end is idempotent", async () => {
@@ -211,9 +201,7 @@ test("idle and active error events do not log private driver details", async () 
     await read();
     const pool = pools[0],
       client = pool.clients[0];
-    expect(() =>
-      pool.emit("error", new Error("private idle error")),
-    ).not.toThrow();
+    expect(() => pool.emit("error", new Error("private idle error"))).not.toThrow();
     pool.execute = async (active) => {
       active.emit("error", new Error("private active error"));
       return result();

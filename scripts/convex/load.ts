@@ -10,27 +10,21 @@ import type { Id } from "../../convex/_generated/dataModel";
 import { internal } from "../../convex/_generated/api";
 import { adminClient } from "./client";
 
-const [directory, deployment, confirmation, archivePath] =
-  process.argv.slice(2);
+const [directory, deployment, confirmation, archivePath] = process.argv.slice(2);
 if (!directory || !deployment || confirmation !== `--confirm=${deployment}`)
   throw new Error(
     "Usage: load.ts <export-directory> <deployment> --confirm=<deployment> [source.duckdb.gz]",
   );
-const manifest = JSON.parse(
-  await readFile(resolve(directory, "manifest.json"), "utf8"),
-);
+const manifest = JSON.parse(await readFile(resolve(directory, "manifest.json"), "utf8"));
 if (manifest.format !== 1) throw new Error("Unsupported export format");
 if (archivePath) {
   const hash = createHash("sha256");
-  for await (const chunk of createReadStream(archivePath).pipe(createGunzip()))
-    hash.update(chunk);
+  for await (const chunk of createReadStream(archivePath).pipe(createGunzip())) hash.update(chunk);
   if (hash.digest("hex") !== manifest.snapshotSha256)
     throw new Error("Archive does not match the source snapshot");
 }
 const { client, type } = await adminClient(deployment);
-console.log(
-  `target: ${type} (${deployment}); importing ${manifest.publication}`,
-);
+console.log(`target: ${type} (${deployment}); importing ${manifest.publication}`);
 type Put = FunctionArgs<typeof internal.migration.put>;
 const prior = new Map<string, Map<number, { sha256: string; count: number }>>();
 for (const table of ["views", "names", "aliases"] as const)
@@ -56,9 +50,7 @@ const pending: Promise<number>[] = [];
 let nextWriteAt = 0;
 async function submit(args: Put, estimatedBytes: number) {
   const delay = Math.max(0, nextWriteAt - Date.now());
-  nextWriteAt =
-    Math.max(nextWriteAt, Date.now()) +
-    Math.ceil((estimatedBytes / 1_500_000) * 1000);
+  nextWriteAt = Math.max(nextWriteAt, Date.now()) + Math.ceil((estimatedBytes / 1_500_000) * 1000);
   if (delay) await new Promise((r) => setTimeout(r, delay));
   for (let attempt = 0; ; attempt++) {
     try {
@@ -72,18 +64,14 @@ async function submit(args: Put, estimatedBytes: number) {
         !/(TooManyWrites|fetch failed|502|503|504)/.test(error.message)
       )
         throw error;
-      await new Promise((r) =>
-        setTimeout(r, 1000 * 2 ** attempt + Math.random() * 500),
-      );
+      await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt + Math.random() * 500));
     }
   }
 }
 async function flush() {
   if (!items.length) return;
   batchIndex = indexes[table]++;
-  const sha256 = createHash("sha256")
-    .update(JSON.stringify(items))
-    .digest("hex");
+  const sha256 = createHash("sha256").update(JSON.stringify(items)).digest("hex");
   const old = prior.get(table)?.get(batchIndex);
   if (old) {
     if (old.sha256 !== sha256 || old.count !== items.length)
@@ -93,8 +81,7 @@ async function flush() {
       table === "views"
         ? {
             ...row,
-            data: Uint8Array.from(Buffer.from(row.data as string, "base64"))
-              .buffer,
+            data: Uint8Array.from(Buffer.from(row.data as string, "base64")).buffer,
           }
         : row,
     );
@@ -127,25 +114,20 @@ for (const target of ["views", "names", "aliases"] as const) {
     crlfDelay: Infinity,
   })) {
     const row = JSON.parse(line);
-    if (!["views", "names", "aliases"].includes(row.table))
-      throw new Error("Unknown import table");
+    if (!["views", "names", "aliases"].includes(row.table)) throw new Error("Unknown import table");
     if (row.table !== table) continue;
     delete row.table;
     const size =
-      table === "views"
-        ? Buffer.byteLength(row.data, "base64")
-        : Buffer.byteLength(line);
+      table === "views" ? Buffer.byteLength(row.data, "base64") : Buffer.byteLength(line);
     const recorded = prior.get(table)?.get(indexes[table]);
-    const legacyGap =
-      !recorded && prior.get(table)?.get(indexes[table] + 1)?.count === 1;
+    const legacyGap = !recorded && prior.get(table)?.get(indexes[table] + 1)?.count === 1;
     const limit = recorded?.count ?? (legacyGap ? 1 : 100);
     if (
       items.length &&
       (items.length >= limit ||
         (!recorded &&
           !legacyGap &&
-          (bytes + size > 2 * 1024 * 1024 ||
-            rawBytes + (row.rawBytes ?? 0) > 8 * 1024 * 1024)))
+          (bytes + size > 2 * 1024 * 1024 || rawBytes + (row.rawBytes ?? 0) > 8 * 1024 * 1024)))
     )
       await flush();
     items.push(row);
@@ -177,8 +159,7 @@ if (archivePath) {
       const sha256 = createHash("sha256").update(buffer).digest("base64");
       const old = existing.get(archiveParts);
       if (old) {
-        if (old.sha256 !== sha256 || old.bytes !== bytesRead)
-          throw new Error("Archive changed");
+        if (old.sha256 !== sha256 || old.bytes !== bytesRead) throw new Error("Archive changed");
       } else {
         const url = await client.mutation(internal.migration.uploadUrl, {});
         const response = await fetch(url, {
@@ -186,8 +167,7 @@ if (archivePath) {
           headers: { "Content-Type": "application/octet-stream" },
           body: buffer,
         });
-        if (!response.ok)
-          throw new Error(`Archive upload failed (${response.status})`);
+        if (!response.ok) throw new Error(`Archive upload failed (${response.status})`);
         const { storageId } = await response.json();
         await client.mutation(internal.migration.archive, {
           publication: manifest.publication,
@@ -198,8 +178,7 @@ if (archivePath) {
         });
       }
       archiveParts++;
-      if (archiveParts % 10 === 0)
-        console.log(`Verified archive parts: ${archiveParts}`);
+      if (archiveParts % 10 === 0) console.log(`Verified archive parts: ${archiveParts}`);
     }
   } finally {
     await file.close();

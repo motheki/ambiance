@@ -1,10 +1,4 @@
-import type {
-  Coverage,
-  FootballMetric,
-  NflGame,
-  NflPlayer,
-  NflSource,
-} from "./nfl-types";
+import type { Coverage, FootballMetric, NflGame, NflPlayer, NflSource } from "./nfl-types";
 export interface SeasonView {
   season: number;
   sources: NflSource[];
@@ -42,9 +36,5 @@ export const compactName = (text: string) =>
     .replace(/\p{M}/gu, "")
     .toLowerCase()
     .replace(/[^a-z0-9]/g, "");
-export const statisticsKey = (
-  metric: string,
-  season: number,
-  seasonType: number,
-  team = "",
-) => `statistics/${metric}/${seasonType}/${season}/${team || "all"}`;
+export const statisticsKey = (metric: string, season: number, seasonType: number, team = "") =>
+  `statistics/${metric}/${seasonType}/${season}/${team || "all"}`;

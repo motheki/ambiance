@@ -11,9 +11,7 @@ export function deferred() {
   return { promise, resolve };
 }
 export class FakeClient extends EventEmitter {
-  query = mock(async (text: string, values?: unknown[]) =>
-    this.pool.execute(this, text, values),
-  );
+  query = mock(async (text: string, values?: unknown[]) => this.pool.execute(this, text, values));
   release = mock((destroy?: boolean) => this.pool.release(this, destroy));
   constructor(readonly pool: FakePool) {
     super();
@@ -52,10 +50,8 @@ export class FakePool extends EventEmitter {
     return client;
   }
   release(client: FakeClient, destroy?: boolean) {
-    if (!this.checkedOut.delete(client))
-      throw new Error("Client released twice");
-    if (destroy)
-      this.clients = this.clients.filter((value) => value !== client);
+    if (!this.checkedOut.delete(client)) throw new Error("Client released twice");
+    if (destroy) this.clients = this.clients.filter((value) => value !== client);
     else this.idle.push(client);
     const next = this.pending.shift();
     if (next) next(this.checkout());

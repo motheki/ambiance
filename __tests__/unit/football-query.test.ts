@@ -1,8 +1,5 @@
 import { expect, test } from "bun:test";
-import {
-  normalizePlayerSearch,
-  playerSearchPlan,
-} from "../../src/lib/football/queries";
+import { normalizePlayerSearch, playerSearchPlan } from "../../src/lib/football/queries";
 import { parseNflImportArgs } from "../../scripts/import-nfl";
 import { createNflStore } from "../../src/lib/nfl-store";
 import type { SqlClient } from "../../src/lib/motherduck";
@@ -30,9 +27,7 @@ test("bounded literal search uses bind values, no LIKE wildcard expansion or SQL
 });
 test("CLI defaults offline, requires explicit apply confirmation, bounds batches", () => {
   expect(parseNflImportArgs([]).apply).toBe(false);
-  expect(
-    parseNflImportArgs(["--from", "1922", "--to", "2026", "--resume"]).resume,
-  ).toBe(true);
+  expect(parseNflImportArgs(["--from", "1922", "--to", "2026", "--resume"]).resume).toBe(true);
   for (const args of [
     ["--apply"],
     ["--apply", "--confirm-database", "wrong"],
@@ -44,10 +39,7 @@ test("CLI defaults offline, requires explicit apply confirmation, bounds batches
     expect(() => parseNflImportArgs(args)).toThrow();
 });
 test("directory name matching ignores punctuation while ranking exact matches and production first", () => {
-  const plan = playerSearchPlan(
-    normalizePlayerSearch({ query: "AJ Brown" }),
-    2026,
-  );
+  const plan = playerSearchPlan(normalizePlayerSearch({ query: "AJ Brown" }), 2026);
   expect(plan.pageParams[1]).toBe("aj brown");
   expect(plan.pageSql).toContain("regexp_replace(name_key");
   expect(plan.pageSql).toContain("starts_with(");
@@ -82,9 +74,6 @@ test("serving empty warehouse is read-only and never acquires sources", async ()
     hasMore: false,
   });
   expect(
-    statements.every(
-      (s) =>
-        s.startsWith("SELECT") || s === "BEGIN TRANSACTION" || s === "COMMIT",
-    ),
+    statements.every((s) => s.startsWith("SELECT") || s === "BEGIN TRANSACTION" || s === "COMMIT"),
   ).toBe(true);
 });

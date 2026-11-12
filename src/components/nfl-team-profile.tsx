@@ -2,13 +2,7 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { orderMetrics, orderPlayers } from "@/components/nfl-order";
 import type { NflTeam, TeamProfile } from "@/lib/nfl-types";
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-  CardContent,
-} from "@/components/ui/card";
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import {
   EntityAvatar,
   Metrics,
@@ -69,9 +63,7 @@ export function NflTeamProfile({
           <CardTitle>
             <div className="flex flex-wrap items-center gap-6 py-6">
               <EntityAvatar large name={p.team.name} src={p.team.logo} />
-              <h1 className="text-4xl font-semibold tracking-tight sm:text-6xl">
-                {p.team.name}
-              </h1>
+              <h1 className="text-4xl font-semibold tracking-tight sm:text-6xl">{p.team.name}</h1>
             </div>
           </CardTitle>
         </CardHeader>
@@ -117,8 +109,7 @@ export function NflTeamProfile({
             <h2>Roster</h2>
           </CardTitle>
           <CardDescription>
-            {p.players.length} players · Grouped by position and season
-            involvement
+            {p.players.length} players · Grouped by position and season involvement
           </CardDescription>
         </CardHeader>
         <CardContent>

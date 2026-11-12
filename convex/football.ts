@@ -25,14 +25,11 @@ const seasonArgs = { season: v.optional(v.number()) };
 async function selected(ctx: QueryCtx, requested?: number) {
   if (requested !== undefined) validateNflSeason(requested);
   const active = await publication(ctx);
-  const seasons =
-    (await view<SeasonView[]>(ctx, active.publication, "seasons")) ?? [];
+  const seasons = (await view<SeasonView[]>(ctx, active.publication, "seasons")) ?? [];
   return {
     active,
     seasons,
-    selected: seasons.find(
-      (s) => s.season === (requested ?? seasons[0]?.season),
-    ),
+    selected: seasons.find((s) => s.season === (requested ?? seasons[0]?.season)),
   };
 }
 export const seasons = query({
@@ -57,11 +54,7 @@ export const teams = query({
   handler: async (ctx, args) => {
     const p = await selected(ctx, args.season);
     return p.selected
-      ? ((await view<NflTeam[]>(
-          ctx,
-          p.active.publication,
-          `teams/${args.season}`,
-        )) ?? [])
+      ? ((await view<NflTeam[]>(ctx, p.active.publication, `teams/${args.season}`)) ?? [])
       : [];
   },
 });
@@ -72,13 +65,9 @@ export const team = query({
     footballTeamId(args.id);
     const p = await selected(ctx, args.season);
     return p.selected
-      ? ((
-          await view<NflTeam[]>(
-            ctx,
-            p.active.publication,
-            `teams/${args.season}`,
-          )
-        )?.find((t) => t.id === args.id) ?? null)
+      ? ((await view<NflTeam[]>(ctx, p.active.publication, `teams/${args.season}`))?.find(
+          (t) => t.id === args.id,
+        ) ?? null)
       : null;
   },
 });
@@ -93,16 +82,10 @@ async function directoryData(
   return {
     season,
     seasons: p.seasons.map((s) => s.season),
-    teams:
-      (await view<NflTeam[]>(ctx, p.active.publication, `teams/${season}`)) ??
-      [],
+    teams: (await view<NflTeam[]>(ctx, p.active.publication, `teams/${season}`)) ?? [],
     games:
       kind === "games"
-        ? ((await view<NflGame[]>(
-            ctx,
-            p.active.publication,
-            `games/${season}`,
-          )) ?? [])
+        ? ((await view<NflGame[]>(ctx, p.active.publication, `games/${season}`)) ?? [])
         : [],
     coverage: p.selected.coverage,
     sources: p.selected.sources,
@@ -128,11 +111,7 @@ export const dataset = query({
       schemaVersion: 1 as const,
       updatedAt: p.selected.updatedAt,
       players:
-        (await view<NflPlayer[]>(
-          ctx,
-          p.active.publication,
-          `players/${p.selected.season}`,
-        )) ?? [],
+        (await view<NflPlayer[]>(ctx, p.active.publication, `players/${p.selected.season}`)) ?? [],
     };
   },
 });
@@ -151,22 +130,14 @@ export const search = query({
     const p = await selected(ctx, n.season);
     if (!p.selected) return { players: [], total: 0, hasMore: false };
     const all =
-      (await view<NflPlayer[]>(
-        ctx,
-        p.active.publication,
-        `players/${p.selected.season}`,
-      )) ?? [];
+      (await view<NflPlayer[]>(ctx, p.active.publication, `players/${p.selected.season}`)) ?? [];
     const compact = compactName(n.query);
     const rows = all.filter(
       (p) =>
         (!n.team || p.team === n.team) &&
         (!n.position || p.position === n.position) &&
         (!n.query ||
-          p.name
-            .normalize("NFKD")
-            .replace(/\p{M}/gu, "")
-            .toLowerCase()
-            .includes(n.query) ||
+          p.name.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().includes(n.query) ||
           (!!compact && compactName(p.name).includes(compact))),
     );
     const match = (p: NflPlayer) =>
@@ -215,14 +186,14 @@ export const playerProfile = query({
     }
     if (!history) return null;
     const player =
-      history.seasonStats.find((p) => p.season === args.season) ??
-      history.seasonStats[0];
+      history.seasonStats.find((p) => p.season === args.season) ?? history.seasonStats[0];
     if (!player) return null;
-    const detail = (await view<PlayerDetailView>(
-      ctx,
-      pub,
-      `player/${id}/${player.season}`,
-    )) ?? { metrics: [], gameStats: [], games: [], sources: [] };
+    const detail = (await view<PlayerDetailView>(ctx, pub, `player/${id}/${player.season}`)) ?? {
+      metrics: [],
+      gameStats: [],
+      games: [],
+      sources: [],
+    };
     const seasons = (await view<SeasonView[]>(ctx, pub, "seasons")) ?? [];
     const season = seasons.find((s) => s.season === player.season);
     return {
@@ -249,21 +220,11 @@ export const teamProfile = query({
     footballTeamId(args.id);
     if (args.season !== undefined) validateNflSeason(args.season);
     const active = await publication(ctx);
-    const years = await view<number[]>(
-      ctx,
-      active.publication,
-      `teamSeasons/${args.id}`,
-    );
+    const years = await view<number[]>(ctx, active.publication, `teamSeasons/${args.id}`);
     if (!years?.length) return null;
     const season =
-      args.season !== undefined && years.includes(args.season)
-        ? args.season
-        : years[0];
-    const profile = await view<TeamProfile>(
-      ctx,
-      active.publication,
-      `team/${args.id}/${season}`,
-    );
+      args.season !== undefined && years.includes(args.season) ? args.season : years[0];
+    const profile = await view<TeamProfile>(ctx, active.publication, `team/${args.id}/${season}`);
     return profile
       ? {
           ...profile,
@@ -280,15 +241,9 @@ export const gameProfile = query({
   handler: async (ctx, args) => {
     footballId(args.id);
     const active = await publication(ctx);
-    const direct = await view<GameProfile>(
-      ctx,
-      active.publication,
-      `game/${args.id}`,
-    );
+    const direct = await view<GameProfile>(ctx, active.publication, `game/${args.id}`);
     if (direct) return direct;
     const id = await resolveId(ctx, active.publication, "game", args.id);
-    return id === args.id
-      ? null
-      : view<GameProfile>(ctx, active.publication, `game/${id}`);
+    return id === args.id ? null : view<GameProfile>(ctx, active.publication, `game/${id}`);
   },
 });

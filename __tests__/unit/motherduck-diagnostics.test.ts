@@ -7,9 +7,7 @@ for (const phase of ["connect", "query"] as const) {
     const log = spyOn(console, "error").mockImplementation(() => {});
     let closed = false;
     const error = Object.assign(
-      new Error(
-        "could not connect to database: Your MotherDuck trial has ended. private-token",
-      ),
+      new Error("could not connect to database: Your MotherDuck trial has ended. private-token"),
       { code: "22023", detail: "private-query-data" },
     );
     const operation = createConnection({
@@ -27,9 +25,7 @@ for (const phase of ["connect", "query"] as const) {
       }),
     });
     try {
-      await expect(
-        operation((client) => client.query("SELECT 1")),
-      ).rejects.toMatchObject({
+      await expect(operation((client) => client.query("SELECT 1"))).rejects.toMatchObject({
         name: "MotherDuckError",
         code: "BACKEND_UNAVAILABLE",
         status: 503,
@@ -66,16 +62,10 @@ test("unknown errors stay redacted and application errors are not misclassified"
       }),
     ).rejects.toThrow("The backend is unavailable. Please try again.");
     expect(log.mock.calls).toEqual([
-      [
-        "[motherduck] Backend operation failed",
-        { reason: "BACKEND_UNAVAILABLE" },
-      ],
+      ["[motherduck] Backend operation failed", { reason: "BACKEND_UNAVAILABLE" }],
     ]);
     log.mockClear();
-    const expected = new MotherDuckError(
-      "NOT_CONFIGURED",
-      "Configure the backend.",
-    );
+    const expected = new MotherDuckError("NOT_CONFIGURED", "Configure the backend.");
     await expect(
       operation(async () => {
         throw expected;

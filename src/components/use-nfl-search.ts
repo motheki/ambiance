@@ -14,10 +14,7 @@ export function searchUrl(input: PlayerSearchInput): string {
   if (input.team) params.set("team", input.team);
   return `/api/nfl/players?${params}`;
 }
-export function useNflSearch(
-  input: PlayerSearchInput,
-  initial: PlayerSearchResult,
-) {
+export function useNflSearch(input: PlayerSearchInput, initial: PlayerSearchResult) {
   const url = searchUrl(input);
   const [state, setState] = useState({ url, result: initial, error: false });
   const [retry, setRetry] = useState(0);
@@ -25,17 +22,13 @@ export function useNflSearch(
   const hasSearched = useRef(false);
   useEffect(() => {
     // The Server Component already supplied this exact result.
-    if (!hasSearched.current && url === initialUrl.current && retry === 0)
-      return;
+    if (!hasSearched.current && url === initialUrl.current && retry === 0) return;
     hasSearched.current = true;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
         const response = await fetch(url, {
-          signal: AbortSignal.any([
-            controller.signal,
-            AbortSignal.timeout(15_000),
-          ]),
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]),
           headers: { Accept: "application/json" },
         });
         if (!response.ok) throw new Error("Search unavailable");

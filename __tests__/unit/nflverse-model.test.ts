@@ -27,9 +27,7 @@ test("serving SQL formats fractional heights and preserves unknown heights", asy
     )!;
     await db.run(sql);
     const rows = (
-      await db.runAndReadAll(
-        "SELECT height FROM player_candidates ORDER BY height_inches DESC",
-      )
+      await db.runAndReadAll("SELECT height FROM player_candidates ORDER BY height_inches DESC")
     ).getRows();
     expect(rows).toEqual([[`6' 1.33"`], [`6' 1"`], [null]]);
   } finally {
@@ -54,9 +52,7 @@ test("NGS model converts documented fractions without changing already-percent v
         await db.run(sql);
     expect(
       (
-        await db.runAndReadAll(
-          "SELECT value FROM enrichment_observations ORDER BY category",
-        )
+        await db.runAndReadAll("SELECT value FROM enrichment_observations ORDER BY category")
       ).getRows(),
     ).toEqual([[25], [25]]);
   } finally {
@@ -69,34 +65,20 @@ test("team summary SQL keeps traded-player observations scoped to each team", as
     await db.run(
       "CREATE SCHEMA football_staging; CREATE SCHEMA football_analytics; CREATE TABLE football_staging.game_players(season INTEGER,season_type INTEGER,player_id VARCHAR,team_id VARCHAR,metrics JSON); CREATE TABLE football_analytics.players(season INTEGER,id VARCHAR,payload JSON); CREATE TABLE football_analytics.team_players(season INTEGER,team_id VARCHAR,player_id VARCHAR,payload JSON)",
     );
-    await db.run(
-      "INSERT INTO football_analytics.players VALUES(2025,'p','{}')",
-    );
+    await db.run("INSERT INTO football_analytics.players VALUES(2025,'p','{}')");
     for (const [team, value] of [
       ["a", 3],
       ["b", 7],
     ] as const) {
-      await db.run(
-        "INSERT INTO football_staging.game_players VALUES(2025,2,'p',$1,$2)",
-        [
-          team,
-          JSON.stringify([
-            { category: "defensive", key: "soloTackles", value },
-          ]),
-        ],
-      );
-      await db.run(
-        "INSERT INTO football_analytics.team_players VALUES(2025,$1,'p','{}')",
-        [team],
-      );
+      await db.run("INSERT INTO football_staging.game_players VALUES(2025,2,'p',$1,$2)", [
+        team,
+        JSON.stringify([{ category: "defensive", key: "soloTackles", value }]),
+      ]);
+      await db.run("INSERT INTO football_analytics.team_players VALUES(2025,$1,'p','{}')", [team]);
     }
     const sql = await statements("after");
-    const start = sql.findIndex((s) =>
-      s.startsWith("CREATE TEMP TABLE summary_keys"),
-    );
-    const end = sql.findIndex((s) =>
-      s.startsWith("CREATE TABLE nflverse_meta.source_usage"),
-    );
+    const start = sql.findIndex((s) => s.startsWith("CREATE TEMP TABLE summary_keys"));
+    const end = sql.findIndex((s) => s.startsWith("CREATE TABLE nflverse_meta.source_usage"));
     expect(start).toBeGreaterThan(-1);
     expect(end).toBeGreaterThan(start);
     for (const statement of sql.slice(start, end)) await db.run(statement);

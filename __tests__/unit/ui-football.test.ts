@@ -10,19 +10,10 @@ import {
   gameStatus,
   imageUrl,
 } from "../../src/components/nfl-ui";
-import {
-  careerSeries,
-  metricSeries,
-  playerGameSeries,
-} from "../../src/components/nfl-series";
+import { careerSeries, metricSeries, playerGameSeries } from "../../src/components/nfl-series";
 import { searchUrl } from "../../src/components/use-nfl-search";
-import type {
-  NflPlayer,
-  NflGame,
-  PlayerProfile,
-} from "../../src/lib/nfl-types";
-const file = (path: string) =>
-  readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
+import type { NflPlayer, NflGame, PlayerProfile } from "../../src/lib/nfl-types";
+const file = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 describe("UI data safety", () => {
   test("missing, nonfinite and zero values remain distinct", () => {
     expect(number(null)).toBe("—");
@@ -55,16 +46,14 @@ describe("UI data safety", () => {
     expect(validId("1 OR 1=1")).toBe(false);
   });
   test("scores alone never imply a completed game", () => {
-    expect(
-      gameStatus({ homeScore: 7, awayScore: 0, completed: false } as NflGame),
-    ).not.toBe("Final");
+    expect(gameStatus({ homeScore: 7, awayScore: 0, completed: false } as NflGame)).not.toBe(
+      "Final",
+    );
   });
   test("image URLs reject executable and insecure protocols", () => {
     expect(imageUrl("javascript:alert(1)")).toBeUndefined();
     expect(imageUrl("http://example.com/a.png")).toBeUndefined();
-    expect(imageUrl("https://example.com/a.png")).toBe(
-      "https://example.com/a.png",
-    );
+    expect(imageUrl("https://example.com/a.png")).toBe("https://example.com/a.png");
   });
 });
 describe("bounded search", () => {
@@ -86,12 +75,8 @@ describe("bounded search", () => {
   });
   test("main page never loads dataset; client never loads WASM", () => {
     expect(file("src/app/page.tsx")).not.toContain("getNflDataset");
-    expect(file("src/components/use-nfl-search.ts")).not.toMatch(
-      /wasm|duckdb|Worker/,
-    );
-    expect(file("src/components/use-nfl-search.ts")).toContain(
-      "controller.abort()",
-    );
+    expect(file("src/components/use-nfl-search.ts")).not.toMatch(/wasm|duckdb|Worker/);
+    expect(file("src/components/use-nfl-search.ts")).toContain("controller.abort()");
   });
 });
 describe("chart integrity", () => {
@@ -155,12 +140,8 @@ describe("chart integrity", () => {
   test("charts are lazy, accessible and do not interpolate gaps", () => {
     expect(file("src/components/nfl-trends.tsx")).toContain("dynamic(");
     expect(file("src/components/nfl-trends.tsx")).toContain("hasChartData");
-    expect(file("src/components/nfl-trend-chart.tsx")).toContain(
-      "accessibilityLayer",
-    );
-    expect(file("src/components/nfl-trend-chart.tsx")).toContain(
-      "connectNulls={false}",
-    );
+    expect(file("src/components/nfl-trend-chart.tsx")).toContain("accessibilityLayer");
+    expect(file("src/components/nfl-trend-chart.tsx")).toContain("connectNulls={false}");
     expect(file("src/components/nfl-trends.tsx")).toContain("View chart data");
   });
 });
@@ -174,7 +155,5 @@ test("every data route retains a Suspense shell", () => {
     "games/[id]/page.tsx",
   ])
     expect(file(`src/app/${path}`)).toContain("<DataReveal fallback=");
-  expect(file("src/components/page-transition.tsx")).toMatch(
-    /<Suspense\s+fallback=/,
-  );
+  expect(file("src/components/page-transition.tsx")).toMatch(/<Suspense\s+fallback=/);
 });

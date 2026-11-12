@@ -4,10 +4,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { connectionConfig, type Environment } from "../src/lib/motherduck";
-import {
-  createFootballImporter,
-  validateImportOptions,
-} from "../src/lib/football/ingest";
+import { createFootballImporter, validateImportOptions } from "../src/lib/football/ingest";
 import { eventIndexUrl } from "../src/lib/football/espn";
 import { NflError } from "../src/lib/nflread";
 export function parseNflImportArgs(args: string[]) {
@@ -51,10 +48,7 @@ export function parseNflImportArgs(args: string[]) {
   });
   return { ...values, ...options };
 }
-export async function main(
-  args = process.argv.slice(2),
-  environment: Environment = process.env,
-) {
+export async function main(args = process.argv.slice(2), environment: Environment = process.env) {
   const options = parseNflImportArgs(args);
   if (options.help) {
     console.log(
@@ -70,10 +64,7 @@ export async function main(
           database: "my_db",
           schemas: ["football_raw", "football_staging", "football_analytics"],
           ...options,
-          sources: [
-            eventIndexUrl(options.from, 2),
-            eventIndexUrl(options.to, 2),
-          ],
+          sources: [eventIndexUrl(options.from, 2), eventIndexUrl(options.to, 2)],
           note: "No network/database connections or writes. Index years do not guarantee summaries, plays, or historical rosters. ESPN only; no GitHub datasets, NGS bypass, PFR bypass, or gamebooks.",
         },
         null,
@@ -82,17 +73,11 @@ export async function main(
     );
     return;
   }
-  if (connectionConfig(environment).database !== "my_db")
-    throw new NflError("INVALID_IMPORT", 400);
+  if (connectionConfig(environment).database !== "my_db") throw new NflError("INVALID_IMPORT", 400);
   const result = await createFootballImporter({ environment })(options);
-  console.log(
-    JSON.stringify({ result, cacheRevalidationRequired: true }, null, 2),
-  );
+  console.log(JSON.stringify({ result, cacheRevalidationRequired: true }, null, 2));
 }
-if (
-  process.argv[1] &&
-  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-)
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
   main().catch(() => {
     console.error(
       "Football import failed. Publication may have an unknown COMMIT outcome; inspect the persisted checkpoint before resuming. No raw driver errors are logged.",

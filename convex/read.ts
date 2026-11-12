@@ -22,9 +22,7 @@ export async function view<T>(
 ): Promise<T | null> {
   const row = await ctx.db
     .query("footballViews")
-    .withIndex("by_publication_and_key", (q) =>
-      q.eq("publication", publication).eq("key", key),
-    )
+    .withIndex("by_publication_and_key", (q) => q.eq("publication", publication).eq("key", key))
     .unique();
   if (!row) return null;
   if (row.rawBytes > 8 * 1024 * 1024) throw new ConvexError("PROJECTION_LIMIT");
@@ -33,14 +31,12 @@ export async function view<T>(
       throw new ConvexError({
         code: "QUERY_TOO_BROAD",
         status: 400,
-        message:
-          "This historical search is too broad. Specify a season or a full name.",
+        message: "This historical search is too broad. Specify a season or a full name.",
       });
     budget.remaining -= row.rawBytes;
   }
   const decoded = gunzipSync(new Uint8Array(row.data));
-  if (decoded.length !== row.rawBytes)
-    throw new ConvexError("INVALID_PUBLICATION");
+  if (decoded.length !== row.rawBytes) throw new ConvexError("INVALID_PUBLICATION");
   return JSON.parse(strFromU8(decoded)) as T;
 }
 export async function resolveId(

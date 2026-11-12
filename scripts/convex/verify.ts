@@ -9,12 +9,8 @@ import { createNflStore } from "../../src/lib/nfl-store";
 import { createNflQuestionStore } from "../../src/lib/nfl-question";
 const [snapshot, directory, deployment] = process.argv.slice(2);
 if (!snapshot || !directory || !/^[a-z]+-[a-z]+-\d+$/.test(deployment ?? ""))
-  throw new Error(
-    "Usage: verify.ts <my_db.duckdb> <export-directory> <deployment>",
-  );
-const manifest = JSON.parse(
-  await readFile(resolve(directory, "manifest.json"), "utf8"),
-);
+  throw new Error("Usage: verify.ts <my_db.duckdb> <export-directory> <deployment>");
+const manifest = JSON.parse(await readFile(resolve(directory, "manifest.json"), "utf8"));
 const instance = await DuckDBInstance.create(snapshot, {
   access_mode: "READ_ONLY",
   threads: "2",
@@ -24,9 +20,7 @@ const clientFactory = () => ({
   connect: async () => {},
   end: async () => {},
   query: async (sql: string, values?: unknown[]) => ({
-    rows: (
-      await db.runAndReadAll(sql, values as DuckDBValue[] | undefined)
-    ).getRowObjectsJson(),
+    rows: (await db.runAndReadAll(sql, values as DuckDBValue[] | undefined)).getRowObjectsJson(),
   }),
 });
 const environment = {
@@ -67,11 +61,7 @@ try {
         });
         const e = await store.getPlayerProfile(p.id, year);
         // Provenance may be the season-wide receipt instead of the last game receipt.
-        same(
-          `player/${p.id}/${year}`,
-          { ...a, sources: [] },
-          { ...e, sources: [] },
-        );
+        same(`player/${p.id}/${year}`, { ...a, sources: [] }, { ...e, sources: [] });
       }
       const team = actual!.teams[0];
       if (team)
@@ -134,10 +124,7 @@ try {
     players,
     games,
   };
-  await writeFile(
-    resolve(directory, "verification.json"),
-    JSON.stringify(report, null, 2),
-  );
+  await writeFile(resolve(directory, "verification.json"), JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report));
 } finally {
   db.closeSync();

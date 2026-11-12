@@ -11,12 +11,7 @@ async function cachedAnswer(question: string, season?: number) {
   cacheTag("football");
   return answer(question, season);
 }
-export const answerNflQuestion = cache(
-  async (question: string, season?: number) => {
-    parseNflQuestion(question, season);
-    return cachedAnswer(
-      question.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase(),
-      season,
-    );
-  },
-);
+export const answerNflQuestion = cache(async (question: string, season?: number) => {
+  parseNflQuestion(question, season);
+  return cachedAnswer(question.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase(), season);
+});

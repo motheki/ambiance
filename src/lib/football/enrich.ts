@@ -21,8 +21,7 @@ export async function collectSeasonStats(
     try {
       metrics = categorizedMetrics(await client.get(url));
     } catch (error) {
-      if (!(error instanceof SourceUnavailable) || error.sourceStatus !== 404)
-        throw error;
+      if (!(error instanceof SourceUnavailable) || error.sourceStatus !== 404) throw error;
     }
     rows.push({
       playerId,

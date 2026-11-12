@@ -2,28 +2,19 @@
 import { useId, useState, type CSSProperties } from "react";
 import dynamic from "next/dynamic";
 import type { GameProfile, NflGame, NflTeam } from "@/lib/nfl-types";
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-  CardContent,
-} from "@/components/ui/card";
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { NoData } from "@/components/nfl-shared";
 import { hexColor, teamName, number } from "@/components/nfl-ui";
 import { ChartViewport } from "@/components/chart-viewport";
 import { orderMetrics } from "@/components/nfl-order";
 import { metricLabel } from "@/lib/football/position-metrics";
-const ComparisonChart = dynamic(
-  () => import("@/components/nfl-comparison-chart"),
-  { ssr: false, loading: () => <Skeleton className="h-56 w-full" /> },
-);
+const ComparisonChart = dynamic(() => import("@/components/nfl-comparison-chart"), {
+  ssr: false,
+  loading: () => <Skeleton className="h-56 w-full" />,
+});
 export function GameComparison({
   profile,
 }: {
@@ -35,9 +26,7 @@ export function GameComparison({
 }) {
   const controlId = useId();
   const colors = [profile.game.awayTeam, profile.game.homeTeam].map(
-    (id) =>
-      hexColor(profile.teams.find((t) => t.id === id)?.color) ??
-      "var(--chart-2)",
+    (id) => hexColor(profile.teams.find((t) => t.id === id)?.color) ?? "var(--chart-2)",
   );
   const choices = [
     ...new Map(
@@ -50,20 +39,17 @@ export function GameComparison({
   ];
   const [selected, setSelected] = useState<string>(choices[0]?.[0] ?? "");
   const metric = choices.find(([key]) => key === selected) ?? choices[0];
-  const rows = [profile.game.awayTeam, profile.game.homeTeam].map(
-    (id, index) => {
-      const t = profile.teams.find((team) => team.id === id);
-      return {
-        label: t?.abbreviation ?? teamName(id, profile.teams),
-        value:
-          profile.teamStats
-            .find((s) => s.teamId === id)
-            ?.metrics.find((m) => `${m.category}:${m.key}` === metric?.[0])
-            ?.value ?? null,
-        color: index === 0 ? "var(--away-chart)" : "var(--home-chart)",
-      };
-    },
-  );
+  const rows = [profile.game.awayTeam, profile.game.homeTeam].map((id, index) => {
+    const t = profile.teams.find((team) => team.id === id);
+    return {
+      label: t?.abbreviation ?? teamName(id, profile.teams),
+      value:
+        profile.teamStats
+          .find((s) => s.teamId === id)
+          ?.metrics.find((m) => `${m.category}:${m.key}` === metric?.[0])?.value ?? null,
+      color: index === 0 ? "var(--away-chart)" : "var(--home-chart)",
+    };
+  });
   return (
     <Card
       style={
@@ -111,9 +97,7 @@ export function GameComparison({
                   <dt className="text-sm text-muted-foreground">
                     {r.label} · {metricLabel(metric[1])}
                   </dt>
-                  <dd className="text-2xl font-semibold tabular-nums">
-                    {number(r.value)}
-                  </dd>
+                  <dd className="text-2xl font-semibold tabular-nums">{number(r.value)}</dd>
                 </div>
               ))}
             </dl>

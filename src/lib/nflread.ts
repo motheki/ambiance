@@ -9,9 +9,7 @@ export class NflError extends Error {
     public readonly status = 503,
   ) {
     super(
-      status === 400
-        ? "Invalid football request."
-        : "Football data is temporarily unavailable.",
+      status === 400 ? "Invalid football request." : "Football data is temporarily unavailable.",
     );
     this.name = "NflError";
   }
@@ -27,10 +25,7 @@ export function validateNflSeason(season: unknown): number {
   return season;
 }
 export function parseNflSeason(params: URLSearchParams): number | undefined {
-  if (
-    [...params.keys()].some((key) => key !== "season") ||
-    params.getAll("season").length > 1
-  )
+  if ([...params.keys()].some((key) => key !== "season") || params.getAll("season").length > 1)
     throw new NflError("INVALID_SEASON", 400);
   const value = params.get("season");
   if (value === null) return undefined;
@@ -38,8 +33,7 @@ export function parseNflSeason(params: URLSearchParams): number | undefined {
   return validateNflSeason(Number(value));
 }
 export function nflErrorResponse(error: unknown): Response {
-  const safe =
-    error instanceof NflError ? error : new NflError("BACKEND_UNAVAILABLE");
+  const safe = error instanceof NflError ? error : new NflError("BACKEND_UNAVAILABLE");
   return Response.json(
     { code: safe.code, message: safe.message },
     {

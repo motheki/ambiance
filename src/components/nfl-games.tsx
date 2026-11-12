@@ -6,10 +6,7 @@ import type { NflGame, NflTeam } from "@/lib/nfl-types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { EntityAvatar, NoData } from "@/components/nfl-shared";
 import { gameDate, gameWeekLabel, number, teamName } from "@/components/nfl-ui";
 import { defaultGameWeeks, splitGames } from "@/components/nfl-order";
@@ -46,16 +43,10 @@ function GameGroup({
       </div>
       {[...dates].map(([date, fixtures]) => (
         <div key={date} className="flex flex-col gap-2">
-          <h3 className="text-sm font-medium text-muted-foreground">
-            {gameDate(date)}
-          </h3>
+          <h3 className="text-sm font-medium text-muted-foreground">{gameDate(date)}</h3>
           <div className="grid gap-3 lg:grid-cols-2">
             {fixtures.map((game) => {
-              const status = game.completed
-                ? "Final"
-                : upcoming
-                  ? "Scheduled"
-                  : "Result pending";
+              const status = game.completed ? "Final" : upcoming ? "Scheduled" : "Result pending";
               const scoreSummary = upcoming
                 ? ""
                 : ` · Away score: ${game.awayScore === null ? "unavailable" : number(game.awayScore)} · Home score: ${game.homeScore === null ? "unavailable" : number(game.homeScore)}`;
@@ -93,21 +84,12 @@ function GameGroup({
                         score > opponentScore;
                       return (
                         <div key={side} className="flex items-center gap-3">
-                          <EntityAvatar
-                            name={teamName(id, teams)}
-                            src={teamById.get(id)?.logo}
-                          />
+                          <EntityAvatar name={teamName(id, teams)} src={teamById.get(id)?.logo} />
                           <div className="min-w-0 flex-1">
-                            <p
-                              className={
-                                winner ? "font-semibold" : "font-medium"
-                              }
-                            >
+                            <p className={winner ? "font-semibold" : "font-medium"}>
                               {teamName(id, teams)}
                             </p>
-                            <p className="text-xs text-muted-foreground">
-                              {side}
-                            </p>
+                            <p className="text-xs text-muted-foreground">{side}</p>
                           </div>
                           {!upcoming && (
                             <span
@@ -137,16 +119,13 @@ function GameGroup({
           className="flex flex-wrap items-center justify-between gap-3"
         >
           <p className="text-sm text-muted-foreground">
-            {offset + 1}–{Math.min(offset + pageSize, games.length)} of{" "}
-            {games.length}
+            {offset + 1}–{Math.min(offset + pageSize, games.length)} of {games.length}
           </p>
           <div className="flex gap-2">
             <Button
               variant="outline"
               disabled={offset === 0}
-              onClick={() =>
-                setOffset((value) => Math.max(0, value - pageSize))
-              }
+              onClick={() => setOffset((value) => Math.max(0, value - pageSize))}
             >
               Previous
             </Button>
@@ -175,19 +154,13 @@ export function NflGames({
 }) {
   const allGroups = splitGames(games, asOfDate);
   const [view, setView] = useState<"scores" | "schedule">(() =>
-    allGroups.previous.length || allGroups.unresolved.length
-      ? "scores"
-      : "schedule",
+    allGroups.previous.length || allGroups.unresolved.length ? "scores" : "schedule",
   );
-  const [selections, setSelections] = useState(() =>
-    defaultGameWeeks(games, asOfDate),
-  );
+  const [selections, setSelections] = useState(() => defaultGameWeeks(games, asOfDate));
   const { type, week } = selections[view];
   const [team, setTeam] = useState("");
   const candidates =
-    view === "schedule"
-      ? allGroups.upcoming
-      : [...allGroups.previous, ...allGroups.unresolved];
+    view === "schedule" ? allGroups.upcoming : [...allGroups.previous, ...allGroups.unresolved];
   const weeks = [
     ...new Map(
       [...candidates]
@@ -240,9 +213,10 @@ export function NflGames({
             id="game-week"
             value={week ? `${type}:${week}` : ""}
             onChange={(event) => {
-              const selection = weeks.find(
-                ([key]) => key === event.target.value,
-              )?.[1] ?? { type: "", week: "" };
+              const selection = weeks.find(([key]) => key === event.target.value)?.[1] ?? {
+                type: "",
+                week: "",
+              };
               setSelections((previous) => ({ ...previous, [view]: selection }));
             }}
           >
@@ -300,9 +274,7 @@ export function NflGames({
       {visible.length === 0 && (
         <div className="flex flex-col items-center gap-3">
           <NoData
-            title={
-              view === "scores" ? "No scores found" : "No upcoming games found"
-            }
+            title={view === "scores" ? "No scores found" : "No upcoming games found"}
             detail="Try another week, team, or season. Results appear after the daily refresh."
           />
           {(week || team) && (

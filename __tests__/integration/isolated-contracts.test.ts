@@ -20,9 +20,7 @@ for (const suite of ["motherduck-pool", "public-api"]) {
         stderr: "pipe",
       },
     );
-    const output =
-      new TextDecoder().decode(child.stdout) +
-      new TextDecoder().decode(child.stderr);
+    const output = new TextDecoder().decode(child.stdout) + new TextDecoder().decode(child.stderr);
     expect(child.exitCode, output).toBe(0);
     expect(output).toMatch(/0 fail/);
   }, 30_000);

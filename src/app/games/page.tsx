@@ -1,9 +1,6 @@
 import { PageTransition, DataReveal } from "@/components/page-transition";
 import { NflGames } from "@/components/nfl-games";
-import {
-  NflDataBoundary,
-  type NflPageProps,
-} from "@/components/nfl-data-boundary";
+import { NflDataBoundary, type NflPageProps } from "@/components/nfl-data-boundary";
 import { NflLoading, PageHeading } from "@/components/nfl-shared";
 import { SeasonPicker } from "@/components/season-picker";
 import { gameDate } from "@/components/nfl-ui";
@@ -13,11 +10,7 @@ export default function GamesPage({ searchParams }: NflPageProps) {
     <PageTransition>
       <div data-testid="games-shell">
         <DataReveal fallback={<NflLoading title="Scores & schedule" />}>
-          <NflDataBoundary
-            searchParams={searchParams}
-            title="Games"
-            contentTestId="games-content"
-          >
+          <NflDataBoundary searchParams={searchParams} title="Games" contentTestId="games-content">
             {(d) => {
               const refreshedAt = d.sources.find(
                 (source) => source.name === "nflverse schedules",
@@ -25,17 +18,11 @@ export default function GamesPage({ searchParams }: NflPageProps) {
               return (
                 <div className="flex flex-col gap-6">
                   <PageHeading title="Scores & schedule" eyebrow="NFL">
-                    <SeasonPicker
-                      pathname="/games"
-                      selected={d.season}
-                      seasons={d.seasons}
-                    />
+                    <SeasonPicker pathname="/games" selected={d.season} seasons={d.seasons} />
                   </PageHeading>
                   <p className="text-sm text-muted-foreground">
                     Updated daily. Scores are not live. Dates shown in UTC.
-                    {refreshedAt && (
-                      <> Last refreshed {gameDate(refreshedAt)}.</>
-                    )}
+                    {refreshedAt && <> Last refreshed {gameDate(refreshedAt)}.</>}
                   </p>
                   <NflGames
                     key={d.season}

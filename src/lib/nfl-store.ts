@@ -75,11 +75,7 @@ export function createNflStore(
     capabilities.set(
       client,
       new Set(
-        rows[0]?.tables
-          ? (decode<string[]>(rows[0].tables) ?? [])
-          : exists
-            ? ["players"]
-            : [],
+        rows[0]?.tables ? (decode<string[]>(rows[0].tables) ?? []) : exists ? ["players"] : [],
       ),
     );
     return exists;
@@ -90,27 +86,17 @@ export function createNflStore(
       ? `${ANALYTICS}.season_catalog`
       : `(SELECT season FROM ${STAGE}.games UNION ALL SELECT season FROM ${ANALYTICS}.players)`;
     return (
-      await client.query(
-        `SELECT DISTINCT season FROM ${relation} ORDER BY season DESC LIMIT 110`,
-      )
+      await client.query(`SELECT DISTINCT season FROM ${relation} ORDER BY season DESC LIMIT 110`)
     ).rows.map((r) => Number(r.season));
   }
   async function selected(client: SqlClient, season?: number) {
     const available = await seasons(client);
     return {
       available,
-      season:
-        season === undefined
-          ? available[0]
-          : available.includes(season)
-            ? season
-            : undefined,
+      season: season === undefined ? available[0] : available.includes(season) ? season : undefined,
     };
   }
-  async function coverage(
-    client: SqlClient,
-    season: number,
-  ): Promise<Coverage[]> {
+  async function coverage(client: SqlClient, season: number): Promise<Coverage[]> {
     return (
       await client.query(
         `SELECT * FROM ${STAGE}.coverage WHERE season=$1 ORDER BY season_type LIMIT 3`,
@@ -120,17 +106,13 @@ export function createNflStore(
       season: Number(r.season),
       seasonType: Number(r.season_type),
       status: String(r.status) as Coverage["status"],
-      expectedGames:
-        r.expected_games === null ? null : Number(r.expected_games),
+      expectedGames: r.expected_games === null ? null : Number(r.expected_games),
       importedGames: Number(r.imported_games),
       gamesWithBoxscore: Number(r.games_with_boxscore),
       gamesWithPlays: Number(r.games_with_plays),
     }));
   }
-  async function sources(
-    client: SqlClient,
-    season: number,
-  ): Promise<NflSource[]> {
+  async function sources(client: SqlClient, season: number): Promise<NflSource[]> {
     if (await hasAnalyticsTable(client, "season_catalog")) {
       const catalog = (
         await client.query(
@@ -186,8 +168,7 @@ export function createNflStore(
         const inventory = await client.query(
           "SELECT count(*) AS count FROM duckdb_tables() WHERE database_name='my_db' AND schema_name='nflverse_meta' AND table_name='assets'",
         );
-        if (!Number(inventory.rows[0]?.count))
-          return { sources: [], updatedAt: null };
+        if (!Number(inventory.rows[0]?.count)) return { sources: [], updatedAt: null };
         const { rows } = await client.query(
           `SELECT repository,family,min(source_url) AS url,max(retrieved_at)::VARCHAR AS retrieved_at,
             sum(rows) AS rows,license->>'id' AS license
@@ -197,10 +178,7 @@ export function createNflStore(
         if (rows.length > 200) throw new NflError("PROJECTION_LIMIT");
         const receipts = rows.map((row) => ({
           name: `${row.repository} · ${String(row.family).replaceAll("_", " ")}`,
-          url: String(row.url).replace(
-            /\/releases\/download\/([^/]+)\/.*$/,
-            "/releases/tag/$1",
-          ),
+          url: String(row.url).replace(/\/releases\/download\/([^/]+)\/.*$/, "/releases/tag/$1"),
           retrievedAt: String(row.retrieved_at),
           rows: Number(row.rows),
           license: String(row.license),
@@ -319,8 +297,7 @@ export function createNflStore(
       const normalized = normalizePlayerSearch(input);
       return scoped(async (client) => {
         const { season } = await selected(client, normalized.season);
-        if (season === undefined)
-          return { players: [], total: 0, hasMore: false };
+        if (season === undefined) return { players: [], total: 0, hasMore: false };
         const plan = playerSearchPlan(normalized, season);
         const count = await client.query(plan.countSql, plan.countParams);
         const page = await client.query(plan.pageSql, plan.pageParams);
@@ -332,19 +309,13 @@ export function createNflStore(
         };
       });
     },
-    async getPlayerProfile(
-      id: string,
-      requested?: number,
-    ): Promise<PlayerProfile | null> {
+    async getPlayerProfile(id: string, requested?: number): Promise<PlayerProfile | null> {
       footballId(id);
       if (requested !== undefined) validateNflSeason(requested);
       return scoped(async (client) => {
         if (!(await ready(client))) return null;
         let history = await client.query(PLAYER_SEASONS_SQL, [id]);
-        if (
-          !history.rows.length &&
-          (await hasAnalyticsTable(client, "player_aliases"))
-        ) {
+        if (!history.rows.length && (await hasAnalyticsTable(client, "player_aliases"))) {
           const aliases = await client.query(
             `SELECT DISTINCT player_id FROM ${ANALYTICS}.player_aliases WHERE alias_id=$1 LIMIT 2`,
             [id],
@@ -356,10 +327,7 @@ export function createNflStore(
         }
         if (history.rows.length > 110) throw new NflError("PROJECTION_LIMIT");
         const years = history.rows.map((r) => Number(r.season));
-        const season =
-          requested !== undefined && years.includes(requested)
-            ? requested
-            : years[0];
+        const season = requested !== undefined && years.includes(requested) ? requested : years[0];
         if (season === undefined) return null;
         const row = history.rows.find((r) => Number(r.season) === season)!;
         const player = players([row])[0];
@@ -403,15 +371,9 @@ export function createNflStore(
           "passingYards",
           "passingTouchdowns",
           "interceptions",
-        ].map(
-          (key) =>
-            metrics.find((m) => m.category === "passing" && m.key === key)
-              ?.value,
-        );
+        ].map((key) => metrics.find((m) => m.category === "passing" && m.key === key)?.value);
         if (passing.every((v) => v !== undefined && v !== null)) {
-          const rating = passerRating(
-            ...(passing as [number, number, number, number, number]),
-          );
+          const rating = passerRating(...(passing as [number, number, number, number, number]));
           metrics.push({
             category: "derived",
             key: "passerRating",
@@ -433,8 +395,7 @@ export function createNflStore(
             url: String(official.source_url),
             retrievedAt: String(official.observed_at),
             rows: decode<FootballMetric[]>(official.metrics).length,
-            license:
-              "ESPN upstream observations; no redistribution license asserted.",
+            license: "ESPN upstream observations; no redistribution license asserted.",
           });
         }
         if (await hasAnalyticsTable(client, "player_enrichment")) {
@@ -465,25 +426,16 @@ export function createNflStore(
           seasons: years,
           seasonStats: players(history.rows),
           gameStats,
-          careerMetrics: relevantMetrics(
-            metricRows(career.rows),
-            player.position,
-          ),
+          careerMetrics: relevantMetrics(metricRows(career.rows), player.position),
           careerCoverage: "partial",
-          metrics: [
-            ...relevantMetrics(metrics, player.position),
-            ...contextMetrics(metrics),
-          ],
+          metrics: [...relevantMetrics(metrics, player.position), ...contextMetrics(metrics)],
           games: games.rows.map((r) => decode<NflGame>(r.payload)),
           coverage: await coverage(client, season),
           sources: provenance,
         };
       });
     },
-    async getTeamProfile(
-      id: string,
-      requested?: number,
-    ): Promise<TeamProfile | null> {
+    async getTeamProfile(id: string, requested?: number): Promise<TeamProfile | null> {
       id = footballTeamId(id);
       if (requested !== undefined) validateNflSeason(requested);
       return scoped(async (client) => {
@@ -495,8 +447,7 @@ export function createNflStore(
           )
         ).rows;
         if (records.length > 110) throw new NflError("PROJECTION_LIMIT");
-        const row =
-          records.find((r) => Number(r.season) === requested) ?? records[0];
+        const row = records.find((r) => Number(r.season) === requested) ?? records[0];
         if (!row) return null;
         const season = Number(row.season);
         const teamScoped = await hasAnalyticsTable(client, "team_players");
@@ -567,10 +518,7 @@ export function createNflStore(
       return scoped(async (client) => {
         if (!(await ready(client))) return null;
         let row = (
-          await client.query(
-            `SELECT profile FROM ${STAGE}.games WHERE id=$1 LIMIT 1`,
-            [id],
-          )
+          await client.query(`SELECT profile FROM ${STAGE}.games WHERE id=$1 LIMIT 1`, [id])
         ).rows[0];
         if (!row && (await hasAnalyticsTable(client, "game_aliases"))) {
           const aliases = await client.query(
@@ -579,10 +527,9 @@ export function createNflStore(
           );
           if (aliases.rows.length === 1)
             row = (
-              await client.query(
-                `SELECT profile FROM ${STAGE}.games WHERE id=$1 LIMIT 1`,
-                [String(aliases.rows[0].game_id)],
-              )
+              await client.query(`SELECT profile FROM ${STAGE}.games WHERE id=$1 LIMIT 1`, [
+                String(aliases.rows[0].game_id),
+              ])
             ).rows[0];
         }
         if (!row) return null;

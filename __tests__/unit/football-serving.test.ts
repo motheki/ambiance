@@ -74,10 +74,7 @@ function fixture(
         };
       if (sql.startsWith("SELECT season,payload") && sql.includes(".players"))
         return {
-          rows:
-            values?.[0] === player.id
-              ? [{ season: 2025, payload: player }]
-              : [],
+          rows: values?.[0] === player.id ? [{ season: 2025, payload: player }] : [],
         };
       if (sql.startsWith("SELECT season,payload") && sql.includes(".teams"))
         return { rows: [{ season: 2025, payload: team }] };
@@ -135,14 +132,10 @@ test("directory reads omit player payloads and team directory omits game payload
   expect(result?.teams).toEqual([team]);
   expect(result?.games).toEqual([]);
   expect(
-    f.calls.some(
-      ({ sql }) => sql.startsWith("SELECT payload") && sql.includes(".players"),
-    ),
+    f.calls.some(({ sql }) => sql.startsWith("SELECT payload") && sql.includes(".players")),
   ).toBe(false);
   expect(
-    f.calls.some(
-      ({ sql }) => sql.startsWith("SELECT payload") && sql.includes(".games"),
-    ),
+    f.calls.some(({ sql }) => sql.startsWith("SELECT payload") && sql.includes(".games")),
   ).toBe(false);
   expect(f.calls.at(-1)?.sql).toBe("COMMIT");
 });
@@ -154,9 +147,9 @@ test("historical roster-only seasons are selectable without invented game record
   expect(result?.season).toBe(1920);
   expect(result?.games).toEqual([]);
   expect(result?.sources[0].name).toBe("nflverse rosters");
-  expect(
-    f.calls.find(({ sql }) => sql.startsWith("SELECT DISTINCT season"))?.sql,
-  ).toContain("season_catalog");
+  expect(f.calls.find(({ sql }) => sql.startsWith("SELECT DISTINCT season"))?.sql).toContain(
+    "season_catalog",
+  );
 });
 
 test("legacy aliases resolve to canonical player/game records, never arbitrarily pick collisions", async () => {
@@ -166,15 +159,9 @@ test("legacy aliases resolve to canonical player/game records, never arbitrarily
   expect(p?.seasonFallback).toEqual({ requested: 2026, selected: 2025 });
   expect(p?.metrics.find((m) => m.key === "epa")?.value).toBe(5);
   expect(p?.careerMetrics).toEqual([]);
-  expect((await f.store.getGameProfile("401999"))?.game.id).toBe(
-    profile.game.id,
-  );
-  expect(
-    await fixture({ ambiguous: true }).store.getPlayerProfile("3139477"),
-  ).toBeNull();
-  expect(
-    await fixture({ ambiguous: true }).store.getGameProfile("401999"),
-  ).toBeNull();
+  expect((await f.store.getGameProfile("401999"))?.game.id).toBe(profile.game.id);
+  expect(await fixture({ ambiguous: true }).store.getPlayerProfile("3139477")).toBeNull();
+  expect(await fixture({ ambiguous: true }).store.getGameProfile("401999")).toBeNull();
 });
 
 test("team aliases and explicit missing-season fallback preserve team-specific history", async () => {
@@ -183,36 +170,24 @@ test("team aliases and explicit missing-season fallback preserve team-specific h
   expect(p?.team.id).toBe("12");
   expect(p?.seasons).toEqual([2025]);
   expect(p?.seasonFallback).toEqual({ requested: 2026, selected: 2025 });
-  expect(
-    f.calls.find(({ sql }) => sql.startsWith("SELECT season,payload"))?.values,
-  ).toEqual(["12"]);
+  expect(f.calls.find(({ sql }) => sql.startsWith("SELECT season,payload"))?.values).toEqual([
+    "12",
+  ]);
   const lookup = fixture();
   expect((await lookup.store.getTeam("KC", 2025))?.id).toBe("12");
-  expect(
-    lookup.calls.some(({ sql }) =>
-      /player_metrics|game_players|team_metrics/.test(sql),
-    ),
-  ).toBe(false);
+  expect(lookup.calls.some(({ sql }) => /player_metrics|game_players|team_metrics/.test(sql))).toBe(
+    false,
+  );
 });
 
 test("historical identifiers remain constrained and team filters accept historical clubs", () => {
-  for (const id of [
-    "pfr-BradTo00",
-    "roster-abcdef0123456789abcd",
-    "historical-P-P",
-  ])
+  for (const id of ["pfr-BradTo00", "roster-abcdef0123456789abcd", "historical-P-P"])
     expect(footballId(id)).toBe(id);
   expect(footballTeamId("WAS")).toBe("28");
-  expect(
-    normalizePlayerSearch({ query: "", season: 1920, team: "historical-P-P" })
-      .team,
-  ).toBe("historical-P-P");
-  for (const id of [
-    "pfr-../secret",
-    "historical-../../../",
-    "roster-xyz",
-    "KC' OR 1=1",
-  ])
+  expect(normalizePlayerSearch({ query: "", season: 1920, team: "historical-P-P" }).team).toBe(
+    "historical-P-P",
+  );
+  for (const id of ["pfr-../secret", "historical-../../../", "roster-xyz", "KC' OR 1=1"])
     expect(() => footballId(id)).toThrow();
 });
 
@@ -223,15 +198,9 @@ test("team roster uses per-team totals when published and advertises fallback sc
   expect(p?.players[0].passingYards).toBe(123);
   expect(
     f.calls.some(
-      ({ sql }) =>
-        sql.startsWith("SELECT payload") &&
-        sql.includes(".players WHERE team_id"),
+      ({ sql }) => sql.startsWith("SELECT payload") && sql.includes(".players WHERE team_id"),
     ),
   ).toBe(false);
-  expect(
-    f.calls.filter(({ sql }) => sql.includes("duckdb_tables()")).length,
-  ).toBe(1);
-  expect(
-    (await fixture().store.getTeamProfile("KC", 2025))?.rosterStatsScope,
-  ).toBe("season");
+  expect(f.calls.filter(({ sql }) => sql.includes("duckdb_tables()")).length).toBe(1);
+  expect((await fixture().store.getTeamProfile("KC", 2025))?.rosterStatsScope).toBe("season");
 });

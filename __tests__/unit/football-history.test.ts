@@ -71,8 +71,7 @@ function fixture(overrides = new Map<string, Record<string, unknown>[]>()) {
       statements.push({ sql, values });
       if (rows.has(sql)) return { rows: rows.get(sql)! };
       if (sql.includes("duckdb_tables()")) return { rows: [{ count: 1 }] };
-      if (sql.includes("SELECT DISTINCT season"))
-        return { rows: [{ season: 2025 }] };
+      if (sql.includes("SELECT DISTINCT season")) return { rows: [{ season: 2025 }] };
       if (sql.includes(".players WHERE id=$1 AND season=$2"))
         return { rows: values?.[1] === 2025 ? [{ payload: player }] : [] };
       if (sql.includes(".teams WHERE id=$1"))
@@ -120,22 +119,14 @@ test("player history is bounded, selected-season games and explicitly partial RE
   expect(p?.careerMetrics[0].value).toBe(500);
   expect(p?.careerMetrics[1].value).toBeNull();
   expect(p?.careerCoverage).toBe("partial");
-  expect(p?.metrics.find((m) => m.category === "season:passing")?.value).toBe(
-    9999,
-  );
-  expect(f.statements.find((s) => s.sql === PLAYER_GAMES_SQL)?.values).toEqual([
-    "1",
-    2025,
-  ]);
-  expect(
-    f.statements.find((s) => s.sql === CAREER_METRICS_SQL)?.values,
-  ).toEqual(["1"]);
+  expect(p?.metrics.find((m) => m.category === "season:passing")?.value).toBe(9999);
+  expect(f.statements.find((s) => s.sql === PLAYER_GAMES_SQL)?.values).toEqual(["1", 2025]);
+  expect(f.statements.find((s) => s.sql === CAREER_METRICS_SQL)?.values).toEqual(["1"]);
   expect(f.statements[0].sql).toBe("BEGIN TRANSACTION");
   expect(f.statements.at(-1)?.sql).toBe("COMMIT");
 });
 test("career SQL sums only known counting stats, never rates or separate provider season totals", () => {
-  for (const key of ADDITIVE_KEYS)
-    expect(CAREER_METRICS_SQL).toContain(`'${key}'`);
+  for (const key of ADDITIVE_KEYS) expect(CAREER_METRICS_SQL).toContain(`'${key}'`);
   for (const key of [
     "passerRating",
     "completionPercentage",
@@ -150,10 +141,7 @@ test("career SQL sums only known counting stats, never rates or separate provide
 });
 test("history overflow fails closed rather than silently presenting truncated career data", async () => {
   for (const [sql, rows] of [
-    [
-      PLAYER_SEASONS_SQL,
-      Array.from({ length: 111 }, () => ({ season: 2025, payload: player })),
-    ],
+    [PLAYER_SEASONS_SQL, Array.from({ length: 111 }, () => ({ season: 2025, payload: player }))],
     [PLAYER_GAMES_SQL, Array.from({ length: 41 }, () => ({}))],
     [CAREER_METRICS_SQL, Array.from({ length: 201 }, () => ({}))],
   ] as [string, Record<string, unknown>[]][]) {
@@ -182,9 +170,7 @@ test("team history returns partial REG records without turning season into a met
   const f = fixture();
   const p = await f.store.getTeamProfile("21", 2025);
   expect(p?.seasonHistory[0].season).toBe(2025);
-  expect(p?.seasonHistory[0].metrics.find((m) => m.key === "wins")?.value).toBe(
-    1,
-  );
+  expect(p?.seasonHistory[0].metrics.find((m) => m.key === "wins")?.value).toBe(1);
   expect(p?.historyCoverage).toBe("partial");
   expect(TEAM_HISTORY_SQL).toContain("season_type=2");
   expect(TEAM_HISTORY_SQL).toContain("LIMIT 111");

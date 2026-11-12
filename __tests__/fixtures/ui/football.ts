@@ -94,9 +94,7 @@ export const playerProfile: PlayerProfile = {
       ],
     }))
     .reverse(),
-  careerMetrics: [
-    { ...metric("passingYards", 335, "passing"), label: "Passing yards" },
-  ],
+  careerMetrics: [{ ...metric("passingYards", 335, "passing"), label: "Passing yards" }],
   careerCoverage: "partial",
   metrics: [metric("yards", 335)],
   games: [...games].reverse(),
@@ -107,10 +105,7 @@ export const teamProfile: TeamProfile = {
   team: home,
   season: 2026,
   historyCoverage: "partial",
-  players: [
-    player,
-    { ...player, id: "99008", name: "TEST Traded Player", team: away.id },
-  ],
+  players: [player, { ...player, id: "99008", name: "TEST Traded Player", team: away.id }],
   games: [...games].reverse(),
   metrics: [metric("yards", 335)],
   seasonHistory: [
@@ -128,8 +123,7 @@ export const gameProfile: GameProfile = {
     {
       player: {
         ...player,
-        headshot:
-          "https://static.www.nfl.com/image/upload/ambiance-test-only/headshot.png",
+        headshot: "https://static.www.nfl.com/image/upload/ambiance-test-only/headshot.png",
       },
       metrics: [metric("yards", 300), metric("tds", 0)],
     },

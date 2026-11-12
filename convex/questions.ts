@@ -1,11 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import { query, type QueryCtx } from "./_generated/server";
 import { publication, view } from "./read";
-import {
-  metricFor,
-  parseNflQuestion,
-  NflQuestionError,
-} from "../src/lib/nfl-question-parser";
+import { metricFor, parseNflQuestion, NflQuestionError } from "../src/lib/nfl-question-parser";
 import {
   compactName,
   statisticsKey,
@@ -14,10 +10,7 @@ import {
   type PlayerHistoryView,
 } from "../src/lib/convex-model";
 import type { NflPlayer, NflTeam } from "../src/lib/nfl-types";
-import type {
-  NflQuestionResult,
-  QuestionPlayerMatch,
-} from "../src/lib/nfl-question-types";
+import type { NflQuestionResult, QuestionPlayerMatch } from "../src/lib/nfl-question-types";
 import { source } from "./validators";
 
 const matchValidator = v.object({
@@ -64,20 +57,13 @@ async function answer(
     }
     return teams.find((t) => t.id === p.team)?.abbreviation ?? p.team;
   }
-  async function find(
-    name: string | null,
-    season?: number,
-  ): Promise<QuestionPlayerMatch[]> {
+  async function find(name: string | null, season?: number): Promise<QuestionPlayerMatch[]> {
     let candidates: NflPlayer[] = [];
     // A season projection is already bounded to 4,000 players. Search within it
     // before considering historical names, so unrelated eras cannot crowd it out.
     if (season !== undefined || !name) {
       candidates =
-        (await view<NflPlayer[]>(
-          ctx,
-          pub,
-          `players/${season ?? seasons[0]?.season}`,
-        )) ?? [];
+        (await view<NflPlayer[]>(ctx, pub, `players/${season ?? seasons[0]?.season}`)) ?? [];
     } else {
       const names = await ctx.db
         .query("footballNames")
@@ -127,46 +113,34 @@ async function answer(
         team,
       });
     }
-    const exact = name
-      ? matches.filter((p) => compactName(p.name) === compactName(name))
-      : [];
+    const exact = name ? matches.filter((p) => compactName(p.name) === compactName(name)) : [];
     let scoped = exact.length ? exact : matches;
     // Preserve exact-name precedence and only infer positions when needed to
     // disambiguate. Do this before the result limit can discard the right player.
     if (!parsed.discovery && scoped.length > 1) {
       const category = metricFor(parsed).category;
-      const positions = ["passing", "ngs_passing", "pfr_passing"].includes(
-        category,
-      )
+      const positions = ["passing", "ngs_passing", "pfr_passing"].includes(category)
         ? ["QB"]
         : category === "kicking"
           ? ["K", "PK"]
           : category === "punting"
             ? ["P"]
             : [];
-      if (positions.length)
-        scoped = scoped.filter((p) => positions.includes(p.position));
+      if (positions.length) scoped = scoped.filter((p) => positions.includes(p.position));
     }
     return scoped.slice(0, 12);
   }
-  const names =
-    parsed.playerNames ?? (parsed.playerName ? [parsed.playerName] : []);
+  const names = parsed.playerNames ?? (parsed.playerName ? [parsed.playerName] : []);
   const matches: QuestionPlayerMatch[] = [];
   let ambiguous = false;
   for (const name of names.length ? names : parsed.discovery ? [null] : []) {
     let found = await find(name, parsed.season);
     // The UI season is a preference. Retired players still fall back to their
     // historical records; an explicitly named year never falls back silently.
-    if (
-      name &&
-      !found.length &&
-      !parsed.explicitSeason &&
-      parsed.season !== undefined
-    )
+    if (name && !found.length && !parsed.explicitSeason && parsed.season !== undefined)
       found = await find(name);
     if (!parsed.discovery && found.length !== 1) ambiguous = true;
-    for (const p of found)
-      if (!matches.some((m) => m.playerId === p.playerId)) matches.push(p);
+    for (const p of found) if (!matches.some((m) => m.playerId === p.playerId)) matches.push(p);
   }
   if (parsed.discovery || ambiguous)
     return {
@@ -183,25 +157,16 @@ async function answer(
           : "No matching player found. Try a surname, a full name, or another season."
         : "Open a player to explore season, game, and advanced statistics.",
     };
-  if (
-    parsed.ambiguousInterceptions &&
-    matches.length &&
-    matches.every((p) => p.position === "QB")
-  )
+  if (parsed.ambiguousInterceptions && matches.length && matches.every((p) => p.position === "QB"))
     parsed.metric = { key: "interceptions", label: "Interceptions thrown" };
-  else if (
-    parsed.ambiguousInterceptions &&
-    matches.some((p) => p.position === "QB")
-  )
+  else if (parsed.ambiguousInterceptions && matches.some((p) => p.position === "QB"))
     throw new NflQuestionError(
       "AMBIGUOUS_STATISTIC",
       "Specify interceptions thrown or defensive interceptions when comparing different positions.",
     );
   const metric = metricFor(parsed);
   const type = parsed.seasonType === "POST" ? 3 : 2;
-  const available =
-    (await view<number[]>(ctx, pub, `metricSeasons/${metric.key}/${type}`)) ??
-    [];
+  const available = (await view<number[]>(ctx, pub, `metricSeasons/${metric.key}/${type}`)) ?? [];
   const cache = new Map<number, StatisticRow[]>();
   async function observations(year: number) {
     if (!cache.has(year))
@@ -229,9 +194,7 @@ async function answer(
         (!matches.length ||
           (parsed.career
             ? matches.some((m) => rows.some((r) => r.playerId === m.playerId))
-            : matches.every((m) =>
-                rows.some((r) => r.playerId === m.playerId),
-              )))
+            : matches.every((m) => rows.some((r) => r.playerId === m.playerId))))
       ) {
         season = year;
         break;
@@ -245,14 +208,10 @@ async function answer(
     );
   let values = (await observations(parsed.career ? 0 : season))
     .filter(
-      (r) =>
-        (!parsed.position || r.position === parsed.position) &&
-        (names.length || r.qualified),
+      (r) => (!parsed.position || r.position === parsed.position) && (names.length || r.qualified),
     )
     .map((r) => ({ ...r, value: parsed.perGame ? r.perGame : r.value }))
-    .filter(
-      (r): r is StatisticRow => r.value !== null && Number.isFinite(r.value),
-    );
+    .filter((r): r is StatisticRow => r.value !== null && Number.isFinite(r.value));
   const direction = parsed.direction === "asc" ? 1 : -1;
   values = values.sort(
     (a, b) =>
@@ -276,9 +235,7 @@ async function answer(
     };
   });
   const rows = ranked
-    .filter(
-      (r) => !matches.length || matches.some((m) => m.playerId === r.playerId),
-    )
+    .filter((r) => !matches.length || matches.some((m) => m.playerId === r.playerId))
     .slice(0, parsed.limit ?? 10);
   const scope = parsed.career
     ? "Recorded career"

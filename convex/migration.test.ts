@@ -5,11 +5,7 @@ import { gzipSync, strToU8 } from "fflate";
 import schema from "./schema";
 import { api, internal } from "./_generated/api";
 import type { NflPlayer } from "../src/lib/nfl-types";
-const modules = import.meta.glob([
-  "./**/*.ts",
-  "./_generated/*.js",
-  "!./**/*.test.ts",
-]);
+const modules = import.meta.glob(["./**/*.ts", "./_generated/*.js", "!./**/*.test.ts"]);
 const pub = "0123456789abcdef01234567-convex-v1";
 const sha = "a".repeat(64);
 const now = "2026-10-31T20:00:00Z";
@@ -41,17 +37,12 @@ const player = (id: string, name: string, yards: number | null): NflPlayer => ({
 async function projection(key: string, value: unknown) {
   const raw = strToU8(JSON.stringify(value));
   const data = gzipSync(raw);
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    data.buffer as ArrayBuffer,
-  );
+  const digest = await crypto.subtle.digest("SHA-256", data.buffer as ArrayBuffer);
   return {
     key,
     data: data.buffer as ArrayBuffer,
     rawBytes: raw.length,
-    sha256: [...new Uint8Array(digest)]
-      .map((v) => v.toString(16).padStart(2, "0"))
-      .join(""),
+    sha256: [...new Uint8Array(digest)].map((v) => v.toString(16).padStart(2, "0")).join(""),
   };
 }
 async function fixture() {
@@ -97,9 +88,7 @@ async function fixture() {
       })),
     ],
   ];
-  const items = await Promise.all(
-    values.map(([key, value]) => projection(key, value)),
-  );
+  const items = await Promise.all(values.map(([key, value]) => projection(key, value)));
   const batch = {
     publication: pub,
     batch: 0,
@@ -113,9 +102,7 @@ async function fixture() {
     sha256: sha,
     rows: {
       table: "names",
-      items: [
-        { playerId: "1", searchName: "testquarterback test quarterback" },
-      ],
+      items: [{ playerId: "1", searchName: "testquarterback test quarterback" }],
     },
   });
   await t.mutation(internal.migration.put, {
@@ -151,16 +138,14 @@ test("incomplete imports remain invisible and cannot publish", async () => {
 });
 test("retry is idempotent; changed batches and active publication writes fail", async () => {
   const { t, batch, publish } = await fixture();
-  expect(await t.mutation(internal.migration.put, batch)).toBe(
-    batch.rows.items.length,
-  );
+  expect(await t.mutation(internal.migration.put, batch)).toBe(batch.rows.items.length);
   await expect(
     t.mutation(internal.migration.put, { ...batch, sha256: "b".repeat(64) }),
   ).rejects.toThrow("BATCH_CHANGED");
   await t.mutation(internal.migration.publish, publish);
-  await expect(
-    t.mutation(internal.migration.put, { ...batch, batch: 1 }),
-  ).rejects.toThrow("PUBLICATION_IS_IMMUTABLE");
+  await expect(t.mutation(internal.migration.put, { ...batch, batch: 1 })).rejects.toThrow(
+    "PUBLICATION_IS_IMMUTABLE",
+  );
 });
 test("aliases, historical fallback, nulls and explicit zeros survive publication", async () => {
   const { t, publish } = await fixture();
@@ -232,9 +217,9 @@ test("checksum corruption is rejected and cleanup cannot remove active data", as
     }),
   ).rejects.toThrow("VIEW_HASH_MISMATCH");
   await t.mutation(internal.migration.publish, publish);
-  await expect(
-    t.mutation(internal.migration.prune, { publication: pub }),
-  ).rejects.toThrow("CANNOT_PRUNE_ACTIVE");
+  await expect(t.mutation(internal.migration.prune, { publication: pub })).rejects.toThrow(
+    "CANNOT_PRUNE_ACTIVE",
+  );
   expect(await t.query(api.football.seasons, {})).toEqual([2024]);
 });
 
@@ -243,9 +228,7 @@ test("archive receipts validate stored bytes and reject incorrect hashes", async
   const bytes = new TextEncoder().encode("private source fixture");
   const storageId = await t.run((ctx) => ctx.storage.store(new Blob([bytes])));
   const hash = btoa(
-    String.fromCharCode(
-      ...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
-    ),
+    String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))),
   );
   const args = {
     publication: pub,
@@ -259,9 +242,9 @@ test("archive receipts validate stored bytes and reject incorrect hashes", async
   ).rejects.toThrow("ARCHIVE_HASH_MISMATCH");
   await t.mutation(internal.migration.archive, args);
   await t.mutation(internal.migration.archive, args);
-  expect(
-    await t.query(internal.migration.archives, { publication: pub }),
-  ).toEqual([{ part: 0, bytes: bytes.length, sha256: hash }]);
+  expect(await t.query(internal.migration.archives, { publication: pub })).toEqual([
+    { part: 0, bytes: bytes.length, sha256: hash },
+  ]);
 });
 
 test("the publication fence handles DuckDB timestamps and rejects older data", async () => {
@@ -293,9 +276,7 @@ async function commonSurnameFixture(currentNoise = false) {
       const data = { publication: pub, ...(await projection(key, value)) };
       const old = await ctx.db
         .query("footballViews")
-        .withIndex("by_publication_and_key", (q) =>
-          q.eq("publication", pub).eq("key", key),
-        )
+        .withIndex("by_publication_and_key", (q) => q.eq("publication", pub).eq("key", key))
         .unique();
       if (old) await ctx.db.replace("footballViews", old._id, data);
       else await ctx.db.insert("footballViews", data);
@@ -335,10 +316,7 @@ test("season scope excludes common-surname matches from unrelated eras", async (
 
 test("historical team and position scopes apply before limiting name matches", async () => {
   const t = await commonSurnameFixture();
-  for (const question of [
-    "Find Smith for the Chiefs",
-    "Find quarterback Smith",
-  ]) {
+  for (const question of ["Find Smith for the Chiefs", "Find quarterback Smith"]) {
     const result = await t.query(api.questions.ask, { question });
     expect(result.matches?.map((p) => p.playerId)).toEqual(["9001"]);
   }

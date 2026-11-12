@@ -45,23 +45,14 @@ export const POSITION_GROUPS = {
 } as const;
 
 export type PositionGroup = keyof typeof POSITION_GROUPS;
-export function positionGroup(
-  position?: string | null,
-): PositionGroup | undefined {
+export function positionGroup(position?: string | null): PositionGroup | undefined {
   const normalized = position?.trim().toUpperCase();
   return (Object.keys(POSITION_GROUPS) as PositionGroup[]).find((group) =>
-    (POSITION_GROUPS[group].positions as readonly string[]).includes(
-      normalized ?? "",
-    ),
+    (POSITION_GROUPS[group].positions as readonly string[]).includes(normalized ?? ""),
   );
 }
 
-export const FOOTBALL_UNITS = [
-  "Offense",
-  "Defense",
-  "Special teams",
-  "Other positions",
-] as const;
+export const FOOTBALL_UNITS = ["Offense", "Defense", "Special teams", "Other positions"] as const;
 export type FootballUnit = (typeof FOOTBALL_UNITS)[number];
 
 /** Group by a player's roster position; unknown positions remain visible. */
@@ -124,9 +115,7 @@ export function relevantMetrics(
     ? POSITION_GROUPS[group].categories
     : undefined;
   const category = (metric: FootballMetric) => {
-    const sourceCategory = metric.category
-      .replace(/^season:/, "")
-      .replace(/^(?:ngs|pfr)_/, "");
+    const sourceCategory = metric.category.replace(/^season:/, "").replace(/^(?:ngs|pfr)_/, "");
     return ["regular", "career", "boxscore", ""].includes(sourceCategory)
       ? (fieldCategory[metric.key] ?? sourceCategory)
       : sourceCategory;
@@ -139,20 +128,13 @@ export function relevantMetrics(
       const kind = category(metric);
       if (kind === "snaps") {
         if (metric.key === "snapGames") return true;
-        if (metric.key === "specialTeamsSnaps")
-          return metric.value !== null && metric.value !== 0;
+        if (metric.key === "specialTeamsSnaps") return metric.value !== null && metric.value !== 0;
         if (group === "DEF") return metric.key === "defenseSnaps";
-        return (
-          !["K", "P", "LS"].includes(group ?? "") &&
-          metric.key === "offenseSnaps"
-        );
+        return !["K", "P", "LS"].includes(group ?? "") && metric.key === "offenseSnaps";
       }
       if (!categories.includes(kind)) return false;
       // Secondary rushing/return rows with no production obscure a receiver's role.
-      if (
-        (group === "WR" || group === "DEF") &&
-        ["rushing", "returns"].includes(kind)
-      )
+      if ((group === "WR" || group === "DEF") && ["rushing", "returns"].includes(kind))
         return metric.value !== null && metric.value !== 0;
       return true;
     })
@@ -169,9 +151,7 @@ export function relevantMetrics(
 }
 
 export function contextMetrics(metrics: FootballMetric[]): FootballMetric[] {
-  return metrics.filter(
-    (metric) => metric.category === "draft" || metric.category === "combine",
-  );
+  return metrics.filter((metric) => metric.category === "draft" || metric.category === "combine");
 }
 
 export const PLAYER_SUMMARY_FIELDS = [

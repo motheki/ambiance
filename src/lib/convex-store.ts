@@ -2,11 +2,7 @@
 import "server-only";
 import { ConvexHttpClient } from "convex/browser";
 import { ConvexError } from "convex/values";
-import type {
-  FunctionArgs,
-  FunctionReference,
-  FunctionReturnType,
-} from "convex/server";
+import type { FunctionArgs, FunctionReference, FunctionReturnType } from "convex/server";
 import { api } from "../../convex/_generated/api";
 import { NflError } from "./nflread";
 import { NflQuestionError } from "./nfl-question-parser";
@@ -18,8 +14,7 @@ async function read<Q extends FunctionReference<"query", "public">>(
 ): Promise<FunctionReturnType<Q>> {
   const url = process.env.NEXT_PUBLIC_CONVEX_URL;
   if (!url) throw new NflError("NOT_CONFIGURED");
-  if (!cached || cached.url !== url)
-    cached = { url, client: new ConvexHttpClient(url) };
+  if (!cached || cached.url !== url) cached = { url, client: new ConvexHttpClient(url) };
   try {
     return await cached.client.query(reference, args);
   } catch (error) {
@@ -44,13 +39,11 @@ export function createConvexNflStore() {
   return {
     getAvailableSeasons: () => read(api.football.seasons, {}),
     getDataSources: () => read(api.football.sources, {}),
-    getDataset: (season?: number) =>
-      read(api.football.dataset, seasonArg(season)),
+    getDataset: (season?: number) => read(api.football.dataset, seasonArg(season)),
     getDirectory: (season?: number, kind: "games" | "teams" = "games") =>
       read(api.football.directory, { ...seasonArg(season), kind }),
     getTeams: (season: number) => read(api.football.teams, { season }),
-    getTeam: (id: string, season: number) =>
-      read(api.football.team, { id, season }),
+    getTeam: (id: string, season: number) => read(api.football.team, { id, season }),
     getPlayerProfile: (id: string, season?: number) =>
       read(api.football.playerProfile, { id, ...seasonArg(season) }),
     getTeamProfile: (id: string, season?: number) =>

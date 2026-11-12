@@ -29,13 +29,10 @@ export interface NflQuestionResult {
 }
 
 /** Bound untrusted JSON before it becomes links or chart data. */
-export function isNflQuestionResult(
-  value: unknown,
-): value is NflQuestionResult {
+export function isNflQuestionResult(value: unknown): value is NflQuestionResult {
   if (!value || typeof value !== "object") return false;
   const data = value as NflQuestionResult;
-  const safeId = (id: unknown) =>
-    typeof id === "string" && /^[a-zA-Z0-9_-]{1,80}$/.test(id);
+  const safeId = (id: unknown) => typeof id === "string" && /^[a-zA-Z0-9_-]{1,80}$/.test(id);
   const year = (season: unknown) =>
     typeof season === "number" &&
     Number.isInteger(season) &&
@@ -49,9 +46,7 @@ export function isNflQuestionResult(
     typeof data.explanation === "string" &&
     Array.isArray(data.sources) &&
     (data.scope === undefined || typeof data.scope === "string") &&
-    (data.kind === undefined ||
-      data.kind === "players" ||
-      data.kind === "statistics") &&
+    (data.kind === undefined || data.kind === "players" || data.kind === "statistics") &&
     Array.isArray(data.rows) &&
     data.rows.length <= 50 &&
     data.rows.every(

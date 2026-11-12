@@ -3,9 +3,6 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": {
-    "node": ">=22.13.0"
-  },
   "scripts": {
     "dev": "dotenvx run -f .env.local --ignore=MISSING_ENV_FILE -- next dev",
     "build": "dotenvx run -f .env.local --ignore=MISSING_ENV_FILE -- next build",
@@ -54,5 +51,8 @@
     "tsx": "^4.20.0",
     "typescript": "^5.9.0",
     "vitest": "^5.1.0"
+  },
+  "engines": {
+    "node": ">=22.13.0"
   }
 }

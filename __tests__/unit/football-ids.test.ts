@@ -2,13 +2,7 @@ import { expect, test } from "bun:test";
 import { footballId, isFootballId } from "../../src/lib/football/ids";
 
 test("public profiles support native NFLverse and legacy identifiers", () => {
-  for (const id of [
-    "00-0033873",
-    "1999_01_MIN_ATL",
-    "2025_18_LA_SF",
-    "espn-3139477",
-    "12",
-  ]) {
+  for (const id of ["00-0033873", "1999_01_MIN_ATL", "2025_18_LA_SF", "espn-3139477", "12"]) {
     expect(footballId(id)).toBe(id);
   }
 });

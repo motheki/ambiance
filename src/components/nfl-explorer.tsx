@@ -18,10 +18,7 @@ import {
 } from "@/components/ui/card";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { NflQuestion } from "@/components/nfl-question";
@@ -48,9 +45,7 @@ export function NflExplorer({
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className="text-sm text-muted-foreground">
-          Find a player. Follow their season.
-        </p>
+        <p className="text-sm text-muted-foreground">Find a player. Follow their season.</p>
         <SeasonPicker pathname="/" selected={season} seasons={seasons} />
       </div>
       <NflQuestion season={season} />
@@ -178,19 +173,12 @@ export function NflExplorer({
                 teams={teams}
               />
             ) : (
-              <NoData
-                title="No players found"
-                detail="Try another name, position, or season."
-              />
+              <NoData title="No players found" detail="Try another name, position, or season." />
             )}
           </div>
         </CardContent>
         <CardFooter className="flex-wrap justify-between gap-4">
-          <p
-            role="status"
-            aria-live="polite"
-            className="text-xs text-muted-foreground"
-          >
+          <p role="status" aria-live="polite" className="text-xs text-muted-foreground">
             {loading
               ? "Searching…"
               : result?.total
@@ -227,12 +215,9 @@ export function NflExplorer({
             The organizations
           </span>
           <span className="text-2xl font-medium">
-            Explore teams{" "}
-            <ArrowUpRight aria-hidden="true" className="inline size-5" />
+            Explore teams <ArrowUpRight aria-hidden="true" className="inline size-5" />
           </span>
-          <span className="text-sm text-muted-foreground">
-            Rosters, schedules, season numbers.
-          </span>
+          <span className="text-sm text-muted-foreground">Rosters, schedules, season numbers.</span>
         </Link>
         <Link
           href={season ? `/games?season=${season}` : "/games"}
@@ -243,8 +228,7 @@ export function NflExplorer({
             On the field
           </span>
           <span className="text-2xl font-medium">
-            Explore games{" "}
-            <ArrowUpRight aria-hidden="true" className="inline size-5" />
+            Explore games <ArrowUpRight aria-hidden="true" className="inline size-5" />
           </span>
           <span className="text-sm text-muted-foreground">
             Scores, player statistics, and play-by-play.

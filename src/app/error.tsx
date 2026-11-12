@@ -9,13 +9,8 @@ export default function ErrorPage({
   reset: () => void;
 }) {
   return (
-    <section
-      data-testid="nfl-route-error"
-      className="mx-auto flex max-w-xl flex-col gap-6 py-12"
-    >
-      <h1 className="text-3xl font-semibold tracking-tight">
-        A pause in play.
-      </h1>
+    <section data-testid="nfl-route-error" className="mx-auto flex max-w-xl flex-col gap-6 py-12">
+      <h1 className="text-3xl font-semibold tracking-tight">A pause in play.</h1>
       <Alert>
         <AlertTitle>This page is temporarily unavailable</AlertTitle>
         <AlertDescription>Please try again in a moment.</AlertDescription>

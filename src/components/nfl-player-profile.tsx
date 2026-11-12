@@ -3,31 +3,13 @@ import { ArrowLeft } from "lucide-react";
 import { advancedMetrics, orderMetrics } from "@/components/nfl-order";
 import type { NflTeam, PlayerProfile } from "@/lib/nfl-types";
 import { Badge } from "@/components/ui/badge";
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardContent,
-  CardDescription,
-} from "@/components/ui/card";
-import {
-  EntityAvatar,
-  Metrics,
-  Schedule,
-  SeasonFallback,
-} from "@/components/nfl-shared";
+import { Card, CardHeader, CardTitle, CardContent, CardDescription } from "@/components/ui/card";
+import { EntityAvatar, Metrics, Schedule, SeasonFallback } from "@/components/nfl-shared";
 import { SeasonPicker } from "@/components/season-picker";
 import { NflTrends } from "@/components/nfl-trends";
-import {
-  careerSeries,
-  playerGameSeries,
-  playerMetrics,
-} from "@/components/nfl-series";
+import { careerSeries, playerGameSeries, playerMetrics } from "@/components/nfl-series";
 import { teamStyle, teamHref, height, number } from "@/components/nfl-ui";
-import {
-  contextMetrics,
-  relevantMetrics,
-} from "@/lib/football/position-metrics";
+import { contextMetrics, relevantMetrics } from "@/lib/football/position-metrics";
 export function NflPlayerProfile({
   profile,
   teams,
@@ -47,9 +29,7 @@ export function NflPlayerProfile({
     ),
     p.position,
   );
-  const recent = [...profile.games]
-    .sort((a, b) => b.date.localeCompare(a.date))
-    .slice(0, 5);
+  const recent = [...profile.games].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
   return (
     <div className="team-surface flex flex-col gap-7" style={teamStyle(team)}>
       <Link
@@ -67,13 +47,9 @@ export function NflPlayerProfile({
             <div className="flex flex-wrap items-center gap-6 py-4">
               <EntityAvatar large name={p.name} src={p.headshot} />
               <div className="flex min-w-0 flex-col gap-4">
-                <h1 className="text-4xl font-semibold tracking-tight sm:text-6xl">
-                  {p.name}
-                </h1>
+                <h1 className="text-4xl font-semibold tracking-tight sm:text-6xl">{p.name}</h1>
                 <div className="flex flex-wrap items-center gap-3">
-                  <Badge variant="secondary">
-                    {p.position || "Position unavailable"}
-                  </Badge>
+                  <Badge variant="secondary">{p.position || "Position unavailable"}</Badge>
                   {p.jersey !== null && <span>#{p.jersey}</span>}
                   {p.team ? (
                     <Link
@@ -84,9 +60,7 @@ export function NflPlayerProfile({
                       {team?.name ?? `Team ${p.team}`}
                     </Link>
                   ) : (
-                    <span className="text-muted-foreground">
-                      Team unavailable
-                    </span>
+                    <span className="text-muted-foreground">Team unavailable</span>
                   )}
                   {p.status && <Badge variant="outline">{p.status}</Badge>}
                 </div>
@@ -111,11 +85,7 @@ export function NflPlayerProfile({
         </CardContent>
       </Card>
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <SeasonPicker
-          pathname={`/players/${p.id}`}
-          selected={p.season}
-          seasons={profile.seasons}
-        />
+        <SeasonPicker pathname={`/players/${p.id}`} selected={p.season} seasons={profile.seasons} />
       </div>
       <Metrics
         metrics={orderMetrics(playerMetrics(p, profile.metrics), p.position)}
@@ -154,17 +124,9 @@ export function NflPlayerProfile({
       <Metrics
         title="Career totals"
         description="Regular-season totals across available seasons"
-        metrics={orderMetrics(
-          relevantMetrics(profile.careerMetrics ?? [], p.position),
-          p.position,
-        )}
+        metrics={orderMetrics(relevantMetrics(profile.careerMetrics ?? [], p.position), p.position)}
       />
-      <Schedule
-        asOfDate={asOfDate}
-        title="Recent appearances"
-        games={recent}
-        teams={teams}
-      />
+      <Schedule asOfDate={asOfDate} title="Recent appearances" games={recent} teams={teams} />
       {background.length > 0 && (
         <Metrics
           title="Draft & combine"

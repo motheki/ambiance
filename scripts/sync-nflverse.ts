@@ -19,22 +19,18 @@ if (values.help) {
   try {
     if (values.publish && values["confirm-database"] !== "my_db")
       throw new Error("--publish requires --confirm-database my_db");
-    if (values.publish && values.validate)
-      throw new Error("Choose --validate or --publish");
+    if (values.publish && values.validate) throw new Error("Choose --validate or --publish");
     if (
       process.env.AMBIANCE_MOTHERDUCK_DATABASE &&
       process.env.AMBIANCE_MOTHERDUCK_DATABASE !== "my_db"
     )
       throw new Error("This pipeline owns only my_db");
     const inventory = await discover();
-    if (!values.publish && !values.validate)
-      console.log(JSON.stringify(inventory, null, 2));
+    if (!values.publish && !values.validate) console.log(JSON.stringify(inventory, null, 2));
     else {
       const db = await connect();
       try {
-        console.log(
-          JSON.stringify(await refresh(db, inventory, values.publish), null, 2),
-        );
+        console.log(JSON.stringify(await refresh(db, inventory, values.publish), null, 2));
       } finally {
         db.close();
       }

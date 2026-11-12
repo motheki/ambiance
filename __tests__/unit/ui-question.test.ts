@@ -44,9 +44,7 @@ describe("football question UI", () => {
   });
 
   test("missing answers remain empty rather than a zero statistic", () => {
-    const html = renderToStaticMarkup(
-      h(QuestionAnswer, { result: { ...answer, rows: [] } }),
-    );
+    const html = renderToStaticMarkup(h(QuestionAnswer, { result: { ...answer, rows: [] } }));
     expect(html).toContain("No matching statistics");
     expect(html).not.toContain("<table");
   });
@@ -106,15 +104,8 @@ describe("football question UI", () => {
   test("native identifiers reach profiles while arbitrary paths remain invalid", () => {
     for (const id of ["00-0033873", "espn-1234", "2023_01_KC_DET", "3139477"])
       expect(validId(id)).toBe(true);
-    for (const id of [
-      "../../admin",
-      "00-123",
-      "2023_01_KC_DET/extra",
-      "<script>",
-    ])
+    for (const id of ["../../admin", "00-123", "2023_01_KC_DET/extra", "<script>"])
       expect(validId(id)).toBe(false);
-    expect(playerHref("00-0033873", 2023)).toBe(
-      "/players/00-0033873?season=2023",
-    );
+    expect(playerHref("00-0033873", 2023)).toBe("/players/00-0033873?season=2023");
   });
 });
