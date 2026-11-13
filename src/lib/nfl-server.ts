@@ -2,14 +2,30 @@ import "server-only";
 import { cache } from "react";
 import { cacheLife, cacheTag } from "next/cache";
 import { createConvexNflStore } from "./convex-store";
-import { validateNflSeason } from "./nflread";
+import { NflError, validateNflSeason } from "./nflread";
 import { footballId, footballTeamId } from "./football/ids";
 import { normalizePlayerSearch } from "./football/queries";
-import type { PlayerSearchInput } from "./nfl-types";
+import { normalizeGamePlays } from "./football/plays";
+import { isGamePlaysPage } from "./nfl-contracts";
+import {
+  CATALOG_TAG,
+  CROSS_SEASON_TAG,
+  FOOTBALL_TAG,
+  footballCachePolicy,
+  footballCacheTags,
+  seasonTag,
+} from "./football/cache-policy";
+import { missingAs, requireFootballResult } from "./football/cache-result";
+import type {
+  GamePlaysInput,
+  PlayerSearchInput,
+  PlayerSearchResult,
+} from "./nfl-types";
 export type {
   Coverage,
   FootballMetric,
   GameProfile,
+  GamePlaysPage,
   NflDataset,
   NflDirectory,
   NflGame,
@@ -24,83 +40,128 @@ export type {
 const store = createConvexNflStore();
 const seasonArg = (season?: number) =>
   season === undefined ? undefined : validateNflSeason(season);
-// Validate BEFORE entering a cache scope, so malformed arguments never form cache keys.
+
+// Normalize and validate BEFORE cache scopes; throw for missing results inside them.
 async function dataset(season?: number) {
   "use cache";
-  cacheLife({ stale: 60, revalidate: 300, expire: 900 });
-  cacheTag("football");
-  return store.getDataset(season);
-}
-export async function getNflDataset(season?: number) {
-  return requestDataset(seasonArg(season));
+  cacheLife(footballCachePolicy(season));
+  cacheTag(...footballCacheTags(season));
+  const result = requireFootballResult(await store.getDataset(season));
+  cacheTag(seasonTag(result.season));
+  return result;
 }
 const requestDataset = cache(dataset);
-export async function getDataSources() {
+export async function getNflDataset(season?: number) {
+  return missingAs(requestDataset(seasonArg(season)), null);
+}
+async function sources() {
   "use cache";
-  cacheLife({ stale: 300, revalidate: 900, expire: 3600 });
-  cacheTag("football");
-  return store.getDataSources();
+  cacheLife(footballCachePolicy());
+  cacheTag(FOOTBALL_TAG, CATALOG_TAG);
+  const result = await store.getDataSources();
+  return requireFootballResult(result.sources.length ? result : null);
+}
+export async function getDataSources() {
+  return missingAs(sources(), { sources: [], updatedAt: null });
 }
 async function directory(season: number | undefined, kind: "teams" | "games") {
   "use cache";
-  cacheLife({ stale: 60, revalidate: 300, expire: 900 });
-  cacheTag("football");
-  return store.getDirectory(season, kind);
+  cacheLife(footballCachePolicy(season));
+  cacheTag(...footballCacheTags(season));
+  const result = requireFootballResult(await store.getDirectory(season, kind));
+  cacheTag(seasonTag(result.season));
+  return result;
 }
 const requestDirectory = cache(directory);
-export async function getNflDirectory(season?: number, kind: "teams" | "games" = "games") {
-  return requestDirectory(seasonArg(season), kind);
+export async function getNflDirectory(
+  season?: number,
+  kind: "teams" | "games" = "games",
+) {
+  if (kind !== "teams" && kind !== "games")
+    throw new NflError("INVALID_REQUEST", 400);
+  return missingAs(requestDirectory(seasonArg(season), kind), null);
+}
+async function seasons() {
+  "use cache";
+  cacheLife(footballCachePolicy());
+  cacheTag(FOOTBALL_TAG, CATALOG_TAG);
+  const result = await store.getAvailableSeasons();
+  return requireFootballResult(result.length ? result : null);
 }
 export async function getAvailableSeasons() {
-  "use cache";
-  cacheLife({ stale: 60, revalidate: 300, expire: 900 });
-  cacheTag("football");
-  return store.getAvailableSeasons();
+  return missingAs(seasons(), []);
 }
 async function player(id: string, season?: number) {
   "use cache";
-  cacheLife({ stale: 60, revalidate: 300, expire: 900 });
-  cacheTag("football");
-  return store.getPlayerProfile(id, season);
-}
-export async function getPlayerProfile(id: string, season?: number) {
-  return requestPlayer(footballId(id), seasonArg(season));
+  cacheTag(...footballCacheTags(season), CROSS_SEASON_TAG);
+  const result = requireFootballResult(
+    await store.getPlayerProfile(id, season),
+  );
+  cacheLife(
+    footballCachePolicy(
+      season === undefined ? undefined : result.player.season,
+    ),
+  );
+  cacheTag(seasonTag(result.player.season));
+  return result;
 }
 const requestPlayer = cache(player);
+export async function getPlayerProfile(id: string, season?: number) {
+  return missingAs(requestPlayer(footballId(id), seasonArg(season)), null);
+}
 async function team(id: string, season?: number) {
   "use cache";
-  cacheLife({ stale: 60, revalidate: 300, expire: 900 });
-  cacheTag("football");
-  return store.getTeamProfile(id, season);
-}
-export async function getTeamProfile(id: string, season?: number) {
-  return requestTeam(footballTeamId(id), seasonArg(season));
+  cacheTag(...footballCacheTags(season), CROSS_SEASON_TAG);
+  const result = requireFootballResult(await store.getTeamProfile(id, season));
+  cacheLife(
+    footballCachePolicy(season === undefined ? undefined : result.season),
+  );
+  cacheTag(seasonTag(result.season));
+  return result;
 }
 const requestTeam = cache(team);
+export async function getTeamProfile(id: string, season?: number) {
+  return missingAs(requestTeam(footballTeamId(id), seasonArg(season)), null);
+}
 async function game(id: string) {
   "use cache";
-  cacheLife({ stale: 60, revalidate: 300, expire: 900 });
-  cacheTag("football");
-  return store.getGameProfile(id);
-}
-export async function getGameProfile(id: string) {
-  return requestGame(footballId(id));
+  const result = requireFootballResult(await store.getGameProfile(id));
+  cacheLife(footballCachePolicy(result.game.season));
+  cacheTag(...footballCacheTags(result.game.season));
+  return result;
 }
 const requestGame = cache(game);
+export async function getGameProfile(id: string) {
+  return missingAs(requestGame(footballId(id)), null);
+}
+/** Cursor pages are snapshot-bound, on-demand reads, never persistent cache entries. */
+export async function getGamePlays(input: GamePlaysInput) {
+  const result = await store.getGamePlays(normalizeGamePlays(input));
+  if (!isGamePlaysPage(result)) throw new NflError("INVALID_PLAY_RESPONSE");
+  return result;
+}
 async function search(input: PlayerSearchInput) {
   "use cache";
-  cacheLife({ stale: 30, revalidate: 60, expire: 300 });
-  cacheTag("football");
-  return store.searchPlayers(input);
+  cacheLife(footballCachePolicy(input.season));
+  cacheTag(...footballCacheTags(input.season));
+  if (input.season === undefined) cacheTag(CROSS_SEASON_TAG);
+  const result = await store.searchPlayers(input);
+  return requireFootballResult(result.total > 0 ? result : null);
 }
-export async function searchPlayers(input: PlayerSearchInput) {
+const requestSearch = cache(search);
+export async function searchPlayers(
+  input: PlayerSearchInput,
+): Promise<PlayerSearchResult> {
   const n = normalizePlayerSearch(input);
-  return search({
-    query: n.query,
-    season: n.season,
-    team: n.team ?? undefined,
-    position: n.position ?? undefined,
-    limit: n.limit,
-    offset: n.offset,
-  });
+  return missingAs(
+    requestSearch({
+      query: n.query,
+      season: n.season,
+      team: n.team ?? undefined,
+      position: n.position ?? undefined,
+      limit: n.limit,
+      offset: n.offset,
+    }),
+    { players: [], total: 0, hasMore: false },
+  );
 }

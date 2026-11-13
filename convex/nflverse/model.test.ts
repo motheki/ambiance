@@ -9,7 +9,7 @@ import {
 import type { GameProfile, NflGame, NflTeam, TeamProfile } from "../../src/lib/nfl-types";
 import type { PlayerDetailView } from "../../src/lib/convex-model";
 import { statisticsKey } from "../../src/lib/convex-model";
-import { weeklyMetrics } from "./model-metrics";
+import { weeklyMetrics } from "./model_metrics";
 
 const A = "00-0000001",
   B = "00-0000002";

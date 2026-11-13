@@ -1,4 +1,5 @@
 import { getNflDataset } from "../../../lib/nfl-server";
+import { footballCacheControl } from "@/lib/football/cache-policy";
 import { nflErrorResponse, parseNflSeason } from "../../../lib/nflread";
 
 export async function GET(request: Request): Promise<Response> {
@@ -9,9 +10,7 @@ export async function GET(request: Request): Promise<Response> {
     const dataset = await getNflDataset(season);
     return Response.json(dataset, {
       headers: {
-        "Cache-Control": dataset
-          ? "public, max-age=60, s-maxage=300, stale-while-revalidate=60"
-          : "no-store",
+        "Cache-Control": dataset ? footballCacheControl(season) : "no-store",
         "X-Content-Type-Options": "nosniff",
       },
     });

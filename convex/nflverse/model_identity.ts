@@ -1,6 +1,6 @@
 import { footballTeamId } from "../../src/lib/football/ids";
 import type { SourceRow } from "./model";
-import { espnId, esbId, gsisId, gsisItId, pfrId, text } from "./model-values";
+import { espnId, esbId, gsisId, gsisItId, pfrId, text } from "./model_values";
 
 export function teamId(value: string | undefined): string | null {
   const abbr = text(value)?.toUpperCase();

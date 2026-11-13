@@ -1,53 +1,114 @@
 # Convex operations
 
-Convex actions fetch public NFLverse Parquet directly, decode selected columns in memory and build validated native documents. Public queries read only active per-season generations. See [the architecture](../ARCHITECTURE.md) for source scope and modeling rules.
+Convex fetches public NFLverse Parquet directly, models it in action memory and stores compact native records. Public queries read atomic per-season snapshots. Unchanged content skips publication; changed snapshots reuse unchanged records. See [architecture](../ARCHITECTURE.md).
 
-## Deployment and initial population
+## Target and deployment
 
-No live deployment or refresh has been performed as part of these changes.
+The default is **production `neat-pelican-449`**, team/project `ambiance/ambiance`:
 
-1. Select the intended deployment and deploy the backend functions and schema.
-2. Refresh every season that deployment should serve, using the explicit commands below.
-3. Check each season's status and inspect its player, team, game and question results before relying on it.
-4. Point the web app's `NEXT_PUBLIC_CONVEX_URL` at that deployment.
+- API/database: `https://neat-pelican-449.convex.cloud`
+- HTTP actions: `https://neat-pelican-449.convex.site`
+- Dashboard: https://dashboard.convex.dev/d/neat-pelican-449
 
-Existing stored blobs are neither automatically migrated nor deleted. The native query path does not read them. Cleanup of failed/retired native generations does not remove those older objects. New development or preview deployments need their own data; they do not inherit another deployment's seasons.
+`.env.example` selects this target. Do not run `convex dev` against that production configuration. The CLI does not support production `deployment select`; select explicit targets for operations. Production changes require separate approval. For an approved backend deployment:
 
-## Authentication and commands
+```sh
+bunx convex deploy --env-file .env.local --typecheck enable
+```
 
-Use a private `CONVEX_DEPLOY_KEY` matching the named deployment, or a saved Convex CLI login authorized for the configured project. The CLI validates the destination before calling internal functions and prints the target type and name, never the key. It reads shell credentials, not `.env.local` automatically.
+Verify the announced project/reference and URL before accepting. Deploying code does not populate data. The compact schema assumes no active older domain generation; a populated older deployment needs a separate migration. Existing stored blobs are neither read, migrated nor deleted automatically.
+
+Vercel project `ambiance` deploys production from GitHub `master`. Production and Preview public Convex URLs point to the target above; preview app reads are read-only. Website builds run Next.js, not backend deployment or ingestion. Keep credentials out of public variables and commits. Different backend code must be deployed before its frontend callers.
+
+## Verified pilot
+
+On 2026-11-13, the compact backend was deployed and season **2026** published on this target: 6,266 content objects, 18,711,117 serialized JSON bytes, 165 publication batches, 272 scheduled games and 32 teams. Planning plus publication completed in about 139 seconds. Cleanup finished; an immediate read-only recheck returned `noop`, with every object reused and zero planned write bytes.
+
+The approved pilot used 128 MiB season / 110 MiB write ceilings, an 800 MB monthly I/O ceiling, a 2× multiplier and explicit deployment-only acknowledgement. Admission reserved 765,873,935 monthly bytes against that ceiling. After publication, the deployment reported approximately 0.388 GB monthly database I/O, including the earlier failed trial. Counters can lag; this is neither team-wide usage nor a promise of future headroom. Estimated retained storage was 100,227,969 bytes, not measured billed storage.
+
+Only 2026 was populated. Daily ingestion and historical backfill remain paused. Local read-only 2025 profiling passed at 388.125 MiB RSS; successful deployed publication proves this pilot completed, not that every source season will fit. Always inspect fresh status and usage before another import.
+
+## Authentication
+
+Use a private deployment-matching `CONVEX_DEPLOY_KEY` or an authorized saved Convex CLI login. Saved-login authorization selects by the exact deployment name and checks the returned name and URL; no fixed account slugs select credentials. The operator prints the target, never credentials. It reads shell credentials, not `.env.local` automatically.
+
+## Plan before publishing
 
 Replace `NAME` with the exact deployment name:
 
 ```sh
-# Read-only generation status:
-bun run data:refresh --deployment NAME --from 2024 --to 2025 --status
+# Offline option reference; no authentication:
+bun run data:refresh --help
 
-# Refresh one season:
-bun run data:refresh --deployment NAME --from 2024 --confirm-deployment NAME
+# Read-only accounting/status, without fetching upstream data:
+bun run data:refresh --deployment NAME --from 2025 --status
 
-# Refresh an inclusive historical range:
-bun run data:refresh --deployment NAME --from 2020 --to 2024 --confirm-deployment NAME
+# Default mode: fetch/model a plan, without publication:
+bun run data:refresh --deployment NAME --from 2025 --dry-run
+
+# Plan plus fresh usage admission; still no writes:
+bun run data:refresh --deployment NAME --from 2025 --budget-check
 ```
 
-`--deployment` and `--from` are required. `--to` defaults to `--from`; years must be ordered and between 1920 and the current UTC year. Writes require an exact `--confirm-deployment` match. `--status` needs no write confirmation but still requires operator authentication.
+Dry runs still consume action compute and database reads. Output distinguishes `planned`, `noop` and `published`, with estimated object counts, reuse, storage peaks and write bytes. Estimates are not billed storage or I/O. A rejected plan never starts publication.
 
-Status returns the active generation ID and the latest generation record, including state, expected/written counts, metadata and errors. The latest attempt may be failed while an older generation remains active.
+`--from` is required; `--to` defaults to it. An explicit range is limited to five sequential seasons and stops at the first rejection/failure. Never infer authorization for a full historical backfill from a successful pilot.
 
-## Refresh and recovery
+## Admission and confirmed writes
 
-- Each season is fetched, modeled and activated independently. Range commands stop on the first error; earlier successful seasons remain active and untouched seasons are preserved.
-- Required source failures, schema changes, validation failures or resource limits stop activation. A failure before activation leaves the previous active data readable.
-- A newer request for the same season supersedes its pending refresh. Avoid overlapping manual runs with each other or the daily refresh.
-- Failed and retired native rows are removed by bounded scheduled cleanup. Active data is protected; retired generations are not a retained rollback history. Abandoned running generations fail after 15 minutes.
-- After an interrupted command, inspect `--status` before retrying. Resolve the source or validation error first. A retry starts a new generation from upstream; it does not resume the previous CLI run.
+| Control                         | Default and behavior                                                                          |
+| ------------------------------- | --------------------------------------------------------------------------------------------- |
+| `--season-budget-mib`           | 96 MiB estimated season peak; explicit increases bounded by backend limits                    |
+| `--global-budget-mib`           | 350,000,000 bytes across retained content/reservations; cannot raise above backend Free guard |
+| `--write-budget-mib`            | 64 MiB write reservation; increasing it also increases monthly I/O reservation                |
+| `--monthly-io-budget-mb`        | 700 decimal MB; hard maximum 900 MB, not a plan allowance                                     |
+| `--io-multiplier`               | 4 by default; explicit 2 allowed, neither is a measured billing bound                         |
+| `--io-reserve-mb`               | At least 16 MB additional read/telemetry-lag margin                                           |
+| `--retention-current-season`    | Current NFL season; previous calendar year during January/February                            |
+| `--retention-completed-seasons` | Two completed seasons of detailed plays, selectable 0–5                                       |
 
-These bounds protect action memory and database reads/writes; they do not guarantee that every historical source fits. Keep capacity for the active and pending generations during refresh. Live source/model checks passed for 1920, 2024 and 2025 with mocked writes, not a deployed database. The inspected 1999 weekly release has nonzero rows without team attribution; that refresh fails before domain writes rather than guessing attribution. Resolve the upstream records before retrying that season.
+The usage endpoint is **deployment-only**, while Free allowances are shared across a team. Admission fails closed by default. Independently inspect every relevant project/deployment, shared allowances, current usage, visitor traffic and other jobs. Only then may an operator explicitly acknowledge the narrower guard and set a ceiling:
 
-## Schedule and web freshness
+```sh
+# Example only: perform independent team review and inspect the plan first.
+bun run data:refresh --deployment NAME --from 2025 --write \
+  --confirm-deployment NAME --confirm-production-write NAME \
+  --monthly-io-budget-mb 700 --acknowledge-deployment-only-usage
+```
 
-The Convex cron runs daily at **10:17 UTC**. It refreshes the current football season, using the previous calendar year during January and February. It does not backfill history. Scheduled work only exists after the backend is deployed.
+The production confirmation is additionally required on production. It does not override rejected storage/usage plans. Complete, recent, same-target usage and limits must be available; partial counters have no bypass. The reserve covers the entire allowed write ceiling, inventory/read estimates and lag margin because publication fetches/replans rather than trusting a stale plan. Sequential imports retain reservations despite delayed metering. Serialize operators; the ledger does not coordinate separate processes.
 
-Data is a snapshot, not a live score feed. Ordinary web views expire within 15 minutes, search within five minutes and source metadata within one hour. Authenticated `POST /api/nfl/revalidate` expires the shared cache tag when needed; refresh does not invoke it automatically.
+These controls do not guarantee free usage, verify team totals or change billing limits/plans. Use the operator rather than calling the internal action directly: backend storage guards alone do not enforce monthly usage admission. A modern season may exceed the conservative operator defaults; inspect its plan rather than blindly raising them.
 
-NGS/PFR enrichment, snap counts, draft and combine data are not yet ingested and remain unknown. Named career queries cover available active seasons; unnamed career leaderboards are unsupported. Offline tests do not establish live source availability, production coverage or successful deployment.
+## Recovery and retention
+
+- A season publishes atomically. Errors before activation preserve the previous active snapshot. Other seasons are unaffected.
+- Overlapping same-season writes are rejected; stale plans cannot replace a newer active snapshot. Do not run concurrent imports.
+- Bounded scheduled cleanup protects currently referenced content and fences against pending writes. It is not a permanent rollback archive. A watchdog fails abandoned runs after 15 minutes.
+- Inspect status after a timeout/interruption before retrying. A server action may outlive the HTTP client. Resolve the cause; do not automatically repeat failed writes.
+- Detailed plays outside the retention window are omitted on that season's next explicit refresh. Other modeled statistics remain. Existing seasons are not pruned automatically.
+- The inspected 1999 weekly source contains nonzero records without team attribution. That season fails safely instead of inventing attribution. Upstream availability can change.
+
+## Scheduling, cache and verification
+
+Automatic ingestion remains paused; `convex/crons.ts` registers no jobs and there is no daily refresh action. Full-history population remains budget-dependent. Check live status instead of assuming a deployment has data.
+
+After approved publication, authenticated `POST /api/nfl/revalidate?season=2025` expires the affected season plus dependent latest/catalog/career views. Use `Authorization: Bearer <CRON_SECRET>` privately. The route accepts no body; omitted season means current NFL season, and `?all=true` explicitly flushes all football caches. Ingestion does not invoke it automatically. Current views revalidate in five minutes; historical views revalidate daily. Play pages and errors use `no-store`.
+
+Offline verification:
+
+```sh
+bun test
+bun run test:convex
+bun run typecheck
+bun run lint
+NEXT_BUILD_DIR=.next-production bun run build
+```
+
+Optional live public-source memory check (no credentials, all Convex calls mocked):
+
+```sh
+NFLVERSE_LIVE_PROFILE=1 bun run test:convex -- convex/nflverse/memory.test.ts
+```
+
+This fetch/model check does not prove deployed action memory, latency or billing. Production publication and populated UI verification are separate checks. NGS/PFR enrichment, snap counts, draft/combine data and unnamed career leaderboards remain unsupported.

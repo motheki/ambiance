@@ -1,16 +1,36 @@
 import Link from "next/link";
 import { getImageProps } from "next/image";
 import { cn } from "@/lib/utils";
-import type { Coverage, FootballMetric, NflGame, NflPlayer, NflTeam } from "@/lib/nfl-types";
+import type {
+  Coverage,
+  FootballMetric,
+  NflGame,
+  NflPlayer,
+  NflTeam,
+} from "@/lib/nfl-types";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardHeader, CardTitle, CardContent, CardDescription } from "@/components/ui/card";
-import { Empty, EmptyHeader, EmptyTitle, EmptyDescription } from "@/components/ui/empty";
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardContent,
+  CardDescription,
+} from "@/components/ui/card";
+import {
+  Empty,
+  EmptyHeader,
+  EmptyTitle,
+  EmptyDescription,
+} from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { playerMetrics } from "@/components/nfl-series";
 import { splitGames } from "@/components/nfl-order";
-import { metricLabel, metricCategoryLabel } from "@/lib/football/position-metrics";
+import {
+  metricLabel,
+  metricCategoryLabel,
+} from "@/lib/football/position-metrics";
 import {
   Table,
   TableHeader,
@@ -31,14 +51,18 @@ import {
   teamHref,
 } from "@/components/nfl-ui";
 
-export function SeasonFallback({ value }: { value?: { requested: number; selected: number } }) {
+export function SeasonFallback({
+  value,
+}: {
+  value?: { requested: number; selected: number };
+}) {
   if (!value) return null;
   return (
     <Alert>
       <AlertTitle>Showing {value.selected}</AlertTitle>
       <AlertDescription>
-        No records are available for the requested {value.requested} season. This is the latest
-        available season for this profile.
+        No records are available for the requested {value.requested} season.
+        This is the latest available season for this profile.
       </AlertDescription>
     </Alert>
   );
@@ -48,23 +72,32 @@ export function EntityAvatar({
   src,
   name,
   large = false,
+  decorative = false,
 }: {
   src?: string | null;
   name: string;
   large?: boolean;
+  decorative?: boolean;
 }) {
   const url = imageUrl(src);
   const image = url
     ? getImageProps({
         src: url,
-        alt: name,
+        alt: "",
         width: large ? 128 : 40,
         height: large ? 128 : 40,
         sizes: large ? "(min-width: 640px) 128px, 96px" : "40px",
+        quality: 75,
+        loading: "lazy",
       }).props
     : undefined;
   return (
-    <Avatar className={large ? "size-24 sm:size-32" : "size-10"}>
+    <Avatar
+      className={large ? "size-24 sm:size-32" : "size-10"}
+      role={decorative ? undefined : "img"}
+      aria-label={decorative ? undefined : name}
+      aria-hidden={decorative || undefined}
+    >
       {image && (
         <AvatarImage
           {...image}
@@ -72,7 +105,7 @@ export function EntityAvatar({
           className="data-[loading]:opacity-0 data-[error]:hidden"
         />
       )}
-      <AvatarFallback className="absolute inset-0" aria-label={name}>
+      <AvatarFallback className="absolute inset-0" aria-hidden="true">
         {name
           .split(/\s+/)
           .filter(Boolean)
@@ -100,7 +133,8 @@ export function NoData({
   );
 }
 export function CoverageNote({ coverage = [] }: { coverage?: Coverage[] }) {
-  const complete = coverage.length > 0 && coverage.every((c) => c.status === "complete");
+  const complete =
+    coverage.length > 0 && coverage.every((c) => c.status === "complete");
   return (
     <p className="text-xs text-muted-foreground">
       {complete
@@ -125,7 +159,9 @@ export function PageHeading({
         {eyebrow}
       </p>
       <div className="flex flex-wrap items-end justify-between gap-6">
-        <h1 className="text-4xl font-semibold tracking-tight sm:text-6xl">{title}</h1>
+        <h1 className="text-4xl font-semibold tracking-tight sm:text-6xl">
+          {title}
+        </h1>
         {children}
       </div>
     </header>
@@ -178,11 +214,16 @@ export function Metrics({
           <dl
             className={cn(
               "grid grid-cols-2",
-              compact ? "gap-x-4 gap-y-5" : "gap-x-6 gap-y-7 sm:grid-cols-3 lg:grid-cols-4",
+              compact
+                ? "gap-x-4 gap-y-5"
+                : "gap-x-6 gap-y-7 sm:grid-cols-3 lg:grid-cols-4",
             )}
           >
             {metrics.map((m, i) => (
-              <div key={`${m.category}-${m.key}-${i}`} className="flex flex-col gap-2">
+              <div
+                key={`${m.category}-${m.key}-${i}`}
+                className="flex flex-col gap-2"
+              >
                 <dt className="text-xs text-muted-foreground">
                   {m.category
                     ? `${metricLabel(m)} · ${metricCategoryLabel(m.category)}`
@@ -262,13 +303,17 @@ export function PlayerTable({
               <TableCell>
                 <Badge variant="secondary">{p.position || "—"}</Badge>
               </TableCell>
-              <TableCell className="text-right tabular-nums">{number(p.games)}</TableCell>
+              <TableCell className="text-right tabular-nums">
+                {number(p.games)}
+              </TableCell>
               <TableCell>
                 {production.length ? (
                   <dl className="flex flex-wrap gap-x-5 gap-y-1">
                     {production.map((metric) => (
                       <div className="flex gap-2" key={metric.key}>
-                        <dt className="text-muted-foreground">{metric.label}</dt>
+                        <dt className="text-muted-foreground">
+                          {metric.label}
+                        </dt>
                         <dd className="tabular-nums">{number(metric.value)}</dd>
                       </div>
                     ))}
@@ -320,7 +365,11 @@ export function Schedule({
           <NoData title="No games available" />
         ) : (
           groups.map((group) => (
-            <section key={group.title} className="flex flex-col gap-3" aria-label={group.title}>
+            <section
+              key={group.title}
+              className="flex flex-col gap-3"
+              aria-label={group.title}
+            >
               <h3 className="font-medium">{group.title}</h3>
               <Table>
                 <TableCaption>
@@ -352,7 +401,8 @@ export function Schedule({
                           href={`/games/${g.id}`}
                           transitionTypes={["nav-forward"]}
                         >
-                          {teamName(g.awayTeam, teams)} @ {teamName(g.homeTeam, teams)}
+                          {teamName(g.awayTeam, teams)} @{" "}
+                          {teamName(g.homeTeam, teams)}
                         </Link>
                       </TableCell>
                       <TableCell className="tabular-nums">

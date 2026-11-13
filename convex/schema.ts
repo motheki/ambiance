@@ -1,19 +1,17 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import * as n from "./native";
+import * as c from "./compact";
 
-const generation = {
-  generation: v.id("footballGenerations"),
-  season: v.number(),
-  key: v.string(),
-};
-// New native tables deliberately do not reinterpret legacy documents. After a
-// deployment each desired season must be refreshed before it becomes visible.
+// Existing control metadata remains readable. There are no legacy active domain
+// rows in the approved migration target; never reinterpret an old generation.
 export default defineSchema({
   footballSeasons: defineTable({
     season: v.number(),
     active: v.union(v.id("footballGenerations"), v.null()),
     pending: v.union(v.id("footballGenerations"), v.null()),
+    storedBytes: v.optional(v.number()),
+    reservedBytes: v.optional(v.number()),
   }).index("by_season", ["season"]),
   footballGenerations: defineTable({
     season: v.number(),
@@ -32,75 +30,34 @@ export default defineSchema({
     nextBatch: v.number(),
     availableMetrics: v.array(v.string()),
     sourceFingerprint: v.union(v.string(), v.null()),
-  })
-    .index("by_season", ["season"])
-    .index("by_state", ["state"]),
+    root: v.optional(v.union(v.string(), v.null())),
+    leaseUntil: v.optional(v.number()),
+    cursorSecret: v.optional(v.string()),
+    estimate: v.optional(c.estimate),
+    controlBytes: v.optional(v.number()),
+    writtenObjects: v.optional(v.number()),
+    retiredObjects: v.optional(v.number()),
+    writtenBytes: v.optional(v.number()),
+    gcPage: v.optional(v.number()),
+    gcOffset: v.optional(v.number()),
+    gcDone: v.optional(v.boolean()),
+  }).index("by_season", ["season"]),
   footballBatches: defineTable({
     generation: v.id("footballGenerations"),
     batch: v.number(),
     hash: v.string(),
     count: v.number(),
+    created: v.optional(v.array(c.entry)),
+    retired: v.optional(v.array(c.entry)),
   }).index("by_generation_and_batch", ["generation", "batch"]),
-  footballPlayers: defineTable(n.playerRow.extend(generation))
-    .index("by_generation_and_key", ["generation", "key"])
-    .index("by_playerId_and_generation", ["playerId", "generation"])
-    .searchIndex("search_name", {
-      searchField: "searchName",
-      filterFields: ["generation"],
-    }),
-  footballPlayerDetails: defineTable(n.detailRow.extend(generation)).index(
-    "by_generation_and_key",
-    ["generation", "key"],
-  ),
-  footballTeams: defineTable(n.teamRow.extend(generation)).index("by_generation_and_key", [
-    "generation",
-    "key",
-  ]),
-  footballRosters: defineTable(n.rosterRow.extend(generation))
-    .index("by_generation_and_key", ["generation", "key"])
-    .index("by_generation_and_teamId", ["generation", "teamId"]),
-  footballGames: defineTable(n.gameRow.extend(generation)).index("by_generation_and_key", [
-    "generation",
-    "key",
-  ]),
-  footballAppearances: defineTable(n.appearanceRow.extend(generation))
-    .index("by_generation_and_key", ["generation", "key"])
-    .index("by_generation_and_playerId", ["generation", "playerId"])
-    .index("by_generation_and_gameId", ["generation", "gameId"]),
-  // Private upstream sentinel observations. No public player or team aggregation.
-  footballUnattributedPlayerStats: defineTable(n.unattributedRow.extend(generation))
-    .index("by_generation_and_key", ["generation", "key"])
-    .index("by_generation_and_gameId_and_teamId", ["generation", "gameId", "teamId"]),
-  footballGameTeams: defineTable(n.gameTeamRow.extend(generation))
-    .index("by_generation_and_key", ["generation", "key"])
-    .index("by_generation_and_gameId", ["generation", "gameId"]),
-  footballPlays: defineTable(n.playRow.extend(generation))
-    .index("by_generation_and_key", ["generation", "key"])
-    .index("by_generation_and_gameId_and_ordinal", ["generation", "gameId", "ordinal"]),
-  footballStatistics: defineTable(n.statisticRow.extend(generation))
-    .index("by_generation_and_key", ["generation", "key"])
-    .index("by_generation_and_metric_and_seasonType_and_scopeTeam", [
-      "generation",
-      "metric",
-      "seasonType",
-      "scopeTeam",
-    ])
-    .index("by_generation_and_metric_and_seasonType_and_scopeTeam_and_playerId", [
-      "generation",
-      "metric",
-      "seasonType",
-      "scopeTeam",
-      "playerId",
-    ]),
-  footballAggregates: defineTable(n.aggregateRow.extend(generation))
-    .index("by_generation_and_key", ["generation", "key"])
-    .index("by_generation_and_playerId_and_seasonType_and_scopeTeam", [
-      "generation",
-      "playerId",
-      "seasonType",
-      "scopeTeam",
-    ]),
-  footballNativeAliases: defineTable(n.aliasRow.extend(generation))
-    .index("by_generation_and_key", ["generation", "key"])
-    .index("by_generation_and_kind_and_alias", ["generation", "kind", "alias"]),
+  footballContent: defineTable({
+    season: v.number(),
+    generation: v.id("footballGenerations"),
+    key: v.string(),
+    hash: v.string(),
+    data: c.data,
+    estimatedBytes: v.number(),
+  })
+    .index("by_season_and_hash", ["season", "hash"])
+    .index("by_generation_and_key", ["generation", "key"]),
 });

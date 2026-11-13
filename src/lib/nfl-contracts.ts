@@ -1,16 +1,53 @@
-import type { FootballMetric, NflPlayer, PlayerSearchResult } from "./nfl-types";
+import type {
+  FootballMetric,
+  GamePlaysPage,
+  NflPlayer,
+  PlayerSearchResult,
+} from "./nfl-types";
+import { isPlayCursor, PLAY_PAGE_SIZE } from "./football/plays";
 import { isFootballId } from "./football/ids";
 
 const record = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
 const nullableNumber = (value: unknown) =>
   value === null || (typeof value === "number" && Number.isFinite(value));
-const nullableString = (value: unknown) => value === null || typeof value === "string";
+const nullableString = (value: unknown) =>
+  value === null || typeof value === "string";
+
+/** Only bounded play DTOs cross the browser boundary; no storage/chunk metadata. */
+export function isGamePlaysPage(value: unknown): value is GamePlaysPage {
+  return (
+    record(value) &&
+    typeof value.available === "boolean" &&
+    (value.nextCursor === null || isPlayCursor(value.nextCursor)) &&
+    Array.isArray(value.plays) &&
+    value.plays.length <= PLAY_PAGE_SIZE &&
+    value.plays.every(
+      (play) =>
+        record(play) &&
+        typeof play.id === "string" &&
+        play.id.length > 0 &&
+        play.id.length <= 120 &&
+        typeof play.text === "string" &&
+        play.text.length <= 10000 &&
+        (play.period === null ||
+          (Number.isInteger(play.period) && Number(play.period) >= 0)) &&
+        nullableString(play.clock) &&
+        typeof play.scoringPlay === "boolean",
+    ) &&
+    new Set(value.plays.map((play) => play.id)).size === value.plays.length &&
+    (value.available ||
+      (value.plays.length === 0 && value.nextCursor === null)) &&
+    (value.nextCursor === null || value.plays.length > 0)
+  );
+}
 
 export function isFootballMetric(value: unknown): value is FootballMetric {
   return (
     record(value) &&
-    ["category", "key", "label"].every((key) => typeof value[key] === "string") &&
+    ["category", "key", "label"].every(
+      (key) => typeof value[key] === "string",
+    ) &&
     nullableNumber(value.value) &&
     nullableString(value.displayValue)
   );
@@ -52,11 +89,13 @@ function isPlayer(value: unknown): value is NflPlayer {
 }
 
 /** Validate the browser boundary before malformed records reach tables/charts. */
-export function isPlayerSearchResult(value: unknown): value is PlayerSearchResult {
+export function isPlayerSearchResult(
+  value: unknown,
+): value is PlayerSearchResult {
   return (
     record(value) &&
     Array.isArray(value.players) &&
-    value.players.length <= 100 &&
+    value.players.length <= 50 &&
     value.players.every(isPlayer) &&
     Number.isSafeInteger(value.total) &&
     Number(value.total) >= value.players.length &&
