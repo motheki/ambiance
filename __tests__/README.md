@@ -16,6 +16,7 @@ bun run test:convex
 | Vitest: `convex/nflverse/{daily,source_revision}.test.ts`                 | Shared manual/daily checkpoints, pinned-source races, semantic no-ops and zero-load/write unchanged checks         |
 | Vitest: `convex/{content_codec,content_imports,player_bloom}.test.ts`     | Native compression, legacy compatibility, corrupt/oversized payloads and no-false-negative player filtering        |
 | Vitest: season-selection regression                                       | Constant generation reads for explicit-season requests with 107 active seasons                                     |
+| Vitest: `convex/questions_scaling.test.ts`                                | Compressed 107-season career queries, bounded name-page reads, substring equivalence and identity disambiguation   |
 
 Financial-cap tests have been replaced by assertions that paid publication is not blocked by former storage/I/O thresholds. Platform/integrity checks remain tested. Old financial receipts remain schema-compatible without enabling retired admission functions.
 

@@ -17,6 +17,7 @@ import {
 } from "../../src/lib/convex-model";
 import { QUESTION_METRICS } from "../../src/lib/nfl-question-catalog";
 import { relevantMetrics } from "../../src/lib/football/position-metrics";
+import { MAX_PLAYERS } from "../native";
 import {
   addCandidate,
   identities,
@@ -576,7 +577,8 @@ function* projectSeason(
       ),
     )
     .sort(comparePlayers);
-  if (players.length > 4000) throw new Error("Season exceeds 4000 players");
+  if (players.length > MAX_PLAYERS)
+    throw new Error(`Season exceeds ${MAX_PLAYERS} players`);
 
   const profiles = new Map<string, GameProfile>(
     games.map((game) => [

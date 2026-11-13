@@ -145,6 +145,9 @@ export const emptyCounts = (): Counts => ({
   aliases: 0,
 });
 export const MAX_SEASONS = 160;
+// A dataset returns one player array. Bound it at Convex's 8,192-value limit,
+// not a modern-roster estimate: historical seasons retain roster-local records.
+export const MAX_PLAYERS = 8192;
 // The live 2025 projection exceeds 236k rows. Allow growth without widening
 // the runner's independent 128 MiB payload ceiling or per-mutation limits.
 export const MAX_ROWS = 300_000;

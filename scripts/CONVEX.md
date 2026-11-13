@@ -18,6 +18,14 @@ bunx convex deploy --yes --env-file .env.local --typecheck enable
 
 Vercel project `ambiance` builds the website only: `vercel.json` runs `bun run build`. Do not wrap that build in `convex deploy`; hosted integration keys can select a different backend. Deploy compatible backend code before frontend callers.
 
+## Verified production state (2026-11-13)
+
+All **107 seasons, 1920–2026**, are active. Exhaustive status checks found no pending writers, no unresolved newer runs and completed cleanup for every active snapshot. Representative datasets, historical game/play pagination, player/team histories and named career/season questions passed against production.
+
+The initial range recorded five failures: the former 4,000-player cap blocked 1987, and source-revision checks aborted 1999, 2008, 2009 and 2022. After fixing the cap and diagnosing the revision races, all five targeted retries published successfully. A production career-query timeout was also fixed using existing substring postings, without rewriting history or raising limits.
+
+Daily checks are enabled. The final check reused all 3,300 current-season objects and updated only the source checkpoint; the following check returned `upstream_unchanged`. The linked Vercel project's Data cache was purged after verification. These are dated observations, not guarantees about future upstream availability.
+
 ## Paid operation, without financial gates
 
 The former 350 MB global storage ceiling, per-season/write ceilings, monthly I/O admission, reservation ledger enforcement and five-season CLI cap have been removed. There is no mandatory usage credential or billing API call on the refresh path. The old ledger and receipt fields remain readable for schema compatibility; they no longer authorize or block refreshes.
@@ -57,6 +65,7 @@ All available play history is retained by default. An explicitly supplied retent
 - Missing values stay null, observed zero stays zero, and REG/POST/PRE remain separate.
 - Missing/invalid player IDs, `Team` observations, sentinel IDs and missing-team observations are preserved privately with source dataset, row ordinal, original identity fields, reasons and all modeled metrics. They are not fabricated player identities or guessed team assignments. Player/team unattributed counts remain separate.
 - Historical roster teams use season-scoped source-code identities; modern franchise aliases cannot silently merge unrelated old teams. Roster-local player IDs never claim cross-season identity.
+- The old 4,000-player estimate is removed: 1987 contains 4,426 modeled roster/directory identities. The player-array guard now follows Convex's 8,192-value limit; it rejects oversized input rather than truncating or merging people.
 
 Read-only validation passed every 1999–2026 season with plays: 485,693 player rows, 14,805 team rows and 1,303,629 non-deleted plays, including 585 unattributed observations. This source validation is not itself proof of production population; inspect live status.
 
@@ -91,7 +100,7 @@ Daily refresh does not scan all historical seasons. Historical corrections are e
 
 ## Website freshness and verification
 
-Next caches current/latest data briefly and historical views longer. After a historical import, invalidate the affected season with authenticated `POST /api/nfl/revalidate?season=YYYY`, or use `?all=true` once after a full backfill. Refresh does not invoke website invalidation automatically. Never expose the revalidation credential.
+Next caches current/latest data briefly and historical views longer. After a historical import, invalidate the affected season with authenticated `POST /api/nfl/revalidate?season=YYYY`, or use `?all=true` once after a full backfill. Refresh does not invoke website invalidation automatically. Never expose the revalidation credential. An authorized Vercel operator can instead use `vercel cache purge --type data --yes` after verifying the linked project/team; this does not require exporting sensitive production environment values.
 
 ```sh
 bun test

@@ -65,20 +65,20 @@ async function answer(
     }
     return reader;
   }
-  async function teamName(p: NflPlayer) {
-    let teams = teamCache.get(p.season);
-    if (!teams) {
-      const reader = await readerFor(p.season);
-      teams = reader ? (await reader.teams()).map((r) => r.team) : [];
-      teamCache.set(p.season, teams);
-    }
-    return teams.find((t) => t.id === p.team)?.abbreviation ?? p.team;
+  type Candidate = Pick<
+    NflPlayer,
+    "id" | "name" | "position" | "team" | "season" | "games"
+  >;
+  async function teamName(p: Candidate) {
+    if (!p.team) return p.team;
+    const reader = await readerFor(p.season);
+    return (await reader?.team(p.team))?.team.abbreviation ?? p.team;
   }
   async function find(
     name: string | null,
     season?: number,
   ): Promise<QuestionPlayerMatch[]> {
-    const candidates: NflPlayer[] = [];
+    const candidates: Candidate[] = [];
     const scopedSeasons =
       season !== undefined || !name
         ? seasons.filter((r) => r.season === (season ?? seasons[0]?.season))
@@ -86,9 +86,17 @@ async function answer(
     for (const { season: year } of scopedSeasons) {
       const reader = await readerFor(year);
       if (!reader) continue;
-      let ids: string[];
-      if (name) ids = (await reader.names(compactName(name))).map((p) => p.id);
-      else {
+      if (name) {
+        // The verified search records already contain every discovery field.
+        // Hydrating grouped player details here re-decodes full season metrics
+        // merely to recover the same name/team/position/games.
+        candidates.push(
+          ...(await reader.names(compactName(name))).map((p) => ({
+            ...p,
+            season: year,
+          })),
+        );
+      } else {
         const page = await reader.postingSlice(
           `browse//${parsed.position ?? ""}`,
           0,
@@ -99,11 +107,10 @@ async function answer(
             "QUERY_TOO_BROAD",
             "Add a name, season, or position to narrow this discovery query.",
           );
-        ids = page.ids;
-      }
-      for (const id of ids) {
-        const row = await reader.player(id);
-        if (row) candidates.push(unpackPlayer(row.player));
+        for (const id of page.ids) {
+          const row = await reader.player(id);
+          if (row) candidates.push(unpackPlayer(row.player));
+        }
       }
       if (candidates.length > 2000)
         throw new NflQuestionError(
@@ -132,9 +139,12 @@ async function answer(
       if (parsed.team && team !== parsed.team) {
         // A traded player's last team must not hide an earlier team stint.
         const reader = (await readerFor(p.season))!;
-        const teamId = teamCache
-          .get(p.season)
-          ?.find((t) => t.abbreviation === parsed.team)?.id;
+        let teams = teamCache.get(p.season);
+        if (!teams) {
+          teams = (await reader.teams()).map((r) => r.team);
+          teamCache.set(p.season, teams);
+        }
+        const teamId = teams.find((t) => t.abbreviation === parsed.team)?.id;
         const teamRow = teamId ? await reader.team(teamId) : null;
         let membership = false;
         for (const hash of teamRow?.roster ?? []) {
