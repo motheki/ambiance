@@ -1,4 +1,4 @@
-/** Browser-safe validation only. Data acquisition lives in football/espn.ts. */
+/** Browser-safe validation only. Data acquisition lives in convex/nflverse/. */
 export const NFL_APP_SEASONS = [2025, 2026] as const;
 export const MAX_NFL_PLAYERS = 4000;
 export const MAX_NFL_BYTES = 4 * 1024 * 1024;

@@ -12,8 +12,7 @@ export function SourceNotes({ sources }: { sources: NflSource[] }) {
           <h2>Imported dataset inventory</h2>
         </CardTitle>
         <CardDescription>
-          Latest successful retrieval by source family. Some archived datasets are not displayed in
-          the app.
+          Sources fetched directly by Convex for the currently published seasons.
         </CardDescription>
       </CardHeader>
       <CardContent>

@@ -1,60 +1,46 @@
 # Data and application contract
 
-Ambiance separates acquisition, modeling, database publication, server reads, and display. Public requests never call NFL source services or run ingestion.
+Convex owns source acquisition, modeling, persistence and football queries. Next.js serves cached projections; browser components receive only the data needed for display.
 
 ## Boundaries
 
-| Layer              | Owner                                                        | Contract                                                                       |
-| ------------------ | ------------------------------------------------------------ | ------------------------------------------------------------------------------ |
-| Source acquisition | `scripts/nflverse/catalog.ts`                                | TypeScript NFLreadpy port: published assets, versions, licenses and exclusions |
-| Reconciliation     | `scripts/nflverse/refresh.ts` and SQL models                 | Local DuckDB staging, identity aliases, coverage and validation receipt        |
-| Export/publication | `scripts/convex/export.ts`, `load.ts`, `convex/migration.ts` | Bounded compressed views, resumable verified batches and atomic active pointer |
-| Queries            | `convex/football.ts`, `convex/questions.ts`                  | Indexed, bounded projections and deterministic statistical questions           |
-| Server adapter     | `src/lib/convex-store.ts`                                    | Public Convex HTTP queries; no admin credentials in request handling           |
-| Next cache         | `src/lib/nfl-server.ts`                                      | Validated arguments, bounded freshness and shared `football` invalidation tag  |
-| Presentation       | Server pages and `src/components/nfl-*`                      | Position-aware metrics, explicit unavailable values and small chart datasets   |
+| Layer        | Implementation                                    | Responsibility                                                                             |
+| ------------ | ------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Acquisition  | `convex/nflverse/source.ts`                       | Credential-free public Parquet downloads and selected-column decoding in action memory     |
+| Modeling     | `convex/nflverse/model.ts` and its helpers        | One-season identities, weekly facts, statistics, coverage and source receipts              |
+| Refresh      | `convex/nflverse/refresh.ts`, `refresh-runner.ts` | Fetch, validate the complete plan, write bounded batches and request activation            |
+| Persistence  | `convex/nflverse/storage.ts`, `convex/schema.ts`  | Validated native documents, per-season generation pointers and inactive-generation cleanup |
+| Reads        | `convex/read.ts`, `football.ts`, `questions.ts`   | Indexed active-generation reads, bounded projections and deterministic questions           |
+| Web boundary | `src/lib/convex-store.ts`, `nfl-server.ts`        | Public Convex queries, argument validation, error redaction and Next caching               |
 
-## Record semantics
+## Source scope
 
-- A player-season record establishes that the player appears in an imported source for that year. It does not establish a complete season of game statistics.
-- Games and regular-season counting totals use canonical weekly facts. Alternative weekly releases may fill missing facts under explicit precedence; season summaries must never be added to the weekly facts that produced them.
-- Advanced rates, percentages, combine measurements, and draft information have their own scope. They must not enter additive career totals.
-- Missing values remain `null`; an observed zero remains zero. Human-readable numbers use at most two fractional digits. Heights are feet and inches, not decimal feet mislabeled as feet.
-- Source identifiers are opaque strings. Native GSIS IDs, unambiguous aliases, and documented fallback IDs must resolve through the same public route contract. Historical local IDs are not official league identifiers.
-- Season selection must disclose a fallback when an entity exists but has no record for the requested year. A fallback must never be presented as data from the requested year.
-- Position filters affect presentation. The raw warehouse retains actual out-of-position observations for analysis.
-- Source attribution is retained with its underlying observations and displayed centrally on **Data sources** (`/sources`). Provider names do not clutter statistic labels or individual profiles. Agreement between NFLverse datasets derived from the same original feed is a consistency check, not independent verification.
+The action uses the canonical NFLverse release paths used by nflreadpy: team metadata, player identities, yearly rosters and schedules; from 1999 onward it also requests canonical weekly player/team statistics and play-by-play. It supports these selected Parquet assets, not every upstream dataset or format. Required missing assets or changed schemas fail the refresh.
 
-### Why alternative releases are not blindly combined
+Files are fetched and decoded sequentially. Downloads, metadata, rows and selected-column expansion have explicit limits. Source bytes are not persisted: native domain documents retain the modeled values, with source URLs, retrieval times, row counts and license labels in season metadata. The generation fingerprint describes selected inputs, not an independently verified upstream file checksum.
 
-An audit of the 2026-10-31 inventory found all 134,470 legacy offensive weekly keys and all 13,300 legacy kicking weekly keys in the canonical weekly statistics. Those releases add no missing player/week identities. A legacy combined release had 71 unmatched keys, including 69 attributed to a different Mike Edwards identifier: the older release used the identifier of an offensive lineman for the safety's observations. The canonical release uses the safety's identifier. Unioning those rows would duplicate observations and assign defensive production to the wrong person.
+## Per-season generations
 
-The serving model therefore preserves canonical weekly identity corrections, uses compatible supplemental sources for missing biography and additional observations, and retains alternative releases privately for audit. Matching names alone is not enough to merge players. Inspect `nflverse_meta.source_usage`, identity conflicts, biography provenance, enrichment ambiguities, and coverage audits for the current publication's decisions.
+1. `begin` creates a pending generation without changing the season's active pointer. A newer request supersedes an older pending request for the same season.
+2. The runner validates the complete projection and expected row counts before writing domain records. Batches have row/byte limits, ordered sequence numbers and hashes; duplicate keys or changed retries are rejected.
+3. `activate` verifies exact counts and source freshness, then changes that season's pointer atomically. No other season is replaced. A range refresh is sequential, not one transaction across all years.
+4. Failure before activation leaves the previous active generation readable. Failed and retired native rows are cleaned up in bounded scheduled mutations; active and pending generations cannot be cleaned. A 15-minute watchdog fails abandoned runs.
 
-## Reading efficiently
+Documents include players, player details, teams, rosters, games, appearances, team game statistics, plays, question observations, career inputs and unambiguous aliases. Partial generations are never public.
 
-Use the smallest query for the view: paginated players for search, team metadata for a team label, directory data for schedules, and a profile only for its detail page. Keep database aggregation and reconciliation out of browser components. Do not serialize an entire player or game history when a chart only needs labels, IDs, and metric values.
+## Football semantics
 
-Convex is the authoritative serving database. An immutable publication contains compressed JSON read models, a name search index, unambiguous aliases and metadata. Queries select the active publication and use compound indexes to fetch bounded views. All arguments and return values have validators. Public functions expose only projected football data; import, archive and cleanup functions are internal and require operator credentials.
+- Canonical weekly observations drive totals. Player team stints retain their own production; team statistics use source team totals, not sums of player statistics. Explicit anonymous `player_id=0` rows are retained privately as unattributed statistics and excluded from player totals; team attribution is never guessed. Operator status reports these counts.
+- REG, POST and PRE scopes remain separate. Missing values remain `null`; observed zero remains zero. Roster membership alone does not imply a recorded game appearance.
+- Rates use their underlying inputs, not sums or averages of season rates. Per-game denominators count recorded appearances, including those without a value for the requested statistic.
+- Native player/game IDs and unambiguous source aliases resolve to the same profiles. ID-less roster observations get local, season-scoped IDs derived from the complete selected record and duplicate occurrence; these are not official player IDs or cross-season identity links. Names alone never merge identities. Season fallback is disclosed; an explicit year in a question never silently changes.
+- NGS/PFR enrichment, snap counts, draft and combine data are not yet ingested. Recognizing a question's wording does not mean its metric is available.
+- Named career questions use active seasons only; unnamed career leaderboards are unsupported. Historical coverage can be incomplete.
 
-Compression keeps the existing analytical model within practical document storage sizes without duplicating wide statistical indexes. Individual gzip payloads are capped at 900 KB and decode to at most 8 MiB. The exporter computes season, career and team observations; Convex evaluates the parsed question, qualification, per-game values, ties and named-player selection. Arbitrary SQL and request-driven ingestion are impossible.
+## Reading and freshness
 
-Next Cache Components cache successful projections under normalized arguments. Cache expiry and authenticated tag invalidation control freshness. A cold function reads Convex; RAM and filesystem state are never authoritative. Browser code receives serializable records and never contains deployment credentials or a DuckDB engine.
+Queries use compound indexes and bounded row/byte budgets. Over-broad questions fail with guidance rather than scanning unlimited history. Season leaderboards preserve ties and exclude missing values. Public functions expose validated football results; refresh and storage operations are internal.
 
-Image URLs remain part of the projections. Images use Next.js's optimizer and cache, restricted to known provider hosts and paths. Branding is packaged with the application.
+Next Cache Components use normalized arguments and the shared `football` tag. Ordinary views expire within 15 minutes, player search within five minutes and source metadata within one hour. Authenticated `POST /api/nfl/revalidate` expires the tag; activation does not call it automatically. Cache state is never authoritative.
 
-The centralized attribution page reads a small grouped source inventory, not the player population. Game detail pages render the full bounded play-by-play on the server; client charts receive only the series they use. Lucide icons use static named imports, which the installed Next.js version optimizes automatically. Native React View Transitions preserve navigation continuity and honor reduced-motion preferences.
-
-## Loading efficiently and safely
-
-TypeScript discovers published Parquet/CSV assets. Native DuckDB builds and validates temporary local staging tables, then publishes the local warehouse transactionally. Source fingerprints allow unchanged inputs to be reused. A second discovery rejects upstream changes during the build. This heavy job runs in GitHub Actions because analytical imports exceed Convex/Vercel function resource limits.
-
-The exporter preserves the existing app contract, nulls, aliases, REG/POST separation and license-filtered projections. Its manifest records counts and the original warehouse SHA-256. The initial full source archive is stored privately in ordered, hash-checked Convex file chunks; raw licensed/unverified datasets never enter public queries.
-
-Convex batches are deterministic and resumable. The server validates compressed sizes and hashes, rejects duplicate keys and refuses changes to active publications. Publication checks batch continuity and counts before changing the active pointer in one mutation. Parity verification compares every season and representative detail/question results with the source warehouse. Only after verification can old serving views be pruned; cleanup cannot remove active data or source archives. Refreshes require temporary storage for both publications.
-
-The original `nfl-store.ts`, `nfl-question.ts` SQL adapter and MotherDuck client remain offline parity/recovery tools. The application adapters and current refresh workflow do not import or require MotherDuck.
-
-Operational commands, destinations and recovery are documented in [scripts/CONVEX.md](scripts/CONVEX.md).
-
-For Next.js implementation details, use the documentation shipped in `node_modules/next/dist/docs/` for the installed version, especially `use-cache`, server/client boundaries, and Cache Components. Operational commands and recovery are in [scripts/README.md](scripts/README.md).
+The Convex cron runs daily at **10:17 UTC** for the current football season, using the previous calendar year through February. Historical refreshes and deployment prerequisites are in [the operator guide](scripts/CONVEX.md). Existing stored blobs are not automatically converted or removed.

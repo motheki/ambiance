@@ -2,41 +2,48 @@ import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 const cwd = fileURLToPath(new URL("../../", import.meta.url));
 
-test.each(["FOOTBALL_IMPORT_ENABLED", "NFL_LIVE_TEST", "ALLOW_DATABASE_WRITES"])(
-  "offline setup rejects inherited write opt-in %s",
-  (key) => {
+for (const key of ["NFL_LIVE_TEST", "ALLOW_DATABASE_WRITES"]) {
+  test.each(["true", "1"])(`offline setup rejects inherited ${key}=%s`, (value) => {
     const child = Bun.spawnSync([process.execPath, "--no-env-file", "run", "__tests__/setup.ts"], {
       cwd,
-      env: { PATH: process.env.PATH, [key]: "true" },
+      env: { PATH: process.env.PATH, [key]: value },
       stdout: "pipe",
       stderr: "pipe",
     });
     expect(child.exitCode).not.toBe(0);
     expect(new TextDecoder().decode(child.stderr)).toContain(`${key} must be disabled`);
-  },
-);
-test("offline setup strips inherited secrets and disables writes", () => {
+  });
+}
+
+test("offline setup strips Convex credentials and deployment URLs while disabling live writes", () => {
+  const secrets = {
+    CONVEX_DEPLOY_KEY: "synthetic-deploy-key",
+    CONVEX_DEPLOYMENT: "dev:synthetic-deployment",
+    CONVEX_URL: "https://synthetic.convex.cloud",
+    CONVEX_SELF_HOSTED_URL: "http://localhost:3210",
+    CONVEX_SELF_HOSTED_ADMIN_KEY: "synthetic-admin-key",
+    NEXT_PUBLIC_CONVEX_URL: "https://synthetic.convex.cloud",
+    NEXT_PUBLIC_CONVEX_SITE_URL: "https://synthetic.convex.site",
+    CRON_SECRET: "synthetic-cron-secret",
+    DOTENV_PRIVATE_KEY: "synthetic-env-key",
+    DOTENV_PRIVATE_KEY_PRODUCTION: "synthetic-production-env-key",
+  };
   const child = Bun.spawnSync(
     [
       process.execPath,
       "--no-env-file",
       "-e",
       `
-    await import('./__tests__/setup.ts');
-    const keys = ['AMBIANCE_MOTHERDUCK_TOKEN','PGPASSWORD','DATABASE_URL','CRON_SECRET','DOTENV_PRIVATE_KEY'];
-    if (keys.some(key => process.env[key]) || process.env.FOOTBALL_IMPORT_ENABLED !== 'false') process.exit(1);
-  `,
+        await import('./__tests__/setup.ts');
+        const keys = ${JSON.stringify(Object.keys(secrets))};
+        if (keys.some(key => key in process.env)) process.exit(1);
+        if (process.env.NFL_LIVE_TEST !== 'false' || process.env.ALLOW_DATABASE_WRITES !== 'false') process.exit(2);
+        if (process.env.TEST_UNRELATED !== 'preserved') process.exit(3);
+      `,
     ],
     {
       cwd,
-      env: {
-        PATH: process.env.PATH,
-        AMBIANCE_MOTHERDUCK_TOKEN: "synthetic",
-        PGPASSWORD: "synthetic",
-        DATABASE_URL: "synthetic",
-        CRON_SECRET: "synthetic",
-        DOTENV_PRIVATE_KEY: "synthetic",
-      },
+      env: { PATH: process.env.PATH, TEST_UNRELATED: "preserved", ...secrets },
       stdout: "pipe",
       stderr: "pipe",
     },

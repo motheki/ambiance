@@ -1,6 +1,5 @@
 /data/
 /node_modules/
-/public/duckdb/
 /.next*/
 /.convex/
 /.tooling-verification/
@@ -14,7 +13,6 @@
 .DS_Store
 .vercel
 
-# DuckDB spill files from local diagnostic connections.
 /.tmp/
 
 /devenv.local.nix

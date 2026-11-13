@@ -20,8 +20,8 @@ export const coverage = v.object({
   season: v.number(),
   seasonType: v.number(),
   status: v.union(
-    ...["indexed", "partial", "complete", "empty", "unsupported", "unavailable"].map((s) =>
-      v.literal(s),
+    ...(["indexed", "partial", "complete", "empty", "unsupported", "unavailable"] as const).map(
+      (s) => v.literal(s),
     ),
   ),
   expectedGames: number,

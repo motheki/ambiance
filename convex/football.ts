@@ -1,41 +1,37 @@
 import { v } from "convex/values";
 import { query, type QueryCtx } from "./_generated/server";
-import { publication, resolveId, view } from "./read";
-import * as t from "./validators";
-import type {
-  NflPlayer,
-  NflTeam,
-  NflGame,
-  NflDirectory,
-  GameProfile,
-  TeamProfile,
-} from "../src/lib/nfl-types";
 import {
-  compactName,
-  type SeasonView,
-  type PlayerHistoryView,
-  type PlayerDetailView,
-} from "../src/lib/convex-model";
+  activeSeasons,
+  playerSeasons,
+  resolveId,
+  seasonPlayers,
+  seasonTeams,
+  seasonGames,
+  ReadBudget,
+} from "./read";
+import * as t from "./validators";
+import { compactName } from "../src/lib/convex-model";
 import { normalizePlayerSearch } from "../src/lib/football/queries";
 import { footballId, footballTeamId } from "../src/lib/football/ids";
 import { validateNflSeason } from "../src/lib/nflread";
 import { relevantMetrics } from "../src/lib/football/position-metrics";
+import { sumMetrics } from "./nflverse/model-metrics";
+import type { NflPlayer, NflDirectory } from "../src/lib/nfl-types";
+import type { Doc } from "./_generated/dataModel";
 
 const seasonArgs = { season: v.optional(v.number()) };
 async function selected(ctx: QueryCtx, requested?: number) {
   if (requested !== undefined) validateNflSeason(requested);
-  const active = await publication(ctx);
-  const seasons = (await view<SeasonView[]>(ctx, active.publication, "seasons")) ?? [];
+  const refs = await activeSeasons(ctx);
   return {
-    active,
-    seasons,
-    selected: seasons.find((s) => s.season === (requested ?? seasons[0]?.season)),
+    refs,
+    selected: refs.find((r) => r.season === (requested ?? refs[0]?.season)),
   };
 }
 export const seasons = query({
   args: {},
   returns: v.array(v.number()),
-  handler: async (ctx) => (await selected(ctx)).seasons.map((s) => s.season),
+  handler: async (ctx) => (await activeSeasons(ctx)).map((r) => r.season),
 });
 export const sources = query({
   args: {},
@@ -44,30 +40,43 @@ export const sources = query({
     updatedAt: v.union(v.string(), v.null()),
   }),
   handler: async (ctx) => {
-    const p = await publication(ctx);
-    return { sources: p.sources, updatedAt: p.updatedAt };
+    const refs = await activeSeasons(ctx);
+    const sources = [
+      ...new Map(
+        refs.flatMap((r) => r.metadata.sources).map((s) => [`${s.url}/${s.retrievedAt}`, s]),
+      ).values(),
+    ];
+    return {
+      sources,
+      updatedAt:
+        refs
+          .map((r) => r.metadata.updatedAt)
+          .sort()
+          .at(-1) ?? null,
+    };
   },
 });
 export const teams = query({
   args: { season: v.number() },
   returns: v.array(t.team),
   handler: async (ctx, args) => {
-    const p = await selected(ctx, args.season);
-    return p.selected
-      ? ((await view<NflTeam[]>(ctx, p.active.publication, `teams/${args.season}`)) ?? [])
-      : [];
+    const { selected: ref } = await selected(ctx, args.season);
+    return ref ? (await seasonTeams(ctx, ref._id)).map((r) => r.team) : [];
   },
 });
 export const team = query({
   args: { id: v.string(), season: v.number() },
   returns: v.union(t.team, v.null()),
   handler: async (ctx, args) => {
-    footballTeamId(args.id);
-    const p = await selected(ctx, args.season);
-    return p.selected
-      ? ((await view<NflTeam[]>(ctx, p.active.publication, `teams/${args.season}`))?.find(
-          (t) => t.id === args.id,
-        ) ?? null)
+    const id = footballTeamId(args.id),
+      { selected: ref } = await selected(ctx, args.season);
+    return ref
+      ? ((
+          await ctx.db
+            .query("footballTeams")
+            .withIndex("by_generation_and_key", (q) => q.eq("generation", ref._id).eq("key", id))
+            .unique()
+        )?.team ?? null)
       : null;
   },
 });
@@ -76,19 +85,16 @@ async function directoryData(
   requested?: number,
   kind = "games",
 ): Promise<NflDirectory | null> {
-  const p = await selected(ctx, requested);
-  if (!p.selected) return null;
-  const season = p.selected.season;
+  const { refs, selected: ref } = await selected(ctx, requested);
+  if (!ref) return null;
+  const budget = new ReadBudget();
   return {
-    season,
-    seasons: p.seasons.map((s) => s.season),
-    teams: (await view<NflTeam[]>(ctx, p.active.publication, `teams/${season}`)) ?? [],
-    games:
-      kind === "games"
-        ? ((await view<NflGame[]>(ctx, p.active.publication, `games/${season}`)) ?? [])
-        : [],
-    coverage: p.selected.coverage,
-    sources: p.selected.sources,
+    season: ref.season,
+    seasons: refs.map((r) => r.season),
+    teams: (await seasonTeams(ctx, ref._id, budget)).map((r) => r.team),
+    games: kind === "games" ? (await seasonGames(ctx, ref._id, budget)).map((r) => r.game) : [],
+    coverage: ref.metadata.coverage,
+    sources: ref.metadata.sources,
   };
 }
 export const directory = query({
@@ -103,22 +109,26 @@ export const dataset = query({
   args: seasonArgs,
   returns: v.union(t.dataset, v.null()),
   handler: async (ctx, args) => {
-    const p = await selected(ctx, args.season);
-    if (!p.selected) return null;
-    const d = await directoryData(ctx, args.season);
+    const { refs, selected: ref } = await selected(ctx, args.season);
+    if (!ref) return null;
+    const budget = new ReadBudget();
     return {
-      ...d!,
+      season: ref.season,
+      seasons: refs.map((r) => r.season),
+      teams: (await seasonTeams(ctx, ref._id, budget)).map((r) => r.team),
+      games: (await seasonGames(ctx, ref._id, budget)).map((r) => r.game),
+      coverage: ref.metadata.coverage,
+      sources: ref.metadata.sources,
       schemaVersion: 1 as const,
-      updatedAt: p.selected.updatedAt,
-      players:
-        (await view<NflPlayer[]>(ctx, p.active.publication, `players/${p.selected.season}`)) ?? [],
+      updatedAt: ref.metadata.updatedAt,
+      players: (await seasonPlayers(ctx, ref._id, budget)).map((r) => r.player),
     };
   },
 });
 export const search = query({
   args: {
     query: v.string(),
-    season: v.optional(v.number()),
+    ...seasonArgs,
     team: v.optional(v.string()),
     position: v.optional(v.string()),
     limit: v.optional(v.number()),
@@ -126,20 +136,20 @@ export const search = query({
   },
   returns: t.searchResult,
   handler: async (ctx, args) => {
-    const n = normalizePlayerSearch(args);
-    const p = await selected(ctx, n.season);
-    if (!p.selected) return { players: [], total: 0, hasMore: false };
-    const all =
-      (await view<NflPlayer[]>(ctx, p.active.publication, `players/${p.selected.season}`)) ?? [];
+    const n = normalizePlayerSearch(args),
+      { selected: ref } = await selected(ctx, n.season);
+    if (!ref) return { players: [], total: 0, hasMore: false };
     const compact = compactName(n.query);
-    const rows = all.filter(
-      (p) =>
-        (!n.team || p.team === n.team) &&
-        (!n.position || p.position === n.position) &&
-        (!n.query ||
-          p.name.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().includes(n.query) ||
-          (!!compact && compactName(p.name).includes(compact))),
-    );
+    const rows = (await seasonPlayers(ctx, ref._id))
+      .map((r) => r.player)
+      .filter(
+        (p) =>
+          (!n.team || p.team === n.team) &&
+          (!n.position || p.position === n.position) &&
+          (!n.query ||
+            p.name.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().includes(n.query) ||
+            (!!compact && compactName(p.name).includes(compact))),
+      );
     const match = (p: NflPlayer) =>
       n.query
         ? compactName(p.name) === compact
@@ -176,40 +186,73 @@ export const playerProfile = query({
   handler: async (ctx, args) => {
     footballId(args.id);
     if (args.season !== undefined) validateNflSeason(args.season);
-    const active = await publication(ctx);
-    const pub = active.publication;
-    let id = args.id;
-    let history = await view<PlayerHistoryView>(ctx, pub, `history/${id}`);
-    if (!history) {
-      id = await resolveId(ctx, pub, "player", id);
-      history = await view<PlayerHistoryView>(ctx, pub, `history/${id}`);
+    const refs = await activeSeasons(ctx),
+      budget = new ReadBudget();
+    let id = args.id,
+      history = await playerSeasons(ctx, refs, id, budget);
+    if (!history.length) {
+      const alias = await resolveId(ctx, refs, "player", id);
+      if (!alias) return null;
+      id = alias;
+      history = await playerSeasons(ctx, refs, id, budget);
     }
-    if (!history) return null;
-    const player =
-      history.seasonStats.find((p) => p.season === args.season) ?? history.seasonStats[0];
-    if (!player) return null;
-    const detail = (await view<PlayerDetailView>(ctx, pub, `player/${id}/${player.season}`)) ?? {
-      metrics: [],
-      gameStats: [],
-      games: [],
-      sources: [],
-    };
-    const seasons = (await view<SeasonView[]>(ctx, pub, "seasons")) ?? [];
-    const season = seasons.find((s) => s.season === player.season);
+    const row = history.find((r) => r.season === args.season) ?? history[0];
+    if (!row) return null;
+    const ref = refs.find((r) => r._id === row.generation)!;
+    const detail = await ctx.db
+      .query("footballPlayerDetails")
+      .withIndex("by_generation_and_key", (q) => q.eq("generation", ref._id).eq("key", id))
+      .unique();
+    const appearances = budget.check(
+      await ctx.db
+        .query("footballAppearances")
+        .withIndex("by_generation_and_playerId", (q) =>
+          q.eq("generation", ref._id).eq("playerId", id),
+        )
+        .take(41),
+      40,
+    );
+    const games = (await seasonGames(ctx, ref._id, budget))
+      .map((r) => r.game)
+      .filter((g) => appearances.some((a) => a.gameId === g.id));
+    const gameStats = games.map((g) => ({
+      gameId: g.id,
+      date: g.date,
+      season: g.season,
+      metrics: appearances.find((a) => a.gameId === g.id)!.metrics,
+    }));
+    const aggregates: Doc<"footballAggregates">[] = [];
+    for (const p of history) {
+      const a = await ctx.db
+        .query("footballAggregates")
+        .withIndex("by_generation_and_playerId_and_seasonType_and_scopeTeam", (q) =>
+          q
+            .eq("generation", p.generation)
+            .eq("playerId", id)
+            .eq("seasonType", 2)
+            .eq("scopeTeam", ""),
+        )
+        .unique();
+      if (a) aggregates.push(a);
+    }
+    budget.check(aggregates, 160);
     return {
-      player,
-      ...(args.season !== undefined && args.season !== player.season
-        ? {
-            seasonFallback: { requested: args.season, selected: player.season },
-          }
+      player: row.player,
+      ...(args.season !== undefined && args.season !== row.season
+        ? { seasonFallback: { requested: args.season, selected: row.season } }
         : {}),
-      seasons: history.seasonStats.map((p) => p.season),
-      seasonStats: history.seasonStats,
-      ...detail,
-      careerMetrics: relevantMetrics(history.careerMetrics, player.position),
+      seasons: history.map((r) => r.season),
+      seasonStats: history.map((r) => r.player),
+      metrics: detail?.metrics ?? [],
+      gameStats,
+      games,
+      careerMetrics: relevantMetrics(
+        sumMetrics(aggregates.map((a) => a.metrics)),
+        row.player.position,
+      ),
       careerCoverage: "partial" as const,
-      coverage: season?.coverage ?? [],
-      sources: detail.sources.length ? detail.sources : (season?.sources ?? []),
+      coverage: ref.metadata.coverage,
+      sources: ref.metadata.sources,
     };
   },
 });
@@ -217,22 +260,54 @@ export const teamProfile = query({
   args: { id: v.string(), ...seasonArgs },
   returns: v.union(t.teamProfile, v.null()),
   handler: async (ctx, args) => {
-    footballTeamId(args.id);
+    const id = footballTeamId(args.id);
     if (args.season !== undefined) validateNflSeason(args.season);
-    const active = await publication(ctx);
-    const years = await view<number[]>(ctx, active.publication, `teamSeasons/${args.id}`);
-    if (!years?.length) return null;
-    const season =
-      args.season !== undefined && years.includes(args.season) ? args.season : years[0];
-    const profile = await view<TeamProfile>(ctx, active.publication, `team/${args.id}/${season}`);
-    return profile
-      ? {
-          ...profile,
-          ...(args.season !== undefined && season !== args.season
-            ? { seasonFallback: { requested: args.season, selected: season } }
-            : {}),
-        }
-      : null;
+    const refs = await activeSeasons(ctx),
+      budget = new ReadBudget(),
+      history: Doc<"footballTeams">[] = [];
+    for (const ref of refs) {
+      const row = await ctx.db
+        .query("footballTeams")
+        .withIndex("by_generation_and_key", (q) => q.eq("generation", ref._id).eq("key", id))
+        .unique();
+      if (row) history.push(row);
+    }
+    budget.check(history, 160);
+    const row = history.find((r) => r.season === args.season) ?? history[0];
+    if (!row) return null;
+    const ref = refs.find((r) => r._id === row.generation)!;
+    const players = budget
+      .check(
+        await ctx.db
+          .query("footballRosters")
+          .withIndex("by_generation_and_teamId", (q) =>
+            q.eq("generation", ref._id).eq("teamId", id),
+          )
+          .take(401),
+        400,
+      )
+      .map((r) => r.player);
+    return {
+      team: row.team,
+      season: row.season,
+      seasons: history.map((r) => r.season),
+      ...(args.season !== undefined && args.season !== row.season
+        ? { seasonFallback: { requested: args.season, selected: row.season } }
+        : {}),
+      rosterStatsScope: "team" as const,
+      seasonHistory: history.map((r) => ({
+        season: r.season,
+        metrics: r.metrics.filter((m) => m.category === "record"),
+      })),
+      historyCoverage: "partial" as const,
+      players,
+      games: (await seasonGames(ctx, ref._id, budget))
+        .map((r) => r.game)
+        .filter((g) => g.homeTeam === id || g.awayTeam === id),
+      metrics: row.metrics,
+      coverage: ref.metadata.coverage,
+      sources: ref.metadata.sources,
+    };
   },
 });
 export const gameProfile = query({
@@ -240,10 +315,65 @@ export const gameProfile = query({
   returns: v.union(t.gameProfile, v.null()),
   handler: async (ctx, args) => {
     footballId(args.id);
-    const active = await publication(ctx);
-    const direct = await view<GameProfile>(ctx, active.publication, `game/${args.id}`);
-    if (direct) return direct;
-    const id = await resolveId(ctx, active.publication, "game", args.id);
-    return id === args.id ? null : view<GameProfile>(ctx, active.publication, `game/${id}`);
+    const refs = await activeSeasons(ctx),
+      budget = new ReadBudget();
+    async function lookup(id: string) {
+      for (const ref of refs) {
+        if (/^\d{4}_/.test(id) && +id.slice(0, 4) !== ref.season) continue;
+        const row = await ctx.db
+          .query("footballGames")
+          .withIndex("by_generation_and_key", (q) => q.eq("generation", ref._id).eq("key", id))
+          .unique();
+        if (row) return { row, ref };
+      }
+      return null;
+    }
+    let found = await lookup(args.id);
+    if (!found) {
+      const id = await resolveId(ctx, refs, "game", args.id);
+      if (id) found = await lookup(id);
+    }
+    if (!found) return null;
+    const { ref, row } = found;
+    const stats = budget.check(
+      await ctx.db
+        .query("footballAppearances")
+        .withIndex("by_generation_and_gameId", (q) =>
+          q.eq("generation", ref._id).eq("gameId", row.gameId),
+        )
+        .take(201),
+      200,
+    );
+    const teamStats = budget.check(
+      await ctx.db
+        .query("footballGameTeams")
+        .withIndex("by_generation_and_gameId", (q) =>
+          q.eq("generation", ref._id).eq("gameId", row.gameId),
+        )
+        .take(3),
+      2,
+    );
+    const plays = budget.check(
+      await ctx.db
+        .query("footballPlays")
+        .withIndex("by_generation_and_gameId_and_ordinal", (q) =>
+          q.eq("generation", ref._id).eq("gameId", row.gameId),
+        )
+        .take(1001),
+      1000,
+    );
+    return {
+      game: row.game,
+      teams: (await seasonTeams(ctx, ref._id, budget))
+        .map((r) => r.team)
+        .filter((t) => t.id === row.game.homeTeam || t.id === row.game.awayTeam),
+      playerStats: stats.map((s) => ({ player: s.player, metrics: s.metrics })),
+      teamStats: teamStats.map((s) => ({
+        teamId: s.teamId,
+        metrics: s.metrics,
+      })),
+      plays: plays.map((p) => p.play),
+      sources: ref.metadata.sources,
+    };
   },
 });

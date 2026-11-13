@@ -41,6 +41,7 @@
       },
       "original": {
         "owner": "cachix",
+        "ref": "main",
         "repo": "devenv",
         "type": "github"
       }
@@ -96,6 +97,7 @@
       },
       "original": {
         "owner": "hercules-ci",
+        "ref": "main",
         "repo": "flake-parts",
         "type": "github"
       }
@@ -210,16 +212,16 @@
     },
     "nixpkgs": {
       "locked": {
-        "lastModified": 1794495034,
-        "narHash": "sha256-E0hYoioqUtM2XmPPvYYpJgdADF5AW9oOoPSEiM9dTHQ=",
+        "lastModified": 1794542149,
+        "narHash": "sha256-Nw7CthHBPojjckwARfWhGU2xE8ehNkm8llkW1+cmvFk=",
         "owner": "nixos",
         "repo": "nixpkgs",
-        "rev": "2074cc672349f14240fb7ea90d509e0b643e9dd4",
+        "rev": "d36b92a06e773bc6117594853822a81e6cc48480",
         "type": "github"
       },
       "original": {
         "owner": "nixos",
-        "ref": "nixpkgs-unstable",
+        "ref": "master",
         "repo": "nixpkgs",
         "type": "github"
       }
@@ -306,6 +308,7 @@
       },
       "original": {
         "owner": "numtide",
+        "ref": "main",
         "repo": "treefmt-nix",
         "type": "github"
       }
