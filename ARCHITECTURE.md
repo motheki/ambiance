@@ -55,7 +55,7 @@ All available play history is retained by default. Explicit retention changes ta
 
 ## Reading and freshness
 
-Queries use indexed season selection and lightweight season choices. Genuine career/history queries span snapshots; Bloom filters avoid decoding irrelevant player pages. Compact postings bound search; over-broad queries fail with guidance. Public endpoints are reads only; ingestion/cleanup remain internal.
+Queries use indexed season selection and lightweight season choices. Genuine career/history queries span snapshots; Bloom filters avoid decoding irrelevant player pages. Name lookup intersects leading/trailing substring postings before loading name pages, and question discovery uses those verified records without hydrating full player details or team directories. Compact postings bound search; over-broad queries fail with guidance. Public endpoints are reads only; ingestion/cleanup remain internal.
 
 Game profiles include one play page. Later pages contain at most 50 plays and use signed cursors bound to game and snapshot. Invalid/stale cursors cannot cross snapshots; the UI can restart pagination. Loaded-play scoring is labeled partial. Play pages are not persistently cached.
 

@@ -33,7 +33,7 @@ bun run dev
 
 The default backend is **production `neat-pelican-449`** in the `ambiance/ambiance` team/project. `.env.example` points the app and CLI at that deployment. App reads need no admin key. Keep `CONVEX_DEPLOY_KEY` private and outside `NEXT_PUBLIC_*` variables. Select a separate dev deployment before experimenting with backend writes.
 
-Source coverage begins with rosters/bios in 1920 and selected game/statistic/play datasets in 1999. Check actual production population and failures with the status commands in [Convex operations](scripts/CONVEX.md); deployment alone does not populate data. Projection-3 readers support the existing plain projection-2 snapshots during atomic per-season replacement. Deploy backend changes before publishing frontend callers.
+Production backfill of **1920–2026 (107 seasons)** was verified on 2026-11-13. Source coverage begins with rosters/bios in 1920 and selected game/statistic/play datasets in 1999. Check current population and failures with the status commands in [Convex operations](scripts/CONVEX.md); deployment alone does not populate data. Projection-3 readers support the existing plain projection-2 snapshots during atomic per-season replacement. Deploy backend changes before publishing frontend callers.
 
 ## Verification
 

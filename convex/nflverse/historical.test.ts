@@ -5,7 +5,7 @@ import { buildSeason, type SeasonInput, type SourceRow } from "./model";
 import { weeklyMetrics } from "./model_metrics";
 import { decodeAsset, seasonAssets } from "./source";
 import { documents } from "./documents";
-import { rowKey } from "../native";
+import { MAX_PLAYERS, rowKey } from "../native";
 import { isFootballId } from "../../src/lib/football/ids";
 
 function input(season: number, extra: Partial<SeasonInput> = {}): SeasonInput {
@@ -86,6 +86,62 @@ const bono: SourceRow = {
   punt_return_yards: "0",
   fantasy_points: "-0.2",
 };
+
+describe("season player array boundary", () => {
+  function roster(count: number): SourceRow[] {
+    return Array.from({ length: count }, (_, i) => ({
+      season: "1987",
+      team: "MIN",
+      full_name: "Same Name",
+      source_record_id: `roster-${i.toString(16).padStart(20, "0")}`,
+    }));
+  }
+
+  test.each([4001, 8192])(
+    "retains all %i roster observations without name merging",
+    (count) => {
+      expect(MAX_PLAYERS).toBe(8192);
+      const rosters = roster(count);
+      const result = buildSeason(input(1987, { rosters }));
+      expect(result.players).toHaveLength(count);
+      expect(result.details).toHaveLength(count);
+      expect(result.teams[0].players).toHaveLength(count);
+      expect(result.players.map((p) => p.id)).toEqual(
+        rosters.map((r) => r.source_record_id),
+      );
+      expect(
+        result.players.every((p) => p.name === "Same Name" && p.games === null),
+      ).toBe(true);
+      expect(rosters).toHaveLength(count);
+    },
+  );
+
+  test("1987-sized roster and last-season directory identities remain separate", () => {
+    const rosters = roster(2901);
+    const players = Array.from({ length: 1525 }, (_, i) => ({
+      gsis_id: `00-${i.toString().padStart(7, "0")}`,
+      full_name: "Same Name",
+      last_season: "1987",
+      latest_team: "MIN",
+    }));
+    const result = buildSeason(input(1987, { rosters, players }));
+    expect(result.players).toHaveLength(4426);
+    expect(new Set(result.players.map((p) => p.id))).toEqual(
+      new Set([
+        ...rosters.map((r) => r.source_record_id),
+        ...players.map((r) => r.gsis_id),
+      ]),
+    );
+  });
+
+  test("rejects 8193 players instead of truncating the Convex array", () => {
+    const rosters = roster(8193);
+    expect(() => buildSeason(input(1987, { rosters }))).toThrow(
+      "Season exceeds 8192 players",
+    );
+    expect(rosters).toHaveLength(8193);
+  });
+});
 
 describe("lossless historical observations", () => {
   test("1999 Bono and blank-team team totals never acquire CAR by game-side or roster inference", () => {

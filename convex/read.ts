@@ -282,12 +282,19 @@ export class Snapshot {
         "QUERY_TOO_BROAD",
         "Enter a player name or choose a team/position.",
       );
+    const groups = new Map<string, { ids: string[]; count: number } | null>();
+    const groupFor = async (gram: string) => {
+      if (groups.has(gram)) return groups.get(gram);
+      const page = await this.get(`matches/${c.shard(gram)}`);
+      if (page && page.kind !== "matches")
+        throw new Error("INVALID_SEARCH_LIST");
+      const group = page?.groups.find((g) => g.gram === gram) ?? null;
+      groups.set(gram, group);
+      return group;
+    };
     const ids = new Set<string>();
     for (const gram of grams) {
-      const page = await this.get(`matches/${c.shard(gram)}`);
-      if (!page) continue;
-      if (page.kind !== "matches") throw new Error("INVALID_SEARCH_LIST");
-      const group = page.groups.find((g) => g.gram === gram);
+      const group = await groupFor(gram);
       if (!group) continue;
       if (group.count > 1000)
         throw new NflQuestionError(
@@ -301,6 +308,27 @@ export class Snapshot {
         "QUERY_TOO_BROAD",
         "This substring matches over 1,000 candidates. Use a longer name.",
       );
+    // Existing projections index EVERY substring gram, not just prefixes. Before
+    // decoding name shards for all the Toms, intersect with the suffix postings.
+    // Keep the original prefix/union caps. A saturated suffix omits its IDs, so
+    // it cannot safely narrow candidates; fall back to the bounded prefix set.
+    if (ids.size && (query.length > 3 || compact.length > 3)) {
+      const suffixes = new Set(
+        [query.slice(-3), compact.slice(-3)].filter(Boolean),
+      );
+      const suffixIds = new Set<string>();
+      let complete = true;
+      for (const gram of suffixes) {
+        const group = await groupFor(gram);
+        if (group && group.count > 1000) {
+          complete = false;
+          break;
+        }
+        for (const id of group?.ids ?? []) suffixIds.add(id);
+      }
+      if (complete)
+        for (const id of ids) if (!suffixIds.has(id)) ids.delete(id);
+    }
     const result: c.SearchItem[] = [];
     for (const bucket of new Set([...ids].map(c.shard))) {
       const page = await this.get(`names/${bucket}`);
