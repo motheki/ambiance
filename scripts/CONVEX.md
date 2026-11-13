@@ -1,44 +1,53 @@
-# Convex migration and operations
+# Convex operations
 
-The application reads Convex exclusively. Local DuckDB is an offline modeling tool; MotherDuck credentials are unnecessary for the app or current refresh workflow. Old MotherDuck scripts remain only for historical recovery and SQL-contract tests.
+Convex actions fetch public NFLverse Parquet directly, decode selected columns in memory and build validated native documents. Public queries read only active per-season generations. See [the architecture](../ARCHITECTURE.md) for source scope and modeling rules.
 
-The connected project is `example-team/example-project`: production `example-deployment-2`, development `example-deployment-3`. Always name the destination explicitly. Vercel supplies the production/preview deploy key and `convex deploy` supplies `NEXT_PUBLIC_CONVEX_URL` to the Next build.
+## Deployment and initial population
 
-## Recover an existing validated snapshot
+No live deployment or refresh has been performed as part of these changes.
+
+1. Select the intended deployment and deploy the backend functions and schema.
+2. Refresh every season that deployment should serve, using the explicit commands below.
+3. Check each season's status and inspect its player, team, game and question results before relying on it.
+4. Point the web app's `NEXT_PUBLIC_CONVEX_URL` at that deployment.
+
+Existing stored blobs are neither automatically migrated nor deleted. The native query path does not read them. Cleanup of failed/retired native generations does not remove those older objects. New development or preview deployments need their own data; they do not inherit another deployment's seasons.
+
+## Authentication and commands
+
+Use a private `CONVEX_DEPLOY_KEY` matching the named deployment, or a saved Convex CLI login authorized for the configured project. The CLI validates the destination before calling internal functions and prints the target type and name, never the key. It reads shell credentials, not `.env.local` automatically.
+
+Replace `NAME` with the exact deployment name:
 
 ```sh
-bun run data:export /private/path/my_db.duckdb /private/path/validation.json data/convex-export
-bun run data:import data/convex-export example-deployment-2 --confirm=example-deployment-2 /private/path/source.duckdb.gz
-bun run data:verify /private/path/my_db.duckdb data/convex-export example-deployment-2
+# Read-only generation status:
+bun run data:refresh --deployment NAME --from 2024 --to 2025 --status
+
+# Refresh one season:
+bun run data:refresh --deployment NAME --from 2024 --confirm-deployment NAME
+
+# Refresh an inclusive historical range:
+bun run data:refresh --deployment NAME --from 2020 --to 2024 --confirm-deployment NAME
 ```
 
-The export records the source SHA-256. Compare it with the trusted snapshot receipt before import. The optional gzip archive must be that same source file. It is split into private 8 MiB Convex storage objects; their hashes, order and sizes are verified. No public query returns these objects or their URLs. A Convex export with file storage preserves the archive and `footballArchives` ordering; concatenate the parts in order and gunzip to recover the original DuckDB file, then verify the manifest's SHA-256.
+`--deployment` and `--from` are required. `--to` defaults to `--from`; years must be ordered and between 1920 and the current UTC year. Writes require an exact `--confirm-deployment` match. `--status` needs no write confirmation but still requires operator authentication.
 
-Imports are resumable using deterministic batch numbers and hashes. Rerun the exact command against the same export after a transport interruption. Changed batches fail closed. Never reuse a publication ID for altered data. Active publications cannot be modified. A single atomic mutation changes the active pointer only after contiguous batch counts and archive receipts reconcile. Failed uploads remain inactive. Do not delete incomplete data until the interruption has been diagnosed.
+Status returns the active generation ID and the latest generation record, including state, expected/written counts, metadata and errors. The latest attempt may be failed while an older generation remains active.
 
-`data:verify` compares every season dataset and total count against the original warehouse, representative player/team/game profiles, and regular/postseason, career, team, rate, and per-game questions. It writes `verification.json` locally. It does not mutate either database.
+## Refresh and recovery
 
-## Rebuild without MotherDuck
+- Each season is fetched, modeled and activated independently. Range commands stop on the first error; earlier successful seasons remain active and untouched seasons are preserved.
+- Required source failures, schema changes, validation failures or resource limits stop activation. A failure before activation leaves the previous active data readable.
+- A newer request for the same season supersedes its pending refresh. Avoid overlapping manual runs with each other or the daily refresh.
+- Failed and retired native rows are removed by bounded scheduled cleanup. Active data is protected; retired generations are not a retained rollback history. Abandoned running generations fail after 15 minutes.
+- After an interrupted command, inspect `--status` before retrying. Resolve the source or validation error first. A retry starts a new generation from upstream; it does not resume the previous CLI run.
 
-```sh
-# Read-only discovery; no database writes:
-bun run data:refresh
-# Fetch supported upstream assets, build local tables, validate, export, publish, verify:
-bun run data:refresh --publish --deployment example-deployment-2 --confirm-deployment example-deployment-2
-```
+These bounds protect action memory and database reads/writes; they do not guarantee that every historical source fits. Keep capacity for the active and pending generations during refresh. Live source/model checks passed for 1920, 2024 and 2025 with mocked writes, not a deployed database. The inspected 1999 weekly release has nonzero rows without team attribution; that refresh fails before domain writes rather than guessing attribution. Resolve the upstream records before retrying that season.
 
-This reuses `scripts/nflverse/catalog.ts`, the TypeScript port of NFLreadpy acquisition, and the existing SQL modeling/validation rules. Published Parquet/CSV assets are fetched directly by native DuckDB into a temporary local database. Asset provenance, source precedence, license exclusions, coverage, aliases and null semantics are retained. A second inventory check rejects upstream changes during a build. Local snapshots with matching raw fingerprints can reuse unchanged tables.
+## Schedule and web freshness
 
-Heavy acquisition and SQL modeling run in GitHub Actions, outside Convex/Vercel function resource limits. Convex owns all application queries, name search, question evaluation, bounded import mutations, archive storage and atomic publication. The daily workflow runs at 10:17 UTC (04:17 CST / 05:17 CDT; scheduled starts can be delayed by GitHub) and uses repository secret `CONVEX_DEPLOY_KEY`; only this trusted master-branch job gets the key. The job checks for that secret before downloading data. Operator scripts can alternatively use the saved Convex CLI login.
+The Convex cron runs daily at **10:17 UTC**. It refreshes the current football season, using the previous calendar year during January and February. It does not backfill history. Scheduled work only exists after the backend is deployed.
 
-If the source inventory changes during modeling, `data:refresh` discards the staging database and tries again with a newly discovered inventory, up to three total attempts. This retry happens before export or Convex publication. Validation errors, unknown commit outcomes, upload failures and verification failures stop immediately; they are not automatically replayed. A source that keeps changing leaves the previous publication active and the job failed for investigation.
+Data is a snapshot, not a live score feed. Ordinary web views expire within 15 minutes, search within five minutes and source metadata within one hour. Authenticated `POST /api/nfl/revalidate` expires the shared cache tag when needed; refresh does not invoke it automatically.
 
-After parity succeeds, the workflow removes the previous serving projections in bounded mutations. It never removes the active publication or source archives. Keep the local warehouse/receipts for recovery. Refreshes temporarily require room for both publications; account for this and database/index overhead in Convex usage. The initial source archive is retained as the migration baseline; routine refreshes do not duplicate it. Monitor storage and bandwidth in the connected project's dashboard.
-
-## Serving and previews
-
-Views are immutable gzip-compressed JSON documents indexed by publication and key. Compression keeps 2.2 GB of projected JSON around 259 MB before Convex document/index overhead. Each compressed document is limited to 900 KB and decoded content to 8 MiB. Public queries return validated, bounded shapes and never scan the entire warehouse. Missing values stay null; observed zeros and REG/POST scopes remain distinct.
-
-A new preview deployment has no football publication until explicitly seeded. Preview builds must not read or write production implicitly. Seed a small representative dataset or import the snapshot into the selected preview only when its storage is intended. Production deployment uses the connected production database already populated by the migration.
-
-Next cache entries refresh within 15 minutes (source inventory within one hour), or immediately through authenticated `POST /api/nfl/revalidate`. The retired cron endpoint returns 410 and cannot write legacy ESPN data.
+NGS/PFR enrichment, snap counts, draft and combine data are not yet ingested and remain unknown. Named career queries cover available active seasons; unnamed career leaderboards are unsupported. Offline tests do not establish live source availability, production coverage or successful deployment.

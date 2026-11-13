@@ -43,10 +43,11 @@ export default function SourcesPage() {
           </CardHeader>
           <CardContent className="flex flex-col gap-4 text-sm leading-relaxed">
             <p>
-              Ambiance imports and validates published NFLverse datasets. Player, team, and game
-              views combine schedules, annual and weekly rosters, player identities, player and team
-              statistics, and play-by-play records. Supplemental records include snap counts,
-              advanced statistics, draft information, and combine measurements.
+              Convex fetches published NFLverse data directly and stores validated native records.
+              Player, team, and game views combine schedules, annual rosters, player identities,
+              canonical weekly player and team statistics, and play-by-play where available.
+              Advanced statistics, snap counts, draft information, and combine measurements are not
+              currently ingested.
             </p>
             <p>
               The import follows the dataset families exposed by{" "}
@@ -54,9 +55,9 @@ export default function SourcesPage() {
                 nflreadpy
               </a>
               . Ambiance downloads published datasets and does not scrape provider websites.
-              NFLverse distributes records originating from the NFL, Next Gen Stats, Pro Football
-              Reference, ESPN, FTN, and other contributors identified in its releases. The source
-              inventory below also includes archived families that are not displayed in the app.
+              NFLverse distributes records originating from the NFL and other contributors
+              identified in its releases. The source inventory below lists the assets used by the
+              currently published seasons.
             </p>
             <p>
               Credit belongs to NFLverse contributors and the original sources documented in each
@@ -67,8 +68,8 @@ export default function SourcesPage() {
               >
                 CC BY 4.0
               </a>
-              ; FTN data has separate CC BY-SA terms. Ambiance transforms these records into
-              searchable profiles, aggregates, and charts.
+              . Ambiance transforms these records into searchable profiles, aggregates, and charts.
+              Datasets with separate or unverified license terms are not fetched by this pipeline.
             </p>
             <p>
               Team logos, player images, and trademarks retain their respective owners’ rights.
@@ -108,10 +109,10 @@ export default function SourcesPage() {
               retain their precision.
             </p>
             <p>
-              Profiles emphasize position-relevant statistics. Advanced rushing and receiving
-              measures distinguish yards after contact from yards after catch; expected statistics,
-              percentages, and per-attempt rates retain their own definitions. Draft and combine
-              measurements describe the player’s prospect history, not season production.
+              Profiles emphasize position-relevant statistics. Percentages and per-attempt rates use
+              their underlying counts, not averages of season rates. Career questions require a
+              player name; season leaderboards remain available. Unsupported source metrics stay
+              unavailable rather than being estimated.
             </p>
             <p>
               Source-native identifiers and exact identity matches connect records. Ambiguous

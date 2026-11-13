@@ -1,13 +1,9 @@
-import type { Coverage, FootballMetric, NflGame, NflPlayer, NflSource } from "./nfl-types";
+import type { Coverage, FootballMetric, NflGame, NflSource } from "./nfl-types";
 export interface SeasonView {
   season: number;
   sources: NflSource[];
   coverage: Coverage[];
   updatedAt: string;
-}
-export interface PlayerHistoryView {
-  seasonStats: NflPlayer[];
-  careerMetrics: FootballMetric[];
 }
 export interface PlayerDetailView {
   metrics: FootballMetric[];

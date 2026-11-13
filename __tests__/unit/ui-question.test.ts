@@ -99,6 +99,8 @@ describe("football question UI", () => {
     expect(html).not.toContain("javascript:");
     expect(html).toContain("Import date unavailable");
     expect(html).toContain("Test license");
+    expect(html).toContain("Sources fetched directly by Convex");
+    expect(html).not.toContain("archived datasets");
   });
 
   test("native identifiers reach profiles while arbitrary paths remain invalid", () => {

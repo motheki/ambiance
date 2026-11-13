@@ -13,8 +13,6 @@ const store = {
   getTeamProfile: mock<(id: string, season?: number) => Promise<unknown>>(async () => null),
   getGameProfile: mock<(id: string) => Promise<unknown>>(async () => null),
 };
-const importer = mock<(options: unknown) => Promise<unknown[]>>(async () => []);
-const historical = mock(async () => 1922);
 const invalidate = mock(() => {});
 mock.module("server-only", () => ({}));
 mock.module("next/cache", () => ({
@@ -24,12 +22,6 @@ mock.module("next/cache", () => ({
 }));
 mock.module("../../src/lib/convex-store", () => ({
   createConvexNflStore: () => store,
-}));
-mock.module("../../src/lib/football/ingest", () => ({
-  createFootballImporter: () => importer,
-}));
-mock.module("../../src/lib/football/cron", () => ({
-  nextHistoricalSeason: historical,
 }));
 const { GET: dataset } = await import("../../src/app/api/nfl/route");
 const { GET: search } = await import("../../src/app/api/nfl/players/route");
@@ -45,22 +37,16 @@ const request = (path: string, authorization?: string) =>
 const params = (id: string) => ({ params: Promise.resolve({ id }) });
 beforeEach(() => {
   for (const fn of Object.values(store)) fn.mockClear();
-  importer.mockClear();
-  historical.mockClear();
   invalidate.mockClear();
   delete process.env.CRON_SECRET;
-  process.env.FOOTBALL_IMPORT_ENABLED = "false";
-  delete process.env.FOOTBALL_CONFIRM_DATABASE;
 });
 afterEach(() => {
   delete process.env.CRON_SECRET;
-  process.env.FOOTBALL_IMPORT_ENABLED = "false";
-  delete process.env.FOOTBALL_CONFIRM_DATABASE;
 });
 async function safeFailure(response: Response, status: number) {
   expect(response.status).toBe(status);
   expect(response.headers.get("cache-control")).toBe("no-store");
-  expect(await response.text()).not.toMatch(/synthetic-secret|SELECT|private-driver/);
+  expect(await response.text()).not.toMatch(/synthetic-secret|private-backend/);
 }
 
 test("dataset validates bounds and duplicate/unknown arguments before touching storage", async () => {
@@ -81,8 +67,8 @@ test("public dataset caches only successful non-empty reads and redacts raw fail
   const payload = {
     schemaVersion: 1,
     season: 2025,
-    players: [{ id: "3139477" }],
-    sources: [{ name: "ESPN" }],
+    players: [{ id: "00-0033873" }],
+    sources: [{ name: "nflverse" }],
   };
   store.getDataset.mockResolvedValueOnce(payload);
   const success = await dataset(request("/api/nfl?season=2025"));
@@ -93,7 +79,7 @@ test("public dataset caches only successful non-empty reads and redacts raw fail
   const empty = await dataset(request("/api/nfl"));
   expect(await empty.json()).toBeNull();
   expect(empty.headers.get("cache-control")).toBe("no-store");
-  store.getDataset.mockRejectedValueOnce(new Error("synthetic-secret SELECT private-driver"));
+  store.getDataset.mockRejectedValueOnce(new Error("synthetic-secret private-backend"));
   await safeFailure(await dataset(request("/api/nfl")), 503);
 });
 test("search rejects malformed and unbounded inputs before storage", async () => {
@@ -139,18 +125,18 @@ for (const [name, handler, read] of [
   ["teams", team, store.getTeamProfile],
   ["games", game, store.getGameProfile],
 ] as const) {
-  test(`${name} profiles validate ESPN identities, distinguish missing data and redact failures`, async () => {
+  test(`${name} profiles validate identities, distinguish missing data and redact failures`, async () => {
     await safeFailure(await handler(request(`/api/nfl/${name}/invalid`), params("invalid")), 400);
     expect(read).not.toHaveBeenCalled();
     const missing = await handler(request(`/api/nfl/${name}/123`), params("123"));
     expect(missing.status).toBe(404);
     expect(missing.headers.get("cache-control")).toBe("no-store");
     expect(await missing.json()).toBeNull();
-    read.mockResolvedValueOnce({ id: "123", sources: [{ name: "ESPN" }] });
+    read.mockResolvedValueOnce({ id: "123", sources: [{ name: "nflverse" }] });
     const success = await handler(request(`/api/nfl/${name}/123`), params("123"));
     expect(success.status).toBe(200);
     expect(success.headers.get("cache-control")).toContain("s-maxage=300");
-    read.mockRejectedValueOnce(new Error("synthetic-secret SELECT private-driver"));
+    read.mockRejectedValueOnce(new Error("synthetic-secret private-backend"));
     await safeFailure(await handler(request(`/api/nfl/${name}/123`), params("123")), 503);
   });
 }
@@ -181,21 +167,17 @@ test("cron fails closed for missing, malformed, oversized and incorrect bearer s
       await safeFailure(await cron(request("/api/cron/nfl", auth)), 401);
     }
   }
-  expect(importer).not.toHaveBeenCalled();
-  expect(historical).not.toHaveBeenCalled();
 });
-test("legacy cron cannot write even with valid authorization and old enable flags", async () => {
+test("retired refresh route returns a non-cacheable moved response after authorization", async () => {
   process.env.CRON_SECRET = "synthetic-secret";
-  process.env.FOOTBALL_IMPORT_ENABLED = "true";
-  process.env.FOOTBALL_CONFIRM_DATABASE = "my_db";
   const response = await cron(request("/api/cron/nfl", "Bearer synthetic-secret"));
   expect(response.status).toBe(410);
   expect(response.headers.get("cache-control")).toBe("no-store");
   expect((await response.json()).code).toBe("REFRESH_MOVED");
-  expect(importer).not.toHaveBeenCalled();
-  expect(historical).not.toHaveBeenCalled();
+  for (const read of Object.values(store)) expect(read).not.toHaveBeenCalled();
+  expect(invalidate).not.toHaveBeenCalled();
 });
-test("cache invalidation requires exact authorization and never imports data", async () => {
+test("cache invalidation requires exact authorization and only expires the football tag", async () => {
   await safeFailure(await revalidate(request("/api/nfl/revalidate")), 401);
   process.env.CRON_SECRET = "synthetic-secret";
   for (const auth of ["Bearer wrong", "bearer synthetic-secret", "x".repeat(4097)]) {
@@ -204,6 +186,7 @@ test("cache invalidation requires exact authorization and never imports data", a
   expect(invalidate).not.toHaveBeenCalled();
   const response = await revalidate(request("/api/nfl/revalidate", "Bearer synthetic-secret"));
   expect(await response.json()).toEqual({ revalidated: true });
+  expect(invalidate).toHaveBeenCalledTimes(1);
   expect(invalidate).toHaveBeenCalledWith("football", { expire: 0 });
-  expect(importer).not.toHaveBeenCalled();
+  for (const read of Object.values(store)) expect(read).not.toHaveBeenCalled();
 });

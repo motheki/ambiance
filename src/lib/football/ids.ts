@@ -2,7 +2,7 @@ import { NflError } from "../nflread";
 
 /** Keep source-native IDs so historical records do not depend on ESPN coverage. */
 export function isFootballId(id: string): boolean {
-  return /^(?:\d{1,12}|\d{2}-\d{7}|espn-\d{1,12}|pfr-[A-Za-z0-9]{1,20}|roster-[a-f0-9]{20}|historical-[A-Z0-9-]{1,8}|\d{4}_\d{2}_[A-Z]{2,3}_[A-Z]{2,3})$/.test(
+  return /^(?:\d{1,12}|(?:\d{2}|0s)-\d{7}|espn-\d{1,12}|pfr-[A-Za-z0-9]{1,20}|gsis-it-[1-9]\d{0,11}|esb-[A-Z]{3}\d{6}|roster-[a-f0-9]{20}|historical-[A-Z0-9-]{1,8}|\d{4}_\d{2}_[A-Z]{2,3}_[A-Z]{2,3})$/.test(
     id,
   );
 }

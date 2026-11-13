@@ -1,5 +1,5 @@
 import { answerNflQuestion } from "../../../../lib/nfl-question-server";
-import { NflQuestionError } from "../../../../lib/nfl-question";
+import { NflQuestionError } from "../../../../lib/nfl-question-parser";
 import { nflErrorResponse } from "../../../../lib/nflread";
 
 export async function GET(request: Request): Promise<Response> {

@@ -1,4 +1,4 @@
-// SYNTHETIC UI TEST DATA ONLY. No real players, provider records, or warehouse writes.
+// SYNTHETIC UI TEST DATA ONLY. No real players, provider records, or database writes.
 import type {
   FootballMetric,
   GameProfile,

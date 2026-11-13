@@ -10,10 +10,9 @@ interface AdminClient {
     fn: F,
     args: FunctionArgs<F>,
   ): Promise<FunctionReturnType<F>>;
-  mutation<F extends FunctionReference<"mutation", "internal" | "public">>(
+  action<F extends FunctionReference<"action", "internal" | "public">>(
     fn: F,
     args: FunctionArgs<F>,
-    options?: { skipQueue: boolean },
   ): Promise<FunctionReturnType<F>>;
 }
 export async function adminClient(deployment: string) {

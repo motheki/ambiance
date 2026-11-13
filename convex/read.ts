@@ -1,55 +1,121 @@
-import { gunzipSync, strFromU8 } from "fflate";
 import type { QueryCtx } from "./_generated/server";
-import { ConvexError } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
+import { MAX_SEASONS, bytes } from "./native";
+import { NflQuestionError } from "../src/lib/nfl-question-parser";
 
-export async function publication(ctx: QueryCtx) {
-  const active = await ctx.db
-    .query("footballPublications")
-    .withIndex("by_key", (q) => q.eq("key", "active"))
-    .unique();
-  if (!active)
-    throw new ConvexError({
-      code: "NOT_CONFIGURED",
-      message: "Football data has not been published.",
-    });
-  return active;
-}
-export async function view<T>(
-  ctx: QueryCtx,
-  publication: string,
-  key: string,
-  budget?: { remaining: number },
-): Promise<T | null> {
-  const row = await ctx.db
-    .query("footballViews")
-    .withIndex("by_publication_and_key", (q) => q.eq("publication", publication).eq("key", key))
-    .unique();
-  if (!row) return null;
-  if (row.rawBytes > 8 * 1024 * 1024) throw new ConvexError("PROJECTION_LIMIT");
-  if (budget) {
-    if (row.rawBytes > budget.remaining)
-      throw new ConvexError({
-        code: "QUERY_TOO_BROAD",
-        status: 400,
-        message: "This historical search is too broad. Specify a season or a full name.",
-      });
-    budget.remaining -= row.rawBytes;
+export type ActiveSeason = Doc<"footballGenerations"> & {
+  metadata: NonNullable<Doc<"footballGenerations">["metadata"]>;
+};
+export class ReadBudget {
+  private bytes = 0;
+  private rows = 0;
+  check<T>(rows: T[], limit: number): T[] {
+    this.bytes += bytes(rows);
+    this.rows += rows.length;
+    if (rows.length > limit || this.rows > 12_000 || this.bytes > 8 * 1024 * 1024)
+      throw new NflQuestionError(
+        "QUERY_TOO_BROAD",
+        "This request exceeds the read budget. Specify a season or a full player name.",
+      );
+    return rows;
   }
-  const decoded = gunzipSync(new Uint8Array(row.data));
-  if (decoded.length !== row.rawBytes) throw new ConvexError("INVALID_PUBLICATION");
-  return JSON.parse(strFromU8(decoded)) as T;
+}
+export async function activeSeasons(ctx: QueryCtx): Promise<ActiveSeason[]> {
+  const pointers = await ctx.db
+    .query("footballSeasons")
+    .withIndex("by_season")
+    .order("desc")
+    .take(MAX_SEASONS + 1);
+  if (pointers.length > MAX_SEASONS) throw new Error("SEASON_LIMIT");
+  const result: ActiveSeason[] = [];
+  for (const pointer of pointers) {
+    if (!pointer.active) continue;
+    const run = await ctx.db.get(pointer.active);
+    if (!run || run.state !== "active" || !run.metadata || run.season !== pointer.season)
+      throw new Error("INVALID_ACTIVE_GENERATION");
+    result.push({ ...run, metadata: run.metadata });
+  }
+  return result;
+}
+export async function seasonPlayers(
+  ctx: QueryCtx,
+  generation: Id<"footballGenerations">,
+  budget = new ReadBudget(),
+) {
+  return budget
+    .check(
+      await ctx.db
+        .query("footballPlayers")
+        .withIndex("by_generation_and_key", (q) => q.eq("generation", generation))
+        .take(4001),
+      4000,
+    )
+    .sort(
+      (a, b) => a.player.name.localeCompare(b.player.name) || a.playerId.localeCompare(b.playerId),
+    );
+}
+export async function seasonTeams(
+  ctx: QueryCtx,
+  generation: Id<"footballGenerations">,
+  budget = new ReadBudget(),
+) {
+  return budget.check(
+    await ctx.db
+      .query("footballTeams")
+      .withIndex("by_generation_and_key", (q) => q.eq("generation", generation))
+      .take(65),
+    64,
+  );
+}
+export async function seasonGames(
+  ctx: QueryCtx,
+  generation: Id<"footballGenerations">,
+  budget = new ReadBudget(),
+) {
+  return budget
+    .check(
+      await ctx.db
+        .query("footballGames")
+        .withIndex("by_generation_and_key", (q) => q.eq("generation", generation))
+        .take(601),
+      600,
+    )
+    .sort((a, b) => a.game.date.localeCompare(b.game.date) || a.gameId.localeCompare(b.gameId));
+}
+export async function playerSeasons(
+  ctx: QueryCtx,
+  refs: ActiveSeason[],
+  id: string,
+  budget = new ReadBudget(),
+) {
+  const result: Doc<"footballPlayers">[] = [];
+  for (const ref of refs) {
+    const row = await ctx.db
+      .query("footballPlayers")
+      .withIndex("by_playerId_and_generation", (q) =>
+        q.eq("playerId", id).eq("generation", ref._id),
+      )
+      .unique();
+    if (row) result.push(row);
+  }
+  return budget.check(result, MAX_SEASONS);
 }
 export async function resolveId(
   ctx: QueryCtx,
-  publication: string,
+  refs: ActiveSeason[],
   kind: "player" | "game",
-  id: string,
-) {
-  const aliases = await ctx.db
-    .query("footballAliases")
-    .withIndex("by_publication_and_kind_and_alias", (q) =>
-      q.eq("publication", publication).eq("kind", kind).eq("alias", id),
-    )
-    .take(2);
-  return aliases.length === 1 ? aliases[0].target : id;
+  alias: string,
+): Promise<string | null> {
+  const targets = new Set<string>();
+  for (const ref of refs) {
+    const rows = await ctx.db
+      .query("footballNativeAliases")
+      .withIndex("by_generation_and_kind_and_alias", (q) =>
+        q.eq("generation", ref._id).eq("kind", kind).eq("alias", alias),
+      )
+      .take(2);
+    for (const row of rows) targets.add(row.target);
+    if (targets.size > 1 || rows.length > 1) return null;
+  }
+  return targets.size === 1 ? [...targets][0] : null;
 }

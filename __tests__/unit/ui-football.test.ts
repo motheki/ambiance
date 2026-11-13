@@ -75,7 +75,7 @@ describe("bounded search", () => {
   });
   test("main page never loads dataset; client never loads WASM", () => {
     expect(file("src/app/page.tsx")).not.toContain("getNflDataset");
-    expect(file("src/components/use-nfl-search.ts")).not.toMatch(/wasm|duckdb|Worker/);
+    expect(file("src/components/use-nfl-search.ts")).not.toMatch(/wasm|Worker/);
     expect(file("src/components/use-nfl-search.ts")).toContain("controller.abort()");
   });
 });

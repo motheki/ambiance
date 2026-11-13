@@ -88,7 +88,7 @@ describe("position-specific presentation", () => {
     expect(html).toContain("Passing yards");
     expect(html).not.toContain("Receiving yards");
   });
-  test("career cards retain totals using the warehouse category contract", () => {
+  test("career cards retain totals using the metric category contract", () => {
     const html = renderToStaticMarkup(
       h(Metrics, {
         title: "Career totals",

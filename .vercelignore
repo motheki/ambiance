@@ -10,7 +10,6 @@ node_modules
 /.tooling-verification
 /coverage
 /ambiance-logo.png
-/public/duckdb
 .next*
 /data
 *.tsbuildinfo

@@ -9,7 +9,6 @@ export default defineConfig([
     "convex/_generated/**",
     "data/**",
     ".devenv/**",
-    "public/duckdb/**",
     ".tooling-verification/**",
     "coverage/**",
     "next-env.d.ts",
