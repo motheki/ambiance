@@ -1,102 +1,52 @@
 import { expect, mock, test } from "bun:test";
-import * as c from "../../convex/compact";
+import { defaultRetention, retainPlays } from "../../convex/compact";
 import {
-  DEFAULT_STORAGE_BUDGET,
-  MAX_STORAGE_BUDGET,
-  HARD_MAX_STORAGE_BUDGET,
-  MiB,
-  storageBudgetPolicy,
-} from "../../scripts/convex/budgets";
-import {
-  DEFAULT_IO_POLICY,
-  GB,
-  MB,
-  MAX_MONTHLY_IO_BYTES,
-  reconcileUsageForAdmission,
-  validatePolicy,
-  validateUsageSnapshot,
-  type AdmissionInput,
-  type RefreshResult,
-  type UsageSnapshot,
-} from "../../scripts/convex/usage";
-import {
+  HELP,
   parseOperatorArgs,
   runOperator,
   type OperatorOptions,
   type OperatorSession,
+  type OperatorProgress,
+  type RefreshArgs,
+  type RefreshResult,
 } from "../../scripts/convex/operator";
+import { main } from "../../scripts/convex/refresh";
 
 const deployment = "synthetic-pelican-449";
 const now = Date.UTC(2026, 10, 13, 12);
 const baseArgs = ["--deployment", deployment, "--from", "2025"];
+const writeFlags = ["--write", "--confirm-deployment", deployment];
 function options(...args: string[]): OperatorOptions {
   return parseOperatorArgs([...baseArgs, ...args], new Date(now))!;
 }
-function snapshot(gb = 0.1): UsageSnapshot {
+function result(
+  args: RefreshArgs,
+  overrides: Partial<RefreshResult> = {},
+): RefreshResult {
   return {
-    deployment,
-    url: `https://${deployment}.convex.cloud`,
-    requestedAt: now,
-    fetchedAt: now,
-    payload: {
-      seedStatus: "complete",
-      metrics: {
-        databaseIoGb: {
-          unit: "GB",
-          usage: { current_day: 0.01, current_month: gb },
-        },
-      },
-    },
-    limits: { usageLimits: [] },
-  };
-}
-function plan(overrides: Partial<RefreshResult> = {}): RefreshResult {
-  return {
-    season: 2025,
-    generation: null,
-    outcome: "planned",
-    fingerprint: "synthetic-fingerprint",
+    season: args.season,
+    generation: args.dryRun
+      ? null
+      : (`generation-${args.season}` as RefreshResult["generation"]),
+    outcome: args.dryRun ? "planned" : "published",
+    fingerprint: `fingerprint-${args.season}`,
     admitted: true,
     violations: [],
-    playDetailRetained: true,
+    playDetailRetained: retainPlays(args.season, args.retention),
+    // Deliberately far above every former financial ceiling.
     estimate: {
       objects: 200,
       changedObjects: 180,
       reusedObjects: 20,
       removedObjects: 10,
-      jsonBytes: 20 * MB,
-      nativeIndexBytes: 61.2 * MB,
-      writeBytes: 65.2 * MB,
-      seasonPeakBytes: 65.2 * MB,
-      globalPeakBytes: 65.2 * MB,
+      jsonBytes: 1_000_000_000_000,
+      nativeIndexBytes: 2_000_000_000_000,
+      writeBytes: 3_000_000_000_000,
+      seasonPeakBytes: 4_000_000_000_000,
+      globalPeakBytes: 5_000_000_000_000,
     },
     ...overrides,
   };
-}
-function input(overrides: Partial<AdmissionInput> = {}): AdmissionInput {
-  const opts = options();
-  return {
-    ...opts,
-    season: 2025,
-    plan: plan(),
-    usage: snapshot(),
-    now,
-    io: { ...DEFAULT_IO_POLICY, acknowledgeDeploymentOnly: true },
-    ...overrides,
-  };
-}
-function noop() {
-  const p = plan();
-  return plan({
-    outcome: "noop",
-    estimate: {
-      ...p.estimate,
-      writeBytes: 0,
-      changedObjects: 0,
-      removedObjects: 0,
-      reusedObjects: 200,
-    },
-  });
 }
 function harness(overrides: Partial<OperatorSession> = {}) {
   const events: string[] = [];
@@ -105,19 +55,12 @@ function harness(overrides: Partial<OperatorSession> = {}) {
     type: "dev",
     url: `https://${deployment}.convex.cloud`,
     refresh: mock(async (args) => {
-      events.push(args.dryRun ? `plan:${args.season}` : `write:${args.season}`);
-      return plan({
-        season: args.season,
-        outcome: args.dryRun ? "planned" : "published",
-      });
-    }),
-    readUsage: mock(async () => {
-      events.push("usage");
-      return snapshot();
+      events.push(`${args.dryRun ? "plan" : "write"}:${args.season}`);
+      return result(args);
     }),
     status: mock(async (season) => {
       events.push(`status:${season}`);
-      return { root: "synthetic-root", globalBytes: 123 };
+      return { root: "root", globalBytes: 42, latest: null };
     }),
     ...overrides,
   };
@@ -125,655 +68,624 @@ function harness(overrides: Partial<OperatorSession> = {}) {
     connect: mock(async () => session),
     now: () => now,
     emit: mock<(value: unknown) => void>(() => {}),
+    saveProgress: mock<
+      (path: string, progress: OperatorProgress) => Promise<void>
+    >(async () => {}),
   };
   return { session, deps, events };
 }
-const writeFlags = [
-  "--write",
-  "--confirm-deployment",
-  deployment,
-  "--acknowledge-deployment-only-usage",
-  "--monthly-io-budget-mb",
-  "700",
-];
 
-test("defaults plan one season, conservative ceilings and bounded retention", () => {
+test("defaults to a single dry run with backend all-history retention", () => {
   const o = options();
-  expect(o.mode).toBe("dry-run");
-  expect(o.from).toBe(2025);
-  expect(o.to).toBe(2025);
-  expect(o.budget).toEqual(DEFAULT_STORAGE_BUDGET);
-  expect(o.budget.seasonPeakBytes).toBeLessThanOrEqual(96 * MiB);
-  expect(o.budget.globalPeakBytes).toBeLessThanOrEqual(384 * MiB);
-  expect(o.budget.writeBytes).toBeLessThanOrEqual(64 * MiB);
-  expect(c.violations(plan().estimate, o.budget)).toEqual([]);
-  expect(o.retention).toEqual({ currentSeason: 2026, completedSeasons: 2 });
-  expect(o.io).toEqual(DEFAULT_IO_POLICY);
+  expect(o).toMatchObject({
+    from: 2025,
+    to: 2025,
+    mode: "dry-run",
+    continueOnError: false,
+  });
+  expect(o.retention).toEqual(defaultRetention(new Date(now)));
+  expect(o.retention).toEqual({ currentSeason: 2026, completedSeasons: 106 });
+  expect(o).not.toHaveProperty("budget");
+  expect(o).not.toHaveProperty("io");
+  expect(o.progressFile).toBeUndefined();
+  for (const month of [0, 1, 2, 11]) {
+    const date = new Date(Date.UTC(2026, month, 1));
+    expect(parseOperatorArgs(baseArgs, date)?.retention).toEqual(
+      defaultRetention(date),
+    );
+  }
+  expect(parseOperatorArgs(["--help"])).toBeNull();
+});
+
+test("explicit full range and retention have no five-season or financial caps", () => {
   expect(
-    parseOperatorArgs(baseArgs, new Date("2026-01-01"))?.retention
-      .currentSeason,
-  ).toBe(2025);
-  expect(parseOperatorArgs(["--help"], new Date(now))).toBeNull();
+    options("--from", "1920", "--to", "2026", ...writeFlags),
+  ).toMatchObject({ from: 1920, to: 2026 });
+  expect(
+    options("--retention-completed-seasons", "1000").retention.completedSeasons,
+  ).toBe(1000);
+  expect(options("--retention-current-season", "2020").retention).toEqual({
+    currentSeason: 2020,
+    completedSeasons: 100,
+  });
+});
+
+test.each(
+  [
+    ["--budget-check"],
+    ["--season-budget-mib", "96"],
+    ["--global-budget-mib", "900"],
+    ["--write-budget-mib", "64"],
+    ["--monthly-io-budget-mb", "900"],
+    ["--io-multiplier", "4"],
+    ["--io-reserve-mb", "16"],
+    ["--acknowledge-deployment-only-usage"],
+    ["--deploy-key", "synthetic-secret"],
+  ].map((args) => ({ args })),
+)("removed policy and credential flags are rejected: $args", ({ args }) => {
+  expect(() => options(...args)).toThrow("INVALID_ARGUMENTS");
 });
 
 test.each(
   [
     ["--write"],
-    ["--write", "--confirm-deployment", "synthetic-otter-123"],
+    ["--write", "--confirm-deployment", "synthetic-other-123"],
     ["--status", "--dry-run"],
-    ["--write", "--budget-check"],
+    ["--status", "--write"],
+    ["--dry-run", "--write"],
+    ["--write=false"],
+    ["--dry-run=false"],
+    ["--write", "false"],
+    ["--from", "1919"],
+    ["--from", "2026", "--to", "2025"],
     ["--to", "2027"],
-    ["--from", "1920", "--to", "2025"],
     ["--from", "NaN"],
+    ["--from", "Infinity"],
     ["--from", "2025.5"],
-    ["--season-budget-mib", "257"],
-    ["--global-budget-mib", "385"],
-    ["--global-budget-mib", "900"],
-    ["--write-budget-mib", "Infinity"],
-    ["--write-budget-mib", "-1"],
-    ["--retention-completed-seasons", "6"],
-    ["--retention-completed-seasons", "1.1"],
+    ["--from", "1e3"],
+    ["--from", "-1"],
+    ["--to", "9007199254740992"],
+    ["--retention-current-season", "1919"],
     ["--retention-current-season", "2201"],
-    ["--monthly-io-budget-mb", "0"],
-    ["--monthly-io-budget-mb", "900.000001"],
-    ["--monthly-io-budget-mb", "1000"],
-    ["--monthly-io-budget-mb", "1200"],
-    ["--io-reserve-mb", "15"],
-    ["--io-multiplier", "1"],
-    ["--acknowledge-deployment-only-usage"],
-    ["--deploy-key", "synthetic-secret"],
+    ["--retention-completed-seasons", "-1"],
+    ["--retention-completed-seasons", "0.5"],
+    ["--retention-completed-seasons", "Infinity"],
+    ["--deployment", "prod:synthetic-pelican-449"],
+    ["--progress-file", "credentials.json"],
+    ["--progress-file", ".tmp/../credentials.json"],
+    ["--progress-file", ".tmp/.env"],
+    ["--progress-file", "/tmp/progress.json"],
   ].map((args) => ({ args })),
-)("unsafe or ambiguous CLI arguments are rejected: %j", ({ args }) => {
+)("invalid or ambiguous arguments are rejected: $args", ({ args }) => {
   expect(() => options(...args)).toThrow();
 });
 
-test("monthly I/O policy accepts 900 decimal MB and rejects even one byte more", () => {
-  expect(MAX_MONTHLY_IO_BYTES).toBe(900_000_000);
-  expect(options("--monthly-io-budget-mb", "900").io.monthlyBudgetBytes).toBe(
-    MAX_MONTHLY_IO_BYTES,
-  );
-  const o = options();
-  for (const delta of [-1, 0, 1]) {
-    const check = () =>
-      validatePolicy(o.budget, o.retention, {
-        ...o.io,
-        monthlyBudgetBytes: MAX_MONTHLY_IO_BYTES + delta,
-      });
-    if (delta <= 0) expect(check).not.toThrow();
-    else expect(check).toThrow("INVALID_IO_POLICY");
-  }
+test("both deployment and starting year are required", () => {
+  for (const args of [
+    [],
+    ["--deployment", deployment],
+    ["--from", "1920"],
+    ["--to", "2026"],
+  ])
+    expect(() => parseOperatorArgs(args, new Date(now))).toThrow();
 });
 
-test("actual plus reserve must stay strictly below the 900 MB ceiling", () => {
-  const base = input();
-  const reserve = reconcileUsageForAdmission(base).estimatedIoReserveBytes;
-  const floor = MAX_MONTHLY_IO_BYTES - reserve;
-  for (const delta of [-1, 0, 1]) {
-    const result = reconcileUsageForAdmission({
-      ...base,
-      io: { ...base.io, monthlyBudgetBytes: MAX_MONTHLY_IO_BYTES },
-      reservedMonthlyFloorBytes: floor + delta,
-    });
-    expect(result.admitted).toBe(delta === -1);
-  }
-});
-
-test.each(["seasonPeakBytes", "globalPeakBytes", "writeBytes"] as const)(
-  "effective storage %s cap accepts equality and rejects cap+1 byte",
-  (key) => {
-    const o = options();
-    const cap = MAX_STORAGE_BUDGET[key];
-    expect(() =>
-      validatePolicy({ ...o.budget, [key]: cap }, o.retention, o.io),
-    ).not.toThrow();
-    expect(() =>
-      validatePolicy({ ...o.budget, [key]: cap + 1 }, o.retention, o.io),
-    ).toThrow("INVALID_STORAGE_BUDGET");
-    expect(cap).toBeLessThanOrEqual(HARD_MAX_STORAGE_BUDGET[key]);
+test.each([
+  { from: NaN },
+  { to: Infinity },
+  { from: 1919 },
+  { to: 2027 },
+  { from: 2025.5 },
+  { from: 2026, to: 2025 },
+  { mode: "budget-check" },
+  { mode: "false" },
+  { continueOnError: "false" },
+  { retention: { currentSeason: 2026, completedSeasons: -1 } },
+])(
+  "direct callers cannot bypass target/range validation: %j",
+  async (change) => {
+    const h = harness();
+    await expect(
+      runOperator({ ...options(), ...change } as OperatorOptions, h.deps),
+    ).rejects.toThrow();
+    expect(h.deps.connect).not.toHaveBeenCalled();
   },
 );
 
-test("CLI global cap follows the stricter backend bound, never 900 MiB", () => {
-  const cap = MAX_STORAGE_BUDGET.globalPeakBytes;
-  expect(cap).toBeLessThanOrEqual(384 * MiB);
-  expect(
-    options("--global-budget-mib", String(cap / MiB)).budget.globalPeakBytes,
-  ).toBe(cap);
-  expect(() => options("--global-budget-mib", String((cap + 1) / MiB))).toThrow(
-    "INVALID_STORAGE_BUDGET",
+test("dry run passes dryRun:true once; confirmations alone cannot turn it into a write", async () => {
+  const h = harness({ type: "prod" });
+  const opts = options(
+    "--confirm-deployment",
+    deployment,
+    "--confirm-production-write",
+    deployment,
   );
-});
-
-test("backend MAX_BUDGET is honored for all three ceilings and defaults", () => {
-  const max = {
-    seasonPeakBytes: 80 * MiB,
-    globalPeakBytes: 200 * MiB,
-    writeBytes: 48 * MiB,
-  };
-  const result = storageBudgetPolicy({
-    DEFAULT_BUDGET: { ...HARD_MAX_STORAGE_BUDGET },
-    MAX_BUDGET: max,
-  });
-  expect(result.max).toEqual(max);
-  expect(result.defaults).toEqual(max);
-});
-
-test("larger backend limits/defaults cannot lift the local hard cap or automatically increase ingestion defaults", () => {
-  const large = {
-    seasonPeakBytes: 900 * MiB,
-    globalPeakBytes: 900 * MiB,
-    writeBytes: 900 * MiB,
-  };
-  const result = storageBudgetPolicy({
-    DEFAULT_BUDGET: large,
-    MAX_BUDGET: large,
-  });
-  expect(result.max).toEqual(HARD_MAX_STORAGE_BUDGET);
-  expect(result.defaults).toEqual({
-    seasonPeakBytes: 96 * MiB,
-    globalPeakBytes: 384 * MiB,
-    writeBytes: 64 * MiB,
-  });
-});
-
-test("legacy backend global limit and defaults are conservative fallbacks", () => {
-  const defaults = {
-    seasonPeakBytes: 192 * MB,
-    globalPeakBytes: 350 * MB,
-    writeBytes: 160 * MB,
-  };
-  for (const backend of [
-    { DEFAULT_BUDGET: defaults },
-    { DEFAULT_BUDGET: defaults, FREE_GLOBAL_BYTES: 350 * MB },
-    {
-      DEFAULT_BUDGET: defaults,
-      MAX_BUDGET: { ...HARD_MAX_STORAGE_BUDGET },
-      FREE_GLOBAL_BYTES: 350 * MB,
-    },
-  ]) {
-    const result = storageBudgetPolicy(backend);
-    expect(result.max.globalPeakBytes).toBe(350 * MB);
-    expect(result.defaults.globalPeakBytes).toBe(350 * MB);
-  }
-});
-
-test("direct operator callers cannot bypass the monthly cap or authorize remote work", async () => {
-  const h = harness();
-  const o = options(...writeFlags);
-  await expect(
-    runOperator(
-      { ...o, io: { ...o.io, monthlyBudgetBytes: MAX_MONTHLY_IO_BYTES + 1 } },
-      h.deps,
-    ),
-  ).rejects.toThrow("INVALID_IO_POLICY");
-  expect(h.deps.connect).not.toHaveBeenCalled();
-});
-
-test("known monthly usage is independent of plan writeBytes; reserve covers the publication ceiling", () => {
-  const admission = reconcileUsageForAdmission(input());
-  expect(admission.admitted).toBe(true);
-  expect(admission.actualMonthlyBytes).toBe(100 * MB);
-  expect(admission.estimatedIoReserveBytes).toBe(
-    4 * options().budget.writeBytes + 2 * 61.2 * MB + 16 * MB,
-  );
-  expect(admission.accountingScope).toBe("deployment-only");
-  expect(admission.teamUsageVerified).toBe(false);
-  const smallPlan = plan();
-  smallPlan.estimate.writeBytes = MB;
-  expect(
-    reconcileUsageForAdmission(input({ plan: smallPlan }))
-      .estimatedIoReserveBytes,
-  ).toBeGreaterThanOrEqual(admission.estimatedIoReserveBytes);
-});
-
-test("the supplied 0.318 GB failed-trial usage is not erased by a cheaper new plan", () => {
-  const admission = reconcileUsageForAdmission(
-    input({ usage: snapshot(0.318) }),
-  );
-  expect(admission.actualMonthlyBytes).toBe(318 * MB);
-  expect(admission.projectedMonthlyBytes).toBeGreaterThan(700 * MB);
-  expect(admission.violations).toContain("MONTHLY_DATABASE_IO_BUDGET");
-});
-
-test("team accounting defaults fail closed even with complete deployment counters", () => {
-  const admission = reconcileUsageForAdmission(
-    input({ io: DEFAULT_IO_POLICY }),
-  );
-  expect(admission.admitted).toBe(false);
-  expect(admission.violations).toEqual(["TEAM_USAGE_UNVERIFIED"]);
-});
-
-test("exact budget equality and one byte above are rejected; one byte headroom is accepted", () => {
-  const base = input();
-  const total = reconcileUsageForAdmission(base).projectedMonthlyBytes!;
-  for (const delta of [-1, 0, 1]) {
-    const result = reconcileUsageForAdmission({
-      ...base,
-      io: { ...base.io, monthlyBudgetBytes: total + delta },
-    });
-    expect(result.admitted).toBe(delta === 1);
-  }
-});
-
-test.each(["partial", "pending", "failed", "unknown", undefined])(
-  "seedStatus %s cannot authorize writes, even with huge headroom",
-  (seedStatus) => {
-    const usage = snapshot();
-    usage.payload = { ...(usage.payload as object), seedStatus };
-    const admission = reconcileUsageForAdmission(input({ usage }));
-    expect(admission.admitted).toBe(false);
-    expect(admission.violations).toContain("USAGE_INCOMPLETE");
-    expect(admission.actualMonthlyBytes).toBeNull();
-  },
-);
-
-test("counterSeedStatus partial cannot be waved through by complete seedStatus", () => {
-  const usage = snapshot();
-  usage.payload = {
-    ...(usage.payload as object),
-    counterSeedStatus: "partial",
-  };
-  expect(() => validateUsageSnapshot(usage, deployment, now)).toThrow(
-    "USAGE_INCOMPLETE",
-  );
-});
-
-test.each([
-  null,
-  {},
-  { unit: "MB", usage: { current_month: 0.1, current_day: 0 } },
-  { unit: "GB", usage: { current_month: null, current_day: 0 } },
-  { unit: "GB", usage: { current_month: -1, current_day: 0 } },
-  { unit: "GB", usage: { current_month: Infinity, current_day: 0 } },
-  { unit: "GB", usage: { current_month: "0.1", current_day: 0 } },
-  { unit: "GB", usage: { current_month: 0.1, current_day: 0.2 } },
-])("missing/unknown actual database I/O fails closed: %j", (metric) => {
-  const usage = snapshot();
-  usage.payload = { seedStatus: "complete", metrics: { databaseIoGb: metric } };
-  expect(reconcileUsageForAdmission(input({ usage })).admitted).toBe(false);
-});
-
-test.each([
-  { deployment: "synthetic-otter-123" },
-  { url: "https://synthetic-otter-123.convex.cloud" },
-  { url: `https://${deployment}.convex.cloud/` },
-  { requestedAt: now - 60_001 },
-  { fetchedAt: now + 1 },
-  { requestedAt: NaN },
-])("wrong deployment or stale snapshot fails closed: %j", (change) => {
-  expect(
-    reconcileUsageForAdmission(input({ usage: { ...snapshot(), ...change } }))
-      .admitted,
-  ).toBe(false);
-});
-
-test("current-month counters must not span a calendar rollover", () => {
-  const time = Date.UTC(2026, 11, 1);
-  expect(() =>
-    validateUsageSnapshot(
-      { ...snapshot(), requestedAt: time - 1, fetchedAt: time },
-      deployment,
-      time,
-    ),
-  ).toThrow("USAGE_STALE");
-});
-
-test("real enabled deployment monthly warning/disable limits constrain the local ceiling", () => {
-  const usage = snapshot();
-  usage.limits = {
-    usageLimits: [
-      {
-        metric: "databaseIoGb",
-        window: "month",
-        limitType: "disable",
-        limit: 0.4,
-        enabled: true,
-      },
-      {
-        metric: "databaseIoGb",
-        window: "month",
-        limitType: "warning",
-        limit: 0.3,
-        enabled: true,
-      },
-      {
-        metric: "databaseIoGb",
-        window: "month",
-        limitType: "disable",
-        limit: 0.01,
-        enabled: false,
-      },
-    ],
-  };
-  const result = reconcileUsageForAdmission(input({ usage }));
-  expect(result.effectiveMonthlyBudgetBytes).toBe(0.3 * GB);
-  expect(result.admitted).toBe(false);
-});
-
-test.each([
-  null,
-  {},
-  { usageLimits: [null] },
-  {
-    usageLimits: [{ metric: "databaseIoGb", enabled: true, window: "unknown" }],
-  },
-])("unknown limit configuration fails closed: %j", (limits) => {
-  expect(
-    reconcileUsageForAdmission(input({ usage: { ...snapshot(), limits } }))
-      .admitted,
-  ).toBe(false);
-});
-
-test("reserve ledger uses max(actual, previous reserved floor), never treats reserves as measured", () => {
-  const a = reconcileUsageForAdmission(input());
-  const b = reconcileUsageForAdmission(
-    input({ reservedMonthlyFloorBytes: a.projectedMonthlyBytes! }),
-  );
-  expect(b.actualMonthlyBytes).toBe(a.actualMonthlyBytes);
-  expect(b.reconciledMonthlyBytes).toBe(a.projectedMonthlyBytes);
-  expect(b.admitted).toBe(false);
-  const c = reconcileUsageForAdmission(
-    input({ usage: snapshot(0.6), reservedMonthlyFloorBytes: 200 * MB }),
-  );
-  expect(c.reconciledMonthlyBytes).toBe(600 * MB);
-});
-
-test("noop has zero publication reserve, but unknown usage still fails and forged noop cannot pass", () => {
-  const result = reconcileUsageForAdmission(
-    input({ plan: noop(), io: DEFAULT_IO_POLICY }),
-  );
-  expect(result.admitted).toBe(true);
-  expect(result.estimatedIoReserveBytes).toBe(0);
-  expect(
-    reconcileUsageForAdmission(input({ plan: noop(), usage: null })).admitted,
-  ).toBe(false);
-  expect(
-    reconcileUsageForAdmission(input({ plan: plan({ outcome: "noop" }) }))
-      .violations,
-  ).toContain("INVALID_NOOP");
-});
-
-test.each([
-  { season: 2024 },
-  { outcome: "published" as const },
-  { admitted: false },
-  { violations: ["writeBytes"] as string[] },
-  { playDetailRetained: false },
-])("rejected/mismatched plan cannot write: %j", (change) => {
-  expect(
-    reconcileUsageForAdmission(input({ plan: plan(change) })).admitted,
-  ).toBe(false);
-});
-
-test("retention pruning is not noop or negative I/O credit", () => {
-  const p = plan({ playDetailRetained: false });
-  p.estimate.removedObjects = 200;
-  const result = reconcileUsageForAdmission(
-    input({ plan: p, retention: { currentSeason: 2026, completedSeasons: 0 } }),
-  );
-  expect(result.admitted).toBe(true);
-  expect(result.estimatedIoReserveBytes).toBeGreaterThan(0);
-  expect(reconcileUsageForAdmission(input({ plan: p })).violations).toContain(
-    "PLAN_RETENTION_MISMATCH",
-  );
-});
-
-test.each(["seasonPeakBytes", "globalPeakBytes", "writeBytes"] as const)(
-  "backend %s ceilings are checked independently",
-  (key) => {
-    const p = plan();
-    p.estimate[key] = options().budget[key] + 1;
-    expect(reconcileUsageForAdmission(input({ plan: p })).admitted).toBe(false);
-  },
-);
-
-test("status is read-only; does not emit latest backend errors", async () => {
-  const h = harness({
-    status: mock(async () => ({
-      root: "root",
-      globalBytes: 42,
-      latest: { error: "synthetic-secret" },
-    })),
-  });
-  await runOperator(options("--status"), h.deps);
-  expect(h.session.refresh).not.toHaveBeenCalled();
-  expect(h.session.readUsage).not.toHaveBeenCalled();
-  expect(JSON.stringify(h.deps.emit.mock.calls)).not.toContain(
-    "synthetic-secret",
-  );
-});
-
-test("default dry run never fetches credentials except through injected connect and never publishes", async () => {
-  const h = harness();
-  await runOperator(options(), h.deps);
+  await runOperator(opts, h.deps);
   expect(h.events).toEqual(["plan:2025"]);
   expect(h.session.refresh).toHaveBeenCalledWith({
+    deployment,
     season: 2025,
     dryRun: true,
-    budget: options().budget,
-    retention: options().retention,
+    retention: opts.retention,
   });
+  expect(h.session.status).not.toHaveBeenCalled();
+  expect(h.deps.saveProgress).not.toHaveBeenCalled();
 });
 
-test("budget-check is available without write/prod confirmations and never publishes", async () => {
-  const h = harness({ type: "prod" });
-  await runOperator(
-    options(
-      "--budget-check",
-      "--acknowledge-deployment-only-usage",
-      "--monthly-io-budget-mb",
-      "700",
-    ),
-    h.deps,
-  );
-  expect(h.events).toEqual(["plan:2025", "usage"]);
+test("writes pass dryRun:false once without preplan, budget, admission, ledger or telemetry", async () => {
+  const h = harness();
+  const readUsage = mock(async () => {
+    throw new Error("telemetry unavailable");
+  });
+  const readLedger = mock(async () => {
+    throw new Error("legacy ledger unavailable");
+  });
+  Object.assign(h.session, { readUsage, readLedger });
+  const opts = options(...writeFlags, "--retention-completed-seasons", "0");
+  const summary = await runOperator(opts, h.deps);
+  expect(h.events).toEqual(["write:2025"]);
+  expect(h.session.refresh).toHaveBeenCalledWith({
+    deployment,
+    season: 2025,
+    dryRun: false,
+    retention: opts.retention,
+  });
+  expect(readUsage).not.toHaveBeenCalled();
+  expect(readLedger).not.toHaveBeenCalled();
+  expect(summary.complete).toBe(true);
 });
 
-test("write confirmation is checked before auth; production confirmation before any query/action", async () => {
+test("write confirmation precedes auth and production confirmation precedes every query/action/local write", async () => {
   const h = harness({ type: "prod" });
   await expect(
     runOperator({ ...options(), mode: "write" }, h.deps),
   ).rejects.toThrow("WRITE_REQUIRES");
   expect(h.deps.connect).not.toHaveBeenCalled();
-  await expect(runOperator(options(...writeFlags), h.deps)).rejects.toThrow(
-    "PRODUCTION_WRITE",
-  );
+  for (const flags of [
+    [],
+    ["--confirm-production-write", "synthetic-other-123"],
+  ]) {
+    await expect(
+      runOperator(
+        options(
+          ...writeFlags,
+          "--continue-on-error",
+          "--progress-file",
+          ".tmp/progress.json",
+          ...flags,
+        ),
+        h.deps,
+      ),
+    ).rejects.toThrow("PRODUCTION_WRITE");
+  }
   expect(h.session.refresh).not.toHaveBeenCalled();
-  expect(h.session.readUsage).not.toHaveBeenCalled();
-});
-
-test("verified-target mismatch stops before any query/action", async () => {
-  const h = harness({ deployment: "synthetic-otter-123" });
-  await expect(runOperator(options(...writeFlags), h.deps)).rejects.toThrow(
-    "TARGET_MISMATCH",
+  expect(h.session.status).not.toHaveBeenCalled();
+  expect(h.deps.saveProgress).not.toHaveBeenCalled();
+  await runOperator(
+    options(...writeFlags, "--confirm-production-write", deployment),
+    h.deps,
   );
-  expect(h.session.refresh).not.toHaveBeenCalled();
-});
-
-test("fresh usage gate precedes publication; budget and retention options are identical", async () => {
-  const h = harness({ type: "prod" });
-  const opts = options(
-    ...writeFlags,
-    "--confirm-production-write",
-    deployment,
-    "--io-multiplier",
-    "2",
-    "--retention-completed-seasons",
-    "1",
-  );
-  await runOperator(opts, h.deps);
-  expect(h.events).toEqual(["plan:2025", "usage", "write:2025"]);
-  expect(h.session.refresh).toHaveBeenLastCalledWith({
-    season: 2025,
-    dryRun: false,
-    budget: opts.budget,
-    retention: opts.retention,
-  });
+  expect(h.events).toEqual(["write:2025"]);
 });
 
 test.each([
-  "unavailable",
-  "partial",
-  "over-budget",
-  "wrong-deployment",
-  "stale",
-  "unknown-team",
+  { deployment: "synthetic-other-123" },
+  { url: `https://${deployment}.convex.cloud/` },
+  { url: "https://example.invalid" },
+  { type: "preview" },
 ])(
-  "%s gate stops before mutation and never attempts later seasons",
-  async (scenario) => {
-    const usage = snapshot(scenario === "over-budget" ? 0.69 : 0.1);
-    if (scenario === "partial")
-      usage.payload = { ...(usage.payload as object), seedStatus: "partial" };
-    if (scenario === "wrong-deployment")
-      usage.deployment = "synthetic-otter-123";
-    if (scenario === "stale") usage.requestedAt -= 60_001;
+  "target mismatch is fatal even with continue-on-error: %j",
+  async (change) => {
+    const h = harness(change);
+    await expect(
+      runOperator(options(...writeFlags, "--continue-on-error"), h.deps),
+    ).rejects.toThrow("TARGET_MISMATCH");
+    expect(h.session.refresh).not.toHaveBeenCalled();
+    expect(h.session.status).not.toHaveBeenCalled();
+  },
+);
+
+test("authorization errors are sanitized and never retried", async () => {
+  const h = harness();
+  h.deps.connect.mockRejectedValue(new Error("Bearer synthetic-secret"));
+  await expect(
+    runOperator(options("--continue-on-error"), h.deps),
+  ).rejects.toThrow(/^AUTHORIZATION_FAILED$/);
+  expect(h.deps.connect).toHaveBeenCalledTimes(1);
+  expect(h.deps.emit).not.toHaveBeenCalled();
+});
+
+test("status is read-only and allowlists latest fields without cursorSecret or raw errors", async () => {
+  const h = harness({
+    type: "prod",
+    status: mock(async () => ({
+      active: "generation",
+      root: "root",
+      fingerprint: "fingerprint",
+      storedBytes: 42,
+      globalBytes: 100,
+      pending: null,
+      cursorSecret: "synthetic-secret",
+      latest: {
+        _id: "generation",
+        season: 2025,
+        state: "failed",
+        writtenBytes: 42,
+        cursorSecret: "synthetic-secret",
+        error: "Bearer synthetic-secret",
+        metadata: { cursorSecret: "synthetic-secret" },
+        pendingSource: { key: "synthetic-secret" },
+      },
+    })),
+  });
+  await runOperator(options("--status"), h.deps);
+  expect(h.session.refresh).not.toHaveBeenCalled();
+  expect(h.session.status).toHaveBeenCalledWith(2025);
+  expect(h.deps.emit.mock.calls[1][0]).toEqual({
+    season: 2025,
+    status: {
+      active: "generation",
+      root: "root",
+      fingerprint: "fingerprint",
+      storedBytes: 42,
+      globalBytes: 100,
+      pending: null,
+      latest: {
+        _id: "generation",
+        season: 2025,
+        state: "failed",
+        writtenBytes: 42,
+      },
+    },
+  });
+  expect(JSON.stringify(h.deps.emit.mock.calls)).not.toContain(
+    "synthetic-secret",
+  );
+});
+
+test.each(["dry-run", "status", "write"] as const)(
+  "full history %s is strictly serial and calls once per season",
+  async (mode) => {
+    let inFlight = 0;
+    const order: string[] = [];
+    const step = async (season: number) => {
+      expect(inFlight++).toBe(0);
+      order.push(`start:${season}`);
+      await Promise.resolve();
+      order.push(`end:${season}`);
+      inFlight--;
+    };
     const h = harness({
-      readUsage: mock(async () => {
-        if (scenario === "unavailable") throw new Error("synthetic-secret");
-        return usage;
+      refresh: mock(async (args) => {
+        await step(args.season);
+        return result(args);
+      }),
+      status: mock(async (season) => {
+        await step(season);
+        return { latest: null };
       }),
     });
-    const opts = options(...writeFlags, "--to", "2026");
-    if (scenario === "unknown-team") opts.io.acknowledgeDeploymentOnly = false;
-    await expect(runOperator(opts, h.deps)).rejects.toThrow(
-      "ADMISSION_REJECTED",
+    const summary = await runOperator(
+      options(
+        "--from",
+        "1920",
+        "--to",
+        "2026",
+        ...(mode === "write" ? writeFlags : [`--${mode}`]),
+      ),
+      h.deps,
     );
-    expect(h.events).toEqual(["plan:2025"]);
-    expect(JSON.stringify(h.deps.emit.mock.calls)).not.toContain(
+    expect(summary).toMatchObject({
+      attempted: 107,
+      succeeded: 107,
+      failed: [],
+      unattempted: 0,
+      complete: true,
+    });
+    expect(order).toEqual(
+      Array.from({ length: 107 }, (_, i) => [
+        `start:${1920 + i}`,
+        `end:${1920 + i}`,
+      ]).flat(),
+    );
+    expect(
+      mode === "status" ? h.session.status : h.session.refresh,
+    ).toHaveBeenCalledTimes(107);
+  },
+);
+
+test("resume rechecks every season through backend checkpoint fastpath, never a local skip or duplicate plan", async () => {
+  const published = new Set<number>();
+  const downloaded: number[] = [];
+  let fail = true;
+  const refresh = mock<OperatorSession["refresh"]>(async (args) => {
+    expect(args.dryRun).toBe(false);
+    if (published.has(args.season)) {
+      const old = result(args);
+      return {
+        ...old,
+        outcome: "noop",
+        estimate: {
+          ...old.estimate,
+          changedObjects: 0,
+          reusedObjects: 200,
+          removedObjects: 0,
+          writeBytes: 0,
+        },
+      };
+    }
+    if (args.season === 1921 && fail) throw new Error("synthetic-secret");
+    downloaded.push(args.season);
+    published.add(args.season);
+    return result(args);
+  });
+  const opts = options(
+    ...writeFlags,
+    "--from",
+    "1920",
+    "--to",
+    "1922",
+    "--continue-on-error",
+  );
+  const first = harness({ refresh });
+  await expect(runOperator(opts, first.deps)).rejects.toThrow(
+    "SEASONS_FAILED: 1921",
+  );
+  expect(downloaded).toEqual([1920, 1922]);
+  fail = false;
+  const resumed = harness({ refresh }); // New process, no local progress required.
+  expect((await runOperator(opts, resumed.deps)).complete).toBe(true);
+  expect(downloaded).toEqual([1920, 1922, 1921]);
+  expect(refresh.mock.calls.map(([args]) => args.season)).toEqual([
+    1920, 1921, 1922, 1920, 1921, 1922,
+  ]);
+  expect(
+    resumed.deps.emit.mock.calls
+      .slice(1, 4)
+      .map(([value]) => (value as { result: RefreshResult }).result.outcome),
+  ).toEqual(["noop", "published", "noop"]);
+});
+
+test.each(["dry-run", "status", "write"] as const)(
+  "continue-on-error %s records failures once, attempts later seasons, and rejects overall",
+  async (mode) => {
+    const attempted: number[] = [];
+    const step = (season: number) => {
+      attempted.push(season);
+      if (season === 1920 || season === 1922)
+        throw new Error("Bearer synthetic-secret");
+    };
+    const h = harness({
+      refresh: mock(async (args) => {
+        step(args.season);
+        return result(args);
+      }),
+      status: mock(async (season) => {
+        step(season);
+        return { latest: null };
+      }),
+    });
+    await expect(
+      runOperator(
+        options(
+          "--from",
+          "1920",
+          "--to",
+          "1923",
+          "--continue-on-error",
+          "--progress-file",
+          ".tmp/convex/progress.json",
+          ...(mode === "write" ? writeFlags : [`--${mode}`]),
+        ),
+        h.deps,
+      ),
+    ).rejects.toThrow(/^SEASONS_FAILED: 1920,1922$/);
+    expect(attempted).toEqual([1920, 1921, 1922, 1923]);
+    expect(h.deps.emit).toHaveBeenLastCalledWith({
+      summary: {
+        mode,
+        from: 1920,
+        to: 1923,
+        attempted: 4,
+        succeeded: 2,
+        failed: [1920, 1922],
+        unattempted: 0,
+        complete: false,
+      },
+    });
+    const saved = h.deps.saveProgress.mock.calls.at(-1)![1];
+    expect(saved.state).toBe("failed");
+    expect(
+      saved.seasons.filter((s) => s.outcome === "failed").map((s) => s.season),
+    ).toEqual([1920, 1922]);
+    expect(JSON.stringify([saved, h.deps.emit.mock.calls])).not.toContain(
       "synthetic-secret",
     );
   },
 );
 
-test("noop never invokes the mutating action", async () => {
-  const refresh = mock<OperatorSession["refresh"]>(async () => noop());
-  const h = harness({ refresh });
-  await runOperator(options(...writeFlags), h.deps);
-  expect(refresh).toHaveBeenCalledTimes(1);
-  expect(refresh.mock.calls[0]).toEqual([
-    {
-      season: 2025,
-      dryRun: true,
-      budget: options().budget,
-      retention: options().retention,
-    },
-  ]);
-});
-
-test("sequential range rechecks fresh actual usage and stops when reserved headroom is consumed", async () => {
-  const h = harness();
-  await expect(
-    runOperator(options(...writeFlags, "--to", "2026"), h.deps),
-  ).rejects.toThrow("ADMISSION_REJECTED");
-  expect(h.events).toEqual([
-    "plan:2025",
-    "usage",
-    "write:2025",
-    "plan:2026",
-    "usage",
-  ]);
-});
-
-test("range budget-check reserves the combined cost without publishing", async () => {
-  const h = harness();
-  await expect(
-    runOperator(
-      options(
-        "--budget-check",
-        "--to",
-        "2026",
-        "--acknowledge-deployment-only-usage",
-        "--monthly-io-budget-mb",
-        "700",
-      ),
-      h.deps,
-    ),
-  ).rejects.toThrow("ADMISSION_REJECTED");
-  expect(h.events).toEqual(["plan:2025", "usage", "plan:2026", "usage"]);
-});
-
-test("explicit range with sufficient operator budget publishes in strict sequence", async () => {
-  const h = harness();
-  await runOperator(
-    options(
-      ...writeFlags,
-      "--to",
-      "2026",
-      "--monthly-io-budget-mb",
-      "900",
-      "--io-multiplier",
-      "2",
-    ),
-    h.deps,
-  );
-  expect(h.events).toEqual([
-    "plan:2025",
-    "usage",
-    "write:2025",
-    "plan:2026",
-    "usage",
-    "write:2026",
-  ]);
-});
-
-test("backend plan rejection exposes the plan but stops before usage and publication", async () => {
+test("default failure stops without retry and reports unattempted seasons, never complete", async () => {
   const h = harness({
-    refresh: mock(async () =>
-      plan({ admitted: false, violations: ["globalPeakBytes"] }),
-    ),
-  });
-  await expect(
-    runOperator(options(...writeFlags, "--to", "2026"), h.deps),
-  ).rejects.toThrow("PLAN_REJECTED");
-  expect(h.session.refresh).toHaveBeenCalledTimes(1);
-  expect(h.session.readUsage).not.toHaveBeenCalled();
-  expect(JSON.stringify(h.deps.emit.mock.calls)).toContain("globalPeakBytes");
-});
-
-test("fresh actual usage above the reserve ledger is used before the next write", async () => {
-  const readUsage = mock(async () => snapshot());
-  readUsage
-    .mockResolvedValueOnce(snapshot())
-    .mockResolvedValueOnce(snapshot(0.8));
-  const h = harness({ readUsage });
-  await expect(
-    runOperator(
-      options(
-        ...writeFlags,
-        "--to",
-        "2026",
-        "--monthly-io-budget-mb",
-        "900",
-        "--io-multiplier",
-        "2",
-      ),
-      h.deps,
-    ),
-  ).rejects.toThrow("ADMISSION_REJECTED");
-  expect(h.events).toEqual(["plan:2025", "write:2025", "plan:2026"]);
-  expect(readUsage).toHaveBeenCalledTimes(2);
-});
-
-test("direct callers cannot bypass range bounds", async () => {
-  const h = harness();
-  await expect(
-    runOperator({ ...options(), from: 1920, to: 2026 }, h.deps),
-  ).rejects.toThrow("INVALID_OPERATOR_TARGET_OR_RANGE");
-  expect(h.deps.connect).not.toHaveBeenCalled();
-});
-
-test("publication failure stops range; raw error is not exposed and nothing is retried", async () => {
-  const h = harness({
-    refresh: mock(async (args) => {
-      if (!args.dryRun)
-        throw new Error("synthetic-secret remote failure after partial writes");
-      return plan({ season: args.season });
+    refresh: mock(async () => {
+      throw new Error("synthetic-secret");
     }),
   });
   await expect(
-    runOperator(options(...writeFlags, "--to", "2026"), h.deps),
-  ).rejects.toThrow(
-    /^PUBLICATION_FAILED: stop; inspect fresh usage before any retry$/,
+    runOperator(
+      options(...writeFlags, "--from", "1920", "--to", "2026"),
+      h.deps,
+    ),
+  ).rejects.toThrow("SEASONS_FAILED: 1920");
+  expect(h.session.refresh).toHaveBeenCalledTimes(1);
+  expect(h.deps.emit).toHaveBeenLastCalledWith({
+    summary: {
+      mode: "write",
+      from: 1920,
+      to: 2026,
+      attempted: 1,
+      succeeded: 0,
+      failed: [1920],
+      unattempted: 106,
+      complete: false,
+    },
+  });
+});
+
+test.each([
+  { season: 2024 },
+  { outcome: "planned" },
+  { outcome: "rejected" },
+  { generation: null },
+  { fingerprint: "" },
+  { playDetailRetained: false },
+  { estimate: {} },
+])(
+  "wrong or incomplete write result cannot claim success: %j",
+  async (change) => {
+    const h = harness({
+      refresh: mock(
+        async (args) => ({ ...result(args), ...change }) as RefreshResult,
+      ),
+    });
+    await expect(runOperator(options(...writeFlags), h.deps)).rejects.toThrow(
+      "SEASONS_FAILED",
+    );
+    expect(h.deps.emit).toHaveBeenCalledWith({
+      season: 2025,
+      outcome: "failed",
+      error: "INVALID_REFRESH_RESULT",
+    });
+  },
+);
+
+test("dry run does not accept a published result", async () => {
+  const h = harness({
+    refresh: mock(async (args) => result(args, { outcome: "published" })),
+  });
+  await expect(runOperator(options(), h.deps)).rejects.toThrow(
+    "SEASONS_FAILED",
   );
+});
+
+test("upstream-unchanged noop is success in both dry-run and write modes", async () => {
+  for (const flags of [[], writeFlags]) {
+    const h = harness({
+      refresh: mock(async (args) =>
+        result(args, {
+          outcome: "noop",
+          generation: "existing" as RefreshResult["generation"],
+        }),
+      ),
+    });
+    expect((await runOperator(options(...flags), h.deps)).complete).toBe(true);
+    expect(h.session.refresh).toHaveBeenCalledTimes(1);
+  }
+});
+
+test("progress is opt-in, data-only, persisted before/after work, with a truthful final state", async () => {
+  const h = harness({
+    refresh: mock(async (args) => ({
+      ...result(args),
+      cursorSecret: "synthetic-secret",
+      extra: { token: "synthetic-secret" },
+      estimate: { ...result(args).estimate, secret: "synthetic-secret" },
+    })),
+  });
+  await runOperator(
+    options(...writeFlags, "--progress-file", ".tmp/progress.json"),
+    h.deps,
+  );
+  const snapshots = h.deps.saveProgress.mock.calls.map(([, p]) => p);
+  expect(snapshots.map((p) => p.state)).toEqual([
+    "running",
+    "running",
+    "running",
+    "complete",
+  ]);
+  expect(snapshots[0].seasons).toEqual([]);
+  expect(snapshots.slice(1).map((p) => p.seasons[0].outcome)).toEqual([
+    "running",
+    "published",
+    "published",
+  ]);
+  expect(JSON.stringify([snapshots, h.deps.emit.mock.calls])).not.toContain(
+    "synthetic-secret",
+  );
+  expect(snapshots[0]).toEqual({
+    version: 1,
+    deployment,
+    mode: "write",
+    from: 2025,
+    to: 2025,
+    retention: options().retention,
+    startedAt: now,
+    updatedAt: now,
+    state: "running",
+    seasons: [],
+  });
+});
+
+test.each(["before", "after"])(
+  "progress write failure %s refresh aborts without retry or a completion claim",
+  async (when) => {
+    const h = harness();
+    let writes = 0;
+    h.deps.saveProgress.mockImplementation(async () => {
+      if (++writes === (when === "before" ? 1 : 3))
+        throw new Error("synthetic-secret disk failure");
+    });
+    await expect(
+      runOperator(
+        options(
+          ...writeFlags,
+          "--to",
+          "2026",
+          "--continue-on-error",
+          "--progress-file",
+          ".tmp/progress.json",
+        ),
+        h.deps,
+      ),
+    ).rejects.toThrow(/^PROGRESS_WRITE_FAILED$/);
+    expect(h.session.refresh).toHaveBeenCalledTimes(when === "before" ? 0 : 1);
+    expect(JSON.stringify(h.deps.emit.mock.calls)).not.toContain(
+      '"complete":true',
+    );
+  },
+);
+
+test("progress cannot silently disappear when a caller omits the persistence adapter", async () => {
+  const h = harness();
+  await expect(
+    runOperator(options("--progress-file", ".tmp/progress.json"), {
+      ...h.deps,
+      saveProgress: undefined,
+    }),
+  ).rejects.toThrow("PROGRESS_WRITER_REQUIRED");
+  expect(h.deps.connect).not.toHaveBeenCalled();
+});
+
+test("entry point help and removed flags require neither auth nor remote access", async () => {
+  const h = harness();
+  await main(["--help"], h.deps);
+  expect(h.deps.emit).toHaveBeenCalledWith(HELP);
+  await expect(main([...baseArgs, "--budget-check"], h.deps)).rejects.toThrow(
+    "INVALID_ARGUMENTS",
+  );
+  expect(h.deps.connect).not.toHaveBeenCalled();
+});
+
+test("entry point propagates partial failure instead of silently succeeding", async () => {
+  const h = harness({
+    refresh: mock(async () => {
+      throw new Error("synthetic-secret");
+    }),
+  });
+  await expect(
+    main(
+      [...baseArgs, "--to", "2026", ...writeFlags, "--continue-on-error"],
+      h.deps,
+    ),
+  ).rejects.toThrow("SEASONS_FAILED: 2025,2026");
   expect(h.session.refresh).toHaveBeenCalledTimes(2);
 });

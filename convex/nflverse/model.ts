@@ -21,7 +21,7 @@ import {
   addCandidate,
   identities,
   teamAbbreviation,
-  teamId,
+  teamId as sourceTeamId,
   uniqueAliases,
 } from "./model_identity";
 import {
@@ -59,14 +59,28 @@ export type PlayerAggregate = {
 /** Private observations, never player identities, appearances, or team totals. */
 export type UnattributedPlayerStats = {
   gameId: string;
-  teamId: string;
-  /** Zero-based ordinal in the decoded playerStats source array, before filtering. */
+  teamId: string | null;
+  playerId: string | null;
+  /** Zero-based ordinal in the decoded sourceDataset array, before filtering. */
   sourceRowOrdinal: number;
-  sourcePlayerId: "0";
+  sourcePlayerId: string | null;
+  sourceDataset: "playerStats" | "teamStats";
+  reasons: (
+    | "missing-player-id"
+    | "sentinel-player-id"
+    | "invalid-player-id"
+    | "team-player"
+    | "missing-team"
+  )[];
+  /** Original identity/linkage evidence, including blank values, never a crosswalk. */
+  sourceIdentity: SourceRow;
   metrics: FootballMetric[];
 };
 export type SeasonProjection = {
-  season: SeasonView & { unattributedPlayerStats: number };
+  season: SeasonView & {
+    unattributedPlayerStats: number;
+    unattributedTeamStats: number;
+  };
   unattributed: UnattributedPlayerStats[];
   teams: TeamProfile[];
   games: GameProfile[];
@@ -96,6 +110,48 @@ type Appearance = {
   team: string;
   metrics: FootballMetric[];
 };
+function weeklyIdentity(row: SourceRow): SourceRow {
+  return Object.fromEntries(
+    [
+      "season",
+      "season_type",
+      "game_type",
+      "week",
+      "game_id",
+      "team",
+      "recent_team",
+      "opponent_team",
+      "opponent",
+      "player_id",
+      "gsis_id",
+      "espn_id",
+      "pfr_id",
+      "gsis_it_id",
+      "esb_id",
+      "source_record_id",
+      "player_name",
+      "player_display_name",
+      "full_name",
+      "display_name",
+      "name",
+      "first_name",
+      "last_name",
+      "position",
+      "position_group",
+      "headshot_url",
+      "headshot",
+      "birth_date",
+      "jersey_number",
+      "height",
+      "weight",
+      "college",
+      "college_name",
+      "status",
+    ]
+      .filter((key) => Object.hasOwn(row, key))
+      .map((key) => [key, row[key]]),
+  );
+}
 const compareGames = (a: NflGame, b: NflGame) =>
   a.date.localeCompare(b.date) || a.id.localeCompare(b.id);
 const comparePlayers = (a: NflPlayer, b: NflPlayer) =>
@@ -160,6 +216,7 @@ function* projectSeason(
 ): Generator<void, SeasonProjection> {
   let progress = 0;
   const year = input.season;
+  const teamId = (value: string | undefined) => sourceTeamId(value, year);
   const makeMetric = options.statistics === false ? cachedMetric() : metric;
   const readMetrics = (row: SourceRow, team = false) =>
     weeklyMetrics(row, team, makeMetric);
@@ -197,13 +254,16 @@ function* projectSeason(
     }
     if (!teams.has(id)) {
       const abbr = text(raw)!.toUpperCase();
+      // The current colors/logos directory cannot label historical roster codes.
       const row =
-        teamRows.get(abbr) ??
-        [...teamRows.values()].find((t) => teamId(t.team_abbr) === id);
+        year < 1999
+          ? undefined
+          : (teamRows.get(abbr) ??
+            [...teamRows.values()].find((t) => teamId(t.team_abbr) === id));
       teams.set(id, {
         id,
         name: text(row?.team_name) ?? `${abbr} (source team)`,
-        abbreviation: teamAbbreviation(abbr),
+        abbreviation: teamAbbreviation(abbr, year),
         conference: text(row?.team_conf),
         division: text(row?.team_division),
         logo: text(row?.team_logo_espn),
@@ -267,7 +327,7 @@ function* projectSeason(
   }
   const games = [...gameMap.values()].sort(compareGames);
   if (games.length > 600) throw new Error("Season exceeds 600 games");
-  function scheduled(row: SourceRow, team: string): NflGame {
+  function scheduled(row: SourceRow, team: string | null): NflGame {
     const id = text(row.game_id);
     const type = text(row.season_type) ?? text(row.game_type);
     const week =
@@ -283,7 +343,7 @@ function* projectSeason(
       );
     const game = matches[0];
     if (
-      ![game.homeTeam, game.awayTeam].includes(team) ||
+      (team !== null && ![game.homeTeam, game.awayTeam].includes(team)) ||
       (type !== null && seasonType(type) !== game.seasonType) ||
       (week !== null && week !== game.week)
     )
@@ -291,8 +351,10 @@ function* projectSeason(
     const opponent = text(row.opponent_team) ?? text(row.opponent);
     if (
       opponent &&
-      teamId(opponent) !==
-        (team === game.homeTeam ? game.awayTeam : game.homeTeam)
+      (team === null
+        ? ![game.homeTeam, game.awayTeam].includes(teamId(opponent) ?? "")
+        : teamId(opponent) !==
+          (team === game.homeTeam ? game.awayTeam : game.homeTeam))
     )
       throw new Error(`Weekly opponent disagrees with schedule: ${game.id}`);
     return game;
@@ -321,66 +383,52 @@ function* projectSeason(
   }
   const playerWeekly = new Set<string>();
   const playerGames = new Set<string>();
-  let excludedAnonymousStatRows = 0;
+  // Kept in the projection API for compatibility; no source observations are dropped.
+  const excludedAnonymousStatRows = 0;
   const unattributed: UnattributedPlayerStats[] = [];
   for (const [sourceRowOrdinal, row] of input.playerStats.entries()) {
     if (!inSeason(row)) continue;
-    const id = gsisId(row.player_id);
-    const team = observeTeam(text(row.team) ?? row.recent_team, true)!;
+    const sourcePlayerId = text(row.player_id);
+    const teamPlayer = [
+      "player_name",
+      "player_display_name",
+      "full_name",
+      "display_name",
+      "name",
+    ].some((key) => text(row[key])?.toLowerCase() === "team");
+    // Even a populated unsupported ID (e.g. 2000 XX-0000001) is retained as
+    // evidence, never turned into a player or resolved by a similar name.
+    const id = teamPlayer ? null : gsisId(row.player_id);
+    const rawTeam = text(row.team) ?? text(row.recent_team);
+    const team = rawTeam === null ? null : observeTeam(rawTeam, true)!;
+    // A blank team needs an explicit valid game_id. Do not infer its side from an
+    // opponent, roster membership or a player's other games (e.g. 1999 Steve Bono).
     const game = scheduled(row, team);
-    if (!id) {
-      // The explicit upstream "0" sentinel can contain real production, but
-      // cannot establish a player identity. Retain it privately only if every
-      // other identity descriptor is absent; all other invalid IDs fail closed.
-      const anonymous = [
-        "gsis_id",
-        "espn_id",
-        "pfr_id",
-        "gsis_it_id",
-        "esb_id",
-        "source_record_id",
-        "player_name",
-        "player_display_name",
-        "full_name",
-        "display_name",
-        "name",
-        "first_name",
-        "last_name",
-        "position",
-        "position_group",
-        "headshot_url",
-        "headshot",
-        "birth_date",
-        "jersey_number",
-        "height",
-        "weight",
-        "college",
-        "college_name",
-        "status",
-      ].every((key) => text(row[key]) === null);
-      const metrics = readMetrics(row);
-      if (text(row.player_id) === "0" && anonymous) {
-        unattributed.push({
-          gameId: game.id,
-          teamId: team,
-          sourceRowOrdinal,
-          sourcePlayerId: "0",
-          metrics,
-        });
-        continue;
-      }
-      // Preserve the existing explicit-zero placeholder exclusion only for
-      // missing IDs. Missing IDs with nonzero/unknown metrics remain unsupported.
-      if (
-        text(row.player_id) === null &&
-        anonymous &&
-        metrics.length &&
-        metrics.every((m) => m.value === 0)
-      ) {
-        excludedAnonymousStatRows++;
-        continue;
-      }
-      throw new Error("Invalid weekly player_id; requires native GSIS ID");
+    if (!id || team === null) {
+      const reasons: UnattributedPlayerStats["reasons"] = [];
+      if (!id)
+        reasons.push(
+          teamPlayer
+            ? "team-player"
+            : sourcePlayerId === "0"
+              ? "sentinel-player-id"
+              : sourcePlayerId === null
+                ? "missing-player-id"
+                : "invalid-player-id",
+        );
+      if (team === null) reasons.push("missing-team");
+      unattributed.push({
+        gameId: game.id,
+        teamId: team,
+        playerId: id,
+        sourceRowOrdinal,
+        sourcePlayerId,
+        sourceDataset: "playerStats",
+        reasons,
+        sourceIdentity: weeklyIdentity(row),
+        metrics: readMetrics(row),
+      });
+      continue;
     }
     claim(
       playerWeekly,
@@ -552,9 +600,25 @@ function* projectSeason(
     }
   const teamAppearances = new Map<string, Appearance[]>();
   const teamWeekly = new Set<string>();
-  for (const row of input.teamStats.filter(inSeason)) {
-    const team = observeTeam(row.team, true)!;
+  for (const [sourceRowOrdinal, row] of input.teamStats.entries()) {
+    if (!inSeason(row)) continue;
+    const rawTeam = text(row.team);
+    const team = rawTeam === null ? null : observeTeam(rawTeam, true)!;
     const game = scheduled(row, team);
+    if (team === null) {
+      unattributed.push({
+        gameId: game.id,
+        teamId: null,
+        playerId: null,
+        sourceDataset: "teamStats",
+        sourceRowOrdinal,
+        sourcePlayerId: null,
+        reasons: ["missing-team"],
+        sourceIdentity: weeklyIdentity(row),
+        metrics: readMetrics(row, true),
+      });
+      continue;
+    }
     claim(
       teamWeekly,
       `${game.seasonType}/${game.week}/${team}`,
@@ -820,7 +884,12 @@ function* projectSeason(
       coverage,
       sources,
       updatedAt: input.retrievedAt,
-      unattributedPlayerStats: unattributed.length,
+      unattributedPlayerStats: unattributed.filter(
+        (row) => row.sourceDataset === "playerStats",
+      ).length,
+      unattributedTeamStats: unattributed.filter(
+        (row) => row.sourceDataset === "teamStats",
+      ).length,
     },
     unattributed,
     teams: teamProfiles.sort((a, b) => a.team.id.localeCompare(b.team.id)),

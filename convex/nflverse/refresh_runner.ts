@@ -14,7 +14,7 @@ import { compactProjection } from "./compact_projection";
 import { bytes } from "../native";
 import * as c from "../compact";
 export const REFRESH_BUDGET_MS = 8 * 60 * 1000;
-type RefreshContext = {
+export type RefreshContext = {
   runMutation<R extends FunctionReference<"mutation", "internal">>(
     ref: R,
     args: FunctionArgs<R>,
@@ -24,20 +24,41 @@ type RefreshContext = {
     args: FunctionArgs<R>,
   ): Promise<FunctionReturnType<R>>;
 };
+export type BeginArgs = FunctionArgs<typeof internal.nflverse.storage.begin>;
+export type RefreshResult = Infer<typeof c.refreshResult>;
 export type RefreshOptions = {
   dryRun?: boolean;
-  budget?: c.Budget;
   retention?: c.Retention;
+  deadline?: number;
+  expectedBase?: Id<"footballGenerations"> | null;
+  // Metadata-only planning reads control documents, not content payloads.
+  readStatus?: () => Promise<
+    Pick<
+      FunctionReturnType<typeof internal.nflverse.storage.status>,
+      "active" | "fingerprint" | "storedBytes" | "globalBytes"
+    >
+  >;
+  // Registered production actions always supply the guarded publisher. The pure
+  // runner's default writer remains injectable for offline storage/model tests.
+  publisher?: {
+    writeOverhead: number;
+    batchWriteOverhead: number;
+    begin(args: BeginArgs, batches: number): Promise<Id<"footballGenerations">>;
+    activate(generation: Id<"footballGenerations">): Promise<void>;
+  };
 };
-/** Fetch boundary is injectable offline. NO mutation occurs until complete plan
- * validation, semantic no-op detection, and both admission gates have passed. */
+/** Fetch boundary is injectable offline. No mutation occurs until complete plan
+ * validation and semantic no-op detection. Estimates do not impose financial caps. */
 export async function runRefresh(
   ctx: RefreshContext,
   season: number,
   fetchSeason: (season: number, includePlays: boolean) => Promise<SeasonInput>,
   options: RefreshOptions = {},
 ): Promise<Infer<typeof c.refreshResult>> {
-  const deadline = Date.now() + REFRESH_BUDGET_MS;
+  const deadline = Math.min(
+    options.deadline ?? Infinity,
+    Date.now() + REFRESH_BUDGET_MS,
+  );
   const checkDeadline = () => {
     if (Date.now() >= deadline) throw new Error("REFRESH_TIME_BUDGET_EXCEEDED");
   };
@@ -82,9 +103,14 @@ export async function runRefresh(
     },
   );
   checkDeadline();
-  const status = await ctx.runQuery(internal.nflverse.storage.status, {
-    season,
-  });
+  const status = options.readStatus
+    ? await options.readStatus()
+    : await ctx.runQuery(internal.nflverse.storage.status, { season });
+  if (
+    options.expectedBase !== undefined &&
+    status.active !== options.expectedBase
+  )
+    throw new Error("STALE_BASE");
   const old = new Map<string, string>();
   // Same content returns before inventory reads, any control writes, or domain writes.
   const noop = status.fingerprint === plan.fingerprint;
@@ -120,46 +146,44 @@ export async function runRefresh(
     // Reserve control writes/journals + index maintenance conservatively. Not billing.
     writeBytes: noop
       ? 0
-      : c.publicationWriteBytes(batches, plan.metadata, availableMetrics),
+      : c.publicationWriteBytes(batches, plan.metadata, availableMetrics) +
+        (options.publisher?.writeOverhead ?? 0) +
+        batches.length * (options.publisher?.batchWriteOverhead ?? 0),
     seasonPeakBytes: 0,
     globalPeakBytes: 0,
   };
   estimate.seasonPeakBytes = status.storedBytes + estimate.writeBytes;
   estimate.globalPeakBytes = status.globalBytes + estimate.writeBytes;
-  const budget = options.budget ?? c.DEFAULT_BUDGET;
-  const violations = noop ? [] : c.violations(estimate, budget);
   const result = {
     season,
     fingerprint: plan.fingerprint,
     estimate,
-    admitted: !violations.length,
-    violations,
+    // Compatibility fields only: estimates are observational, not financial gates.
+    admitted: true,
+    violations: [] as string[],
     playDetailRetained,
   };
   if (noop) return { ...result, generation: status.active, outcome: "noop" };
   if (options.dryRun)
     return { ...result, generation: null, outcome: "planned" };
-  if (violations.length)
-    throw new Error(`ADMISSION_BUDGET:${violations.join(",")}`);
   checkDeadline();
   // Batches now own the content. Do not retain a second full-plan reference graph
   // while serializing publication calls, and release each batch after transfer.
   plan.objects.length = 0;
   changed.length = 0;
-  const generation: Id<"footballGenerations"> = await ctx.runMutation(
-    internal.nflverse.storage.begin,
-    {
-      season,
-      base: status.active,
-      root: plan.root,
-      fingerprint: plan.fingerprint,
-      metadata: plan.metadata,
-      availableMetrics,
-      estimate,
-      budget,
-      cursorSecret: randomBytes(32).toString("hex"),
-    },
-  );
+  const beginArgs: BeginArgs = {
+    season,
+    base: status.active,
+    root: plan.root,
+    fingerprint: plan.fingerprint,
+    metadata: plan.metadata,
+    availableMetrics,
+    estimate,
+    cursorSecret: randomBytes(32).toString("hex"),
+  };
+  const generation: Id<"footballGenerations"> = options.publisher
+    ? await options.publisher.begin(beginArgs, batches.length)
+    : await ctx.runMutation(internal.nflverse.storage.begin, beginArgs);
   try {
     for (const [batch, data] of batches.entries()) {
       checkDeadline();
@@ -172,7 +196,9 @@ export async function runRefresh(
       data.retired = [];
     }
     checkDeadline();
-    await ctx.runMutation(internal.nflverse.storage.activate, { generation });
+    if (options.publisher) await options.publisher.activate(generation);
+    else
+      await ctx.runMutation(internal.nflverse.storage.activate, { generation });
     return { ...result, generation, outcome: "published" };
   } catch (error) {
     await ctx.runMutation(internal.nflverse.storage.fail, {

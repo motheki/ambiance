@@ -170,8 +170,23 @@ describe("source season projection", () => {
       [2, 3].map((sourceRowOrdinal) => ({
         gameId: G1,
         teamId: "12",
+        playerId: null,
         sourceRowOrdinal,
         sourcePlayerId: "0",
+        sourceDataset: "playerStats",
+        reasons: ["sentinel-player-id"],
+        sourceIdentity: {
+          season: "2024",
+          season_type: "REG",
+          week: "1",
+          game_id: G1,
+          team: "KC",
+          player_id: "0",
+          player_name: "",
+          player_display_name: "",
+          position: "",
+          headshot_url: "",
+        },
         metrics: weeklyMetrics(sentinel()),
       })),
     );
@@ -212,12 +227,16 @@ describe("source season projection", () => {
     expect(result.aggregates).toEqual([]);
     expect(result.statistics).toEqual({});
   });
-  test.each(["", "NA", "bad", "00", "0.0", "00-000001", "0s-00000001"])(
-    "does not quarantine unsupported weekly ID %j",
+  test.each(["bad", "00", "0.0", "00-000001", "0s-00000001"])(
+    "retains unsupported populated weekly ID %j without creating a player",
     (player_id) => {
-      expect(() => buildSeason(fixture({ playerStats: [sentinel({ player_id })] }))).toThrow(
-        /Invalid weekly player_id/,
-      );
+      const result = buildSeason(fixture({ playerStats: [sentinel({ player_id })] }));
+      expect(result.unattributed[0]).toMatchObject({
+        playerId: null,
+        sourcePlayerId: player_id,
+        reasons: ["invalid-player-id"],
+      });
+      expect(result.games[0].playerStats).toEqual([]);
     },
   );
   test.each([
@@ -245,10 +264,11 @@ describe("source season projection", () => {
     "college",
     "college_name",
     "status",
-  ])("does not quarantine a sentinel with nonempty %s", (key) => {
-    expect(() => buildSeason(fixture({ playerStats: [sentinel({ [key]: "present" })] }))).toThrow(
-      /Invalid weekly player_id/,
-    );
+  ])("retains a sentinel's nonempty %s without inferring a person", (key) => {
+    const result = buildSeason(fixture({ playerStats: [sentinel({ [key]: "present" })] }));
+    expect(result.unattributed[0].sourceIdentity[key]).toBe("present");
+    expect(result.unattributed[0].playerId).toBeNull();
+    expect(result.games[0].playerStats).toEqual([]);
   });
   test.each<SourceRow>([
     { game_id: "2024_02_BUF_KC" },
@@ -931,7 +951,7 @@ describe("source season projection", () => {
       ),
     ).toThrow(/Roster identity unavailable/);
   });
-  test("anonymous explicit-zero WEEK placeholders are counted, not invented players", () => {
+  test("blank-ID WEEK observations retain zeros, nulls and identity evidence privately", () => {
     const anonymous = {
       season: "2024",
       season_type: "REG",
@@ -945,21 +965,27 @@ describe("source season projection", () => {
       attempts: "0",
     };
     const output = buildSeason(fixture({ playerStats: [stat(), anonymous] }));
-    expect(output.excludedAnonymousStatRows).toBe(1);
+    expect(output.excludedAnonymousStatRows).toBe(0);
+    expect(output.unattributed).toHaveLength(1);
     expect(output.players).toHaveLength(1);
     expect(output.players[0].games).toBe(1);
-    const invalid: SourceRow[] = [
+    const incomplete: SourceRow[] = [
       { passing_yards: "1" },
       { passing_yards: "" },
       { player_name: "Unknown player" },
-      { player_id: "bad" },
       { source_record_id: "roster-" + "a".repeat(20) },
       { position: "QB" },
     ];
-    for (const extra of invalid) {
-      expect(() => buildSeason(fixture({ playerStats: [{ ...anonymous, ...extra }] }))).toThrow(
-        /Invalid weekly player_id/,
-      );
+    for (const extra of incomplete) {
+      const row = { ...anonymous, ...extra };
+      const result = buildSeason(fixture({ playerStats: [row] }));
+      expect(result.unattributed[0]).toMatchObject({
+        sourcePlayerId: null,
+        playerId: null,
+        reasons: ["missing-player-id"],
+        metrics: weeklyMetrics(row),
+      });
+      expect(result.games[0].playerStats).toEqual([]);
     }
   });
   test("0s native IDs remain distinct from 00 IDs through weekly observations", () => {

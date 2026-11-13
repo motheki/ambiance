@@ -1,6 +1,14 @@
 import { v } from "convex/values";
 import { query, type QueryCtx } from "./_generated/server";
-import { activeSeasons, snapshots, Snapshot, resolveId } from "./read";
+import {
+  activeSeason,
+  activeSeasons,
+  seasonCatalog,
+  snapshots,
+  Snapshot,
+  ReadBudget,
+  resolveId,
+} from "./read";
 import * as t from "./validators";
 import * as c from "./compact";
 import { compactName } from "../src/lib/convex-model";
@@ -13,20 +21,13 @@ import { searchOrder } from "./nflverse/compact_projection";
 const seasonArgs = { season: v.optional(v.number()) };
 async function selected(ctx: QueryCtx, requested?: number) {
   if (requested !== undefined) validateNflSeason(requested);
-  const refs = await activeSeasons(ctx),
-    readers = snapshots(ctx, refs);
-  return {
-    refs,
-    readers,
-    reader: readers.find(
-      (r) => r.ref.season === (requested ?? refs[0]?.season),
-    ),
-  };
+  const ref = await activeSeason(ctx, requested);
+  return ref ? new Snapshot(ctx, ref) : undefined;
 }
 export const seasons = query({
   args: {},
   returns: v.array(v.number()),
-  handler: async (ctx) => (await activeSeasons(ctx)).map((r) => r.season),
+  handler: async (ctx) => (await seasonCatalog(ctx)).map((r) => r.season),
 });
 export const sources = query({
   args: {},
@@ -56,7 +57,7 @@ export const teams = query({
   args: { season: v.number() },
   returns: v.array(t.team),
   handler: async (ctx, args) => {
-    const { reader } = await selected(ctx, args.season);
+    const reader = await selected(ctx, args.season);
     return reader ? (await reader.teams()).map((r) => r.team) : [];
   },
 });
@@ -65,7 +66,7 @@ export const team = query({
   returns: v.union(t.team, v.null()),
   handler: async (ctx, args) => {
     const id = footballTeamId(args.id),
-      { reader } = await selected(ctx, args.season);
+      reader = await selected(ctx, args.season);
     return (await reader?.team(id))?.team ?? null;
   },
 });
@@ -76,11 +77,11 @@ export const directory = query({
   },
   returns: v.union(t.directory, v.null()),
   handler: async (ctx, args) => {
-    const { refs, reader } = await selected(ctx, args.season);
+    const reader = await selected(ctx, args.season);
     if (!reader) return null;
     return {
       season: reader.ref.season,
-      seasons: refs.map((r) => r.season),
+      seasons: (await seasonCatalog(ctx)).map((r) => r.season),
       teams: (await reader.teams()).map((r) => r.team),
       games: args.kind === "games" ? await reader.games() : [],
       coverage: reader.ref.metadata.coverage,
@@ -92,13 +93,13 @@ export const dataset = query({
   args: seasonArgs,
   returns: v.union(t.dataset, v.null()),
   handler: async (ctx, args) => {
-    const { refs, reader } = await selected(ctx, args.season);
+    const reader = await selected(ctx, args.season);
     if (!reader) return null;
     return {
       schemaVersion: 1 as const,
       updatedAt: reader.ref.metadata.updatedAt,
       season: reader.ref.season,
-      seasons: refs.map((r) => r.season),
+      seasons: (await seasonCatalog(ctx)).map((r) => r.season),
       teams: (await reader.teams()).map((r) => r.team),
       games: await reader.games(),
       players: await reader.players(),
@@ -119,7 +120,7 @@ export const search = query({
   returns: t.searchResult,
   handler: async (ctx, args) => {
     const n = normalizePlayerSearch(args),
-      { reader } = await selected(ctx, n.season);
+      reader = await selected(ctx, n.season);
     if (!reader) return { players: [], total: 0, hasMore: false };
     let ids: string[], total: number;
     if (!n.query)
@@ -155,7 +156,9 @@ export const playerProfile = query({
   returns: v.union(t.playerProfile, v.null()),
   handler: async (ctx, args) => {
     footballId(args.id);
-    const { readers } = await selected(ctx, args.season);
+    if (args.season !== undefined) validateNflSeason(args.season);
+    // Profiles return season history and career totals, not just the selection.
+    const readers = snapshots(ctx, await activeSeasons(ctx));
     async function history(id: string) {
       const result = [];
       for (const reader of readers) {
@@ -229,8 +232,9 @@ export const teamProfile = query({
   args: { id: v.string(), ...seasonArgs },
   returns: v.union(t.teamProfile, v.null()),
   handler: async (ctx, args) => {
-    const id = footballTeamId(args.id),
-      { readers } = await selected(ctx, args.season),
+    const id = footballTeamId(args.id);
+    if (args.season !== undefined) validateNflSeason(args.season);
+    const readers = snapshots(ctx, await activeSeasons(ctx)),
       history = [];
     for (const reader of readers) {
       const row = await reader.team(id);
@@ -279,7 +283,18 @@ export const teamProfile = query({
 });
 async function findGame(ctx: QueryCtx, id: string) {
   footballId(id);
-  const readers = snapshots(ctx, await activeSeasons(ctx));
+  // Native game IDs carry their season. Only unresolved IDs/aliases need history.
+  // Share the content budget even when the direct lookup falls through to aliases.
+  const budget = new ReadBudget();
+  if (/^\d{4}_/.test(id)) {
+    const ref = await activeSeason(ctx, +id.slice(0, 4));
+    if (ref) {
+      const reader = new Snapshot(ctx, ref, budget);
+      const game = await reader.game(id);
+      if (game) return { reader, game };
+    }
+  }
+  const readers = snapshots(ctx, await activeSeasons(ctx), budget);
   async function lookup(id: string) {
     for (const reader of readers) {
       if (/^\d{4}_/.test(id) && +id.slice(0, 4) !== reader.ref.season) continue;

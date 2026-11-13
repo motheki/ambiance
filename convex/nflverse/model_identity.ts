@@ -2,9 +2,14 @@ import { footballTeamId } from "../../src/lib/football/ids";
 import type { SourceRow } from "./model";
 import { espnId, esbId, gsisId, gsisItId, pfrId, text } from "./model_values";
 
-export function teamId(value: string | undefined): string | null {
+export function teamId(value: string | undefined, season?: number): string | null {
   const abbr = text(value)?.toUpperCase();
   if (!abbr || ["FA", "UNK", "TOT", "2TM", "3TM", "4TM"].includes(abbr)) return null;
+  // Historical roster vocabulary is not the modern franchise crosswalk: LA and
+  // STL coexist in 1970, BAL predates the Ravens, and BUF predates the Bills.
+  // Keep source-season observations separate until an evidenced crosswalk exists.
+  if (season !== undefined && season < 1999)
+    return /^[A-Z0-9-]{1,3}$/.test(abbr) ? `historical-${season}-${abbr}` : null;
   try {
     return footballTeamId(abbr);
   } catch {
@@ -12,8 +17,9 @@ export function teamId(value: string | undefined): string | null {
   }
 }
 /** Match the shared question parser's franchise vocabulary, not a second ID scheme. */
-export function teamAbbreviation(value: string): string {
+export function teamAbbreviation(value: string, season?: number): string {
   const abbr = value.toUpperCase();
+  if (season !== undefined && season < 1999) return abbr;
   const aliases: Record<string, string> = {
     LAR: "LA",
     STL: "LA",

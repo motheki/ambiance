@@ -9,9 +9,13 @@
  */
 
 import type * as compact from "../compact.js";
+import type * as content_codec from "../content_codec.js";
+import type * as content_encoding from "../content_encoding.js";
 import type * as crons from "../crons.js";
 import type * as football from "../football.js";
 import type * as native from "../native.js";
+import type * as nflverse_bootstrap_proof from "../nflverse/bootstrap_proof.js";
+import type * as nflverse_checkpoint from "../nflverse/checkpoint.js";
 import type * as nflverse_compact_projection from "../nflverse/compact_projection.js";
 import type * as nflverse_documents from "../nflverse/documents.js";
 import type * as nflverse_model from "../nflverse/model.js";
@@ -21,7 +25,9 @@ import type * as nflverse_model_values from "../nflverse/model_values.js";
 import type * as nflverse_refresh from "../nflverse/refresh.js";
 import type * as nflverse_refresh_runner from "../nflverse/refresh_runner.js";
 import type * as nflverse_source from "../nflverse/source.js";
+import type * as nflverse_source_revision from "../nflverse/source_revision.js";
 import type * as nflverse_storage from "../nflverse/storage.js";
+import type * as player_bloom from "../player_bloom.js";
 import type * as questions from "../questions.js";
 import type * as read from "../read.js";
 import type * as validators from "../validators.js";
@@ -34,9 +40,13 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   compact: typeof compact;
+  content_codec: typeof content_codec;
+  content_encoding: typeof content_encoding;
   crons: typeof crons;
   football: typeof football;
   native: typeof native;
+  "nflverse/bootstrap_proof": typeof nflverse_bootstrap_proof;
+  "nflverse/checkpoint": typeof nflverse_checkpoint;
   "nflverse/compact_projection": typeof nflverse_compact_projection;
   "nflverse/documents": typeof nflverse_documents;
   "nflverse/model": typeof nflverse_model;
@@ -46,7 +56,9 @@ declare const fullApi: ApiFromModules<{
   "nflverse/refresh": typeof nflverse_refresh;
   "nflverse/refresh_runner": typeof nflverse_refresh_runner;
   "nflverse/source": typeof nflverse_source;
+  "nflverse/source_revision": typeof nflverse_source_revision;
   "nflverse/storage": typeof nflverse_storage;
+  player_bloom: typeof player_bloom;
   questions: typeof questions;
   read: typeof read;
   validators: typeof validators;

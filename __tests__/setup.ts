@@ -7,7 +7,11 @@ for (const key of ["NFL_LIVE_TEST", "ALLOW_DATABASE_WRITES"]) {
 }
 // Bun/dotenvx may load .env.local. Never hand real credentials or deployments to a test.
 for (const key of Object.keys(process.env)) {
-  if (/^(?:CONVEX_|NEXT_PUBLIC_CONVEX_|CRON_SECRET$|DOTENV_PRIVATE_KEY)/.test(key)) {
+  if (
+    /^(?:CONVEX_|NEXT_PUBLIC_CONVEX_|NFLVERSE_USAGE_DEPLOY_KEY$|NFLVERSE_DAILY_POLICY$|CRON_SECRET$|DOTENV_PRIVATE_KEY)/.test(
+      key,
+    )
+  ) {
     delete process.env[key];
   }
 }

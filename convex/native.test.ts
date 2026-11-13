@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { convexTest } from "convex-test";
 import schema from "./schema";
 import { api, internal } from "./_generated/api";
@@ -10,6 +10,7 @@ import {
 } from "./nflverse/model";
 import { compactProjection } from "./nflverse/compact_projection";
 import * as c from "./compact";
+import { unpackStoredContent } from "./content_codec";
 import { getFunctionName } from "convex/server";
 import { bytes } from "./native";
 import type { Id } from "./_generated/dataModel";
@@ -103,6 +104,11 @@ function inputWithSentinels(): SeasonInput {
   source.teamStats = [{ ...sentinel, passing_yards: "444", def_sacks: "7" }];
   return source;
 }
+// Drive scheduled mutations explicitly. convex-test models mutations as
+// inProgress unlike Convex's atomic pending/completed scheduler; real timer
+// races against manual GC/cancellation otherwise violate the mock's invariants.
+beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
+afterEach(() => vi.useRealTimers());
 const makeTest = () => convexTest(schema, modules);
 type Test = ReturnType<typeof makeTest>;
 function testContext(t: Test): Parameters<typeof runRefresh>[0] {
@@ -129,8 +135,14 @@ async function gc(t: Test, generation: Id<"footballGenerations">) {
   throw new Error("GC_DID_NOT_TERMINATE");
 }
 async function content(t: Test) {
-  return t.run((ctx) =>
+  const rows = await t.run((ctx) =>
     ctx.db.query("footballContent").withIndex("by_season_and_hash").take(30001),
+  );
+  return Promise.all(
+    rows.map(async (row) => ({
+      ...row,
+      data: await unpackStoredContent(row.data, row),
+    })),
   );
 }
 test("historical observation-local rosters remain browsable without cross-season name linking", async () => {
@@ -455,7 +467,6 @@ async function beginPlan(t: Test, source = input()) {
     metadata: plan.metadata,
     availableMetrics: [],
     estimate,
-    budget: c.DEFAULT_BUDGET,
     cursorSecret: "a".repeat(64),
   };
   const generation = await t.mutation(internal.nflverse.storage.begin, args);
@@ -645,12 +656,15 @@ test("private sentinel observations are compact and never leak into public aggre
   );
   expect(stored).toHaveLength(2);
   expect(stored.map((o) => o.key)).toEqual(
-    expect.arrayContaining(["unattributed/4", "unattributed/5"]),
+    expect.arrayContaining([
+      "unattributed/playerStats/4",
+      "unattributed/playerStats/5",
+    ]),
   );
   expect(await t.query(api.football.playerProfile, { id: "0" })).toBeNull();
 });
 
-test("dry-run admits or rejects without ANY writes; tiny per-season/global/write budgets fail closed", async () => {
+test("dry-run returns observational estimates without ANY writes or financial admission", async () => {
   const t = makeTest();
   const mutation = vi.fn(testContext(t).runMutation);
   const context = { ...testContext(t), runMutation: mutation };
@@ -663,23 +677,8 @@ test("dry-run admits or rejects without ANY writes; tiny per-season/global/write
     generation: null,
     admitted: true,
   });
-  for (const key of [
-    "seasonPeakBytes",
-    "globalPeakBytes",
-    "writeBytes",
-  ] as const) {
-    const budget = { ...c.DEFAULT_BUDGET, [key]: 0 };
-    const rejected = await runRefresh(context, 2024, async () => input(), {
-      ...options,
-      dryRun: true,
-      budget,
-    });
-    expect(rejected.admitted).toBe(false);
-    expect(rejected.violations).toContain(key);
-    await expect(
-      runRefresh(context, 2024, async () => input(), { ...options, budget }),
-    ).rejects.toThrow("ADMISSION_BUDGET");
-  }
+  expect(plan.violations).toEqual([]);
+  expect(plan.estimate.writeBytes).toBeGreaterThan(0);
   expect(mutation).not.toHaveBeenCalled();
   expect(await content(t)).toEqual([]);
   expect(
@@ -687,19 +686,13 @@ test("dry-run admits or rejects without ANY writes; tiny per-season/global/write
   ).toBeNull();
 });
 
-test("mutation rechecks global admission and stale base before writing control rows", async () => {
+test("mutation rechecks stale base before writing control rows", async () => {
   const t = makeTest(),
     { args, generation } = await beginPlan(t);
   await t.mutation(internal.nflverse.storage.fail, {
     generation,
     error: "test",
   });
-  await expect(
-    t.mutation(internal.nflverse.storage.begin, {
-      ...args,
-      budget: { ...c.DEFAULT_BUDGET, globalPeakBytes: 1 },
-    }),
-  ).rejects.toThrow("ADMISSION_BUDGET");
   expect(
     (await t.query(internal.nflverse.storage.status, { season: 2024 })).latest
       ?._id,
@@ -942,7 +935,7 @@ test("historical summary retention excludes PBP upstream, exposes unavailable de
   expect(seasonAssets(2023, false).some((a) => a.dataset === "plays")).toBe(
     false,
   );
-  for (const completedSeasons of [-1, 6, 1.5])
+  for (const completedSeasons of [-1, 1.5, Infinity])
     expect(() =>
       c.retainPlays(2023, { currentSeason: 2026, completedSeasons }),
     ).toThrow("INVALID_RETENTION");
@@ -978,7 +971,9 @@ test("native chunk byte bounds split large text and reject a single oversized pl
   ).toBe(true);
   source.plays![0].desc = "é".repeat(40_000);
   const t = makeTest();
-  await expect(publish(t, source)).rejects.toThrow("NATIVE_DOCUMENT_TOO_LARGE");
+  await expect(publish(t, source)).rejects.toThrow(
+    /NATIVE_DOCUMENT_TOO_LARGE|CONTENT_DECODE_LIMIT/,
+  );
   expect(await content(t)).toEqual([]);
 });
 
@@ -1623,29 +1618,24 @@ test("a correctly hashed manifest cannot misaddress an index shard or reference 
   }
 });
 
-test("Free admission reserves five copies and cannot be overridden above the global headroom ceiling", async () => {
+test("five-copy estimates are observational and do not reject large paid deployments", async () => {
   expect(c.estimatedBytes({ text: "é" })).toBe(5 * bytes({ text: "é" }) + 1024);
-  const t = makeTest(),
-    mutation = vi.fn(testContext(t).runMutation);
-  for (const globalPeakBytes of [
-    c.FREE_GLOBAL_BYTES + 1,
-    500_000_000,
-    900 * 1024 ** 2,
-  ]) {
-    await expect(
-      runRefresh(
-        { ...testContext(t), runMutation: mutation },
-        2024,
-        async () => input(),
-        {
-          ...options,
-          budget: { ...c.DEFAULT_BUDGET, globalPeakBytes },
-        },
-      ),
-    ).rejects.toThrow("INVALID_BUDGET");
+  for (const globalBytes of [350_000_001, 900_000_001, 2_000_000_000]) {
+    const t = makeTest();
+    const result = await runRefresh(testContext(t), 2024, async () => input(), {
+      ...options,
+      readStatus: async () => ({
+        active: null,
+        fingerprint: null,
+        storedBytes: globalBytes,
+        globalBytes,
+      }),
+    });
+    expect(result.outcome).toBe("published");
+    expect(result.admitted).toBe(true);
+    expect(result.violations).toEqual([]);
+    expect(result.estimate.globalPeakBytes).toBeGreaterThan(globalBytes);
   }
-  expect(mutation).not.toHaveBeenCalled();
-  expect(c.DEFAULT_BUDGET.globalPeakBytes).toBeLessThan(500_000_000);
 });
 
 test("control metadata cannot exceed the reserved control footprint before any write", async () => {

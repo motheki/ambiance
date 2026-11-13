@@ -8,9 +8,18 @@ import {
 } from "hyparquet";
 import { compressors } from "hyparquet-compressors";
 import type { SeasonInput, SourceRow } from "./model";
-
-const BASE = "https://github.com/nflverse/nflverse-data/releases/download/";
-const FILE_BYTES = 80 * 1024 * 1024;
+import * as c from "../compact";
+import {
+  SOURCE_BASE as BASE,
+  SOURCE_FILE_BYTES as FILE_BYTES,
+  SOURCE_VERSION,
+  strongEtag,
+  sameSource,
+  sourceResource,
+  validateSourceRevision,
+  type AssetRevision,
+  type SourceRevision,
+} from "./source_revision";
 const DECODED_BYTES = 96 * 1024 * 1024;
 const MAX_ROWS = 120_000;
 const bio = [
@@ -20,6 +29,10 @@ const bio = [
   "espn_id",
   "pfr_id",
   "full_name",
+  "first_name",
+  "last_name",
+  "name",
+  "source_record_id",
   "birth_date",
   "display_name",
   "player_name",
@@ -237,6 +250,75 @@ function allowed(url: string, redirect: boolean) {
   )
     throw new Error("UNEXPECTED_SOURCE_URL");
 }
+/** Header-only, cross-run source probe. Validators belong to asset bytes, never
+ * to the GitHub redirect or an expiring signed CDN URL. Unsupported HEAD/ETags
+ * fail closed instead of accidentally downloading a file or reporting a no-op. */
+export async function probeSeason(
+  season: number,
+  retention: c.Retention,
+  previous: SourceRevision | null,
+  fetcher: typeof fetch = fetch,
+  signal: AbortSignal = AbortSignal.timeout(90_000),
+): Promise<{ revision: SourceRevision; unchanged: boolean }> {
+  signal = AbortSignal.any([signal, AbortSignal.timeout(90_000)]);
+  const revision: SourceRevision = {
+    version: SOURCE_VERSION,
+    projectionVersion: c.PROJECTION_VERSION,
+    season,
+    retention,
+    assets: [],
+  };
+  for (const asset of seasonAssets(season, c.retainPlays(season, retention))) {
+    const url = `${BASE}${asset.path}.parquet`;
+    const old = previous?.assets.find((a) => a.url === url);
+    let target = url;
+    for (let redirects = 0; redirects <= 3; redirects++) {
+      signal.throwIfAborted();
+      allowed(target, redirects > 0);
+      // Never send a byte validator to the redirect resource itself.
+      const resource = sourceResource(target);
+      const conditional =
+        new URL(target).hostname === "release-assets.githubusercontent.com" &&
+        old &&
+        old.resource === resource &&
+        strongEtag(old.etag);
+      const response = await fetcher(target, {
+        method: "HEAD",
+        redirect: "manual",
+        credentials: "omit",
+        cache: "no-store",
+        signal,
+        headers: conditional ? { "If-None-Match": old.etag } : {},
+      });
+      await response.body?.cancel();
+      if ([301, 302, 303, 307, 308].includes(response.status)) {
+        const location = response.headers.get("location");
+        if (!location || redirects === 3)
+          throw new Error("SOURCE_REDIRECT_LIMIT");
+        target = new URL(location, target).href;
+        continue;
+      }
+      const etag = response.headers.get("etag");
+      if (!strongEtag(etag)) throw new Error("INVALID_SOURCE_VALIDATOR");
+      if (response.status === 304) {
+        if (!conditional || !old || etag !== old.etag)
+          throw new Error("INVALID_SOURCE_304");
+        revision.assets.push({ url, resource, etag, size: old.size });
+      } else {
+        if (response.status !== 200)
+          throw new Error(`SOURCE_HTTP_${response.status}`);
+        const size = Number(response.headers.get("content-length"));
+        if (!Number.isSafeInteger(size) || size < 12 || size > FILE_BYTES)
+          throw new Error("INVALID_SOURCE_SIZE");
+        revision.assets.push({ url, resource, etag, size });
+      }
+      break;
+    }
+  }
+  validateSourceRevision(revision);
+  return { revision, unchanged: sameSource(previous, revision) };
+}
+
 /** Bounded credential-free download. Redirects may only reach GitHub's release CDN. */
 export async function download(
   url: string,
@@ -310,11 +392,15 @@ async function readResponse(
 export async function rangeSource(
   url: string,
   fetcher: typeof fetch = fetch,
+  expected?: AssetRevision,
+  signal: AbortSignal = AbortSignal.timeout(90_000),
 ): Promise<AsyncBuffer> {
   allowed(url, false);
-  const signal = AbortSignal.timeout(90_000);
+  signal = AbortSignal.any([signal, AbortSignal.timeout(90_000)]);
+  if (expected && (expected.url !== url || !strongEtag(expected.etag)))
+    throw new Error("INVALID_SOURCE_REVISION");
   let target = url;
-  let etag: string | null = null;
+  let etag: string | null = expected?.etag ?? null;
   async function request(range: string) {
     for (let redirects = 0; redirects <= 3; redirects++) {
       const response = await fetcher(target, {
@@ -323,7 +409,13 @@ export async function rangeSource(
         signal,
         headers: { Range: range, ...(etag ? { "If-Match": etag } : {}) },
       });
-      if (![301, 302, 303, 307, 308].includes(response.status)) return response;
+      if (![301, 302, 303, 307, 308].includes(response.status)) {
+        if (expected && sourceResource(target) !== expected.resource) {
+          await response.body?.cancel();
+          throw new Error("SOURCE_REVISION_CHANGED");
+        }
+        return response;
+      }
       const location = response.headers.get("location");
       await response.body?.cancel();
       if (!location || redirects === 3)
@@ -335,12 +427,26 @@ export async function rangeSource(
   }
   // Azure's release CDN rejects suffix ranges; obtain size from an explicit range.
   const first = await request("bytes=0-3");
-  if (first.status === 200) return readResponse(first, FILE_BYTES);
+  if (first.status === 200) {
+    if (
+      expected &&
+      (first.headers.get("etag") !== expected.etag ||
+        Number(first.headers.get("content-length")) !== expected.size)
+    ) {
+      await first.body?.cancel();
+      throw new Error("SOURCE_REVISION_CHANGED");
+    }
+    return readResponse(first, FILE_BYTES);
+  }
   const match = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(
     first.headers.get("content-range") ?? "",
   );
   const size = Number(match?.[3]);
   etag = first.headers.get("etag");
+  if (expected && (etag !== expected.etag || size !== expected.size)) {
+    await first.body?.cancel();
+    throw new Error("SOURCE_REVISION_CHANGED");
+  }
   if (
     first.status !== 206 ||
     !match ||
@@ -539,8 +645,21 @@ export async function fetchSeason(
   season: number,
   fetcher: typeof fetch = fetch,
   includePlays = true,
+  revision?: SourceRevision,
+  signal?: AbortSignal,
 ): Promise<SeasonInput> {
   const assets = seasonAssets(season, includePlays);
+  if (revision) {
+    validateSourceRevision(revision);
+    if (
+      revision.season !== season ||
+      assets.length !== revision.assets.length ||
+      assets.some(
+        (a, i) => `${BASE}${a.path}.parquet` !== revision.assets[i].url,
+      )
+    )
+      throw new Error("SOURCE_REVISION_MISMATCH");
+  }
   const input: SeasonInput = {
     season,
     retrievedAt: new Date().toISOString(),
@@ -557,7 +676,12 @@ export async function fetchSeason(
   for (const asset of assets) {
     const url = `${BASE}${asset.path}.parquet`;
     const rows = await decodeAsset(
-      await rangeSource(url, fetcher),
+      await rangeSource(
+        url,
+        fetcher,
+        revision?.assets.find((a) => a.url === url),
+        signal,
+      ),
       asset,
       season,
     );

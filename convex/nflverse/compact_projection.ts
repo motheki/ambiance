@@ -2,6 +2,8 @@ import type { SeasonProjection } from "./model";
 import { compactName } from "../../src/lib/convex-model";
 import * as c from "../compact";
 import { bytes, digest } from "../native";
+import { estimatedStoredContentBytes } from "../content_codec";
+import { createPlayerBloom } from "../player_bloom";
 
 /** Typed deterministic content plan. Default is pure; the action may transfer
  * ownership with releaseInput to discard expanded DTO graphs as they are packed. */
@@ -14,7 +16,8 @@ export async function compactProjection(
   if (!p.players.length && !p.games.length)
     throw new Error("EMPTY_SEASON_PROJECTION");
   const objects: c.ContentObject[] = [];
-  let jsonBytes = 0;
+  let jsonBytes = 0,
+    nativeIndexBytes = 0;
   const keys = new Set<string>();
   // Immutable metric DTOs are shared by the production model. Preserve that
   // sharing in the compact plan instead of re-expanding one fact per appearance.
@@ -48,7 +51,7 @@ export async function compactProjection(
     const object = {
       key,
       data,
-      hash: await hash([c.PROJECTION_VERSION, key, data]),
+      hash: await c.contentHash(key, data),
     };
     const size = bytes(object);
     if (size + 512 > c.MAX_DOCUMENT_BYTES)
@@ -56,6 +59,7 @@ export async function compactProjection(
     // Content is immutable after insertion; reuse the validation measurement
     // instead of serializing the entire plan again just to sum its byte count.
     jsonBytes += size;
+    nativeIndexBytes += estimatedStoredContentBytes(object);
     objects.push(object);
     if (objects.length > 30_000) throw new Error("OBJECT_LIMIT");
     return object.hash;
@@ -93,9 +97,17 @@ export async function compactProjection(
     await add(key, { kind: "list", pages: hashes, count: items.length });
   }
   const details = new Map(p.details.map((d) => [d.playerId, d.detail]));
+  const detailBuckets = Array.from(
+    { length: c.DETAIL_SHARDS },
+    () => [] as Extract<c.Content, { kind: "player" }>[],
+  );
+  const detailIds = new Set<string>();
   for (const player of p.players) {
-    const detail = details.get(player.id)!;
-    await add(`p/${player.id}`, {
+    if (detailIds.has(player.id)) throw new Error("DUPLICATE_PLAYER_ID");
+    detailIds.add(player.id);
+    const detail = details.get(player.id);
+    if (!detail) throw new Error("MISSING_PLAYER_DETAIL");
+    detailBuckets[c.detailShard(player.id)].push({
       kind: "player",
       player: packPlayer(player),
       metrics: facts(detail.metrics),
@@ -103,6 +115,40 @@ export async function compactProjection(
     });
   }
   details.clear();
+  // Capture exactly the detail IDs before releaseInput clears p.players. Totals
+  // are projected from the same player set, so negatives can skip their pages too.
+  const playerBloom = createPlayerBloom(detailIds);
+  detailIds.clear();
+  // Stable ID-bit partitions, not ordinal pages. An insertion can only change
+  // its leaf and ancestor path; unrelated leaves retain their content addresses.
+  // Split decoded logical size, NEVER compressed size (no giant decoded docs).
+  async function detailPage(
+    key: string,
+    items: (typeof detailBuckets)[number],
+    depth = 0,
+  ): Promise<string> {
+    const data = { kind: "details" as const, items };
+    if (bytes(data) <= 48_000) return add(key, data);
+    if (depth >= c.MAX_DETAIL_DEPTH || items.length < 2)
+      throw new Error(`DETAIL_PARTITION_TOO_LARGE:${key}`);
+    const pages: (string | null)[] = [];
+    for (const bit of [0, 1]) {
+      const children = items.filter(
+        (row) => c.detailBranch(row.player.id, depth) === bit,
+      );
+      pages.push(
+        children.length
+          ? await detailPage(`${key}/${bit}`, children, depth + 1)
+          : null,
+      );
+    }
+    return add(key, { kind: "detailIndex", pages });
+  }
+  for (const [bucket, items] of detailBuckets.entries()) {
+    items.sort((a, b) => a.player.id.localeCompare(b.player.id));
+    if (items.length) await detailPage(`details/${bucket}`, items);
+    detailBuckets[bucket] = [];
+  }
   if (releaseInput) {
     p.details = [];
     p.names = [];
@@ -257,10 +303,10 @@ export async function compactProjection(
     if (aliases.length)
       await add(`aliases/${bucket}`, { kind: "aliases", items: aliases });
   }
-  // Private sentinel observations stay native and compact, never public totals.
-  // Use the same typed facts, keeping ordinal identity separate from real players.
+  // Private observations retain dataset + ordinal identity, never public totals.
+  // Player and team source arrays may contain the same ordinal; don't collide.
   for (const row of p.unattributed)
-    await add(`unattributed/${row.sourceRowOrdinal}`, {
+    await add(`unattributed/${row.sourceDataset}/${row.sourceRowOrdinal}`, {
       kind: "unattributed",
       ...row,
       metrics: facts(row.metrics),
@@ -359,6 +405,7 @@ export async function compactProjection(
     version: c.PROJECTION_VERSION,
     teamIds: p.teams.map((t) => t.team.id),
     pages: manifestPages,
+    playerBloom,
   });
   const metadata = {
     ...p.season,
@@ -381,7 +428,7 @@ export async function compactProjection(
     metadata,
     playDetailRetained,
     jsonBytes,
-    nativeIndexBytes: objects.reduce((n, o) => n + c.estimatedBytes(o), 0),
+    nativeIndexBytes,
   };
 }
 export function searchOrder(a: c.SearchItem, b: c.SearchItem) {
