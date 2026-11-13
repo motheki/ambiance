@@ -135,7 +135,22 @@ export const MAX_ROWS = 300_000;
 export const BATCH_ROWS = 400;
 export const BATCH_BYTES = 500_000;
 export const DOCUMENT_BYTES = 60_000;
-export const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
+export function bytes(value: unknown): number {
+  // Count JSON UTF-8 without allocating a second buffer for every planning/read
+  // budget check. JSON.stringify escapes lone surrogates (well-formed JSON).
+  const json = JSON.stringify(value);
+  let length = json.length;
+  for (let i = 0; i < json.length; i++) {
+    const code = json.charCodeAt(i);
+    if (code < 0x80) continue;
+    if (code < 0x800) length++;
+    else if (code >= 0xd800 && code <= 0xdbff) {
+      length += 2;
+      i++;
+    } else length += 2;
+  }
+  return length;
+}
 export function rowKey(row: NativeRow): string {
   switch (row.kind) {
     case "players":
@@ -164,7 +179,11 @@ export function rowKey(row: NativeRow): string {
         row.data.playerId,
       ]);
     case "aggregates":
-      return JSON.stringify([row.data.playerId, row.data.seasonType, row.data.scopeTeam]);
+      return JSON.stringify([
+        row.data.playerId,
+        row.data.seasonType,
+        row.data.scopeTeam,
+      ]);
     case "aliases":
       return JSON.stringify([row.data.kind, row.data.alias]);
   }
@@ -174,7 +193,9 @@ export async function digest(value: unknown): Promise<string> {
     "SHA-256",
     new TextEncoder().encode(JSON.stringify(value)),
   );
-  return Array.from(new Uint8Array(result), (n) => n.toString(16).padStart(2, "0")).join("");
+  return Array.from(new Uint8Array(result), (n) =>
+    n.toString(16).padStart(2, "0"),
+  ).join("");
 }
 export const tableFor = {
   players: "footballPlayers",

@@ -13,9 +13,11 @@ Missing statistics remain unknown, not zero. Regular season and postseason stay 
 
 ## Data flow
 
-Convex actions download public NFLverse Parquet using the same canonical source paths as nflreadpy. They decode selected columns in action memory, validate the football model and write native documents into a new generation for one season. Atomic activation replaces only that season; other seasons remain available. Public requests read Convex and never acquire source datasets.
+Convex actions download public NFLverse Parquet using the same canonical source paths as nflreadpy. They decode selected columns in bounded windows, validate the football model and build compact native documents. Stable content hashes skip unchanged publications and reuse unchanged records; only changed records and small manifests are written. Atomic publication changes one season at a time. There are no source archives or intermediate databases, and public requests never acquire source datasets.
 
-The daily Convex cron runs at **10:17 UTC**, refreshing the current football season (the previous calendar year during January and February). Historical seasons require explicit refreshes. Scores are snapshots, not live updates. Only the selected source families are supported; upstream availability and coverage vary by season.
+Game plays load in pages of at most 50. Detailed plays are retained for the current NFL season and two completed seasons by default; older seasons retain their other modeled statistics. Historical views use longer caches, with season-specific invalidation. Storage and monthly I/O admission checks bound operator imports; estimates are not billed usage or a guarantee of staying free.
+
+Automatic refresh remains **paused**. Authorized operators explicitly plan and admit each import before publishing; the default CLI mode is read-only. Scores are snapshots, not live updates. Only the selected source families are supported; upstream availability and coverage vary by season. Full historical population is not promised within the free tier.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the data contract and [scripts/CONVEX.md](scripts/CONVEX.md) for operations.
 
@@ -29,9 +31,9 @@ cp -n .env.example .env.local
 bun run dev
 ```
 
-Set `NEXT_PUBLIC_CONVEX_URL` in `.env.local` to the intended deployment. App reads need no admin key. Keep `CONVEX_DEPLOY_KEY` private and outside `NEXT_PUBLIC_*` variables.
+The default backend is **production `example-deployment-1`** in the `ambiance/ambiance` team/project. `.env.example` points the app and CLI at that deployment. App reads need no admin key. Keep `CONVEX_DEPLOY_KEY` private and outside `NEXT_PUBLIC_*` variables. Select a separate dev deployment before experimenting with backend writes.
 
-These changes have not been deployed or used to refresh a live deployment. After deploying the backend, refresh every desired season explicitly. Existing stored blobs are neither automatically migrated nor deleted. New deployments need their own season data.
+The compact production backend was deployed and **2026** populated in the verified 2026-11-13 pilot. Historical population remains paused. Deploy backend changes before publishing their frontend callers. Check current population and refresh failures with the status commands in [Convex operations](scripts/CONVEX.md); deployment alone does not populate data. Existing stored blobs are neither automatically migrated nor deleted. The compact schema requires an empty domain-data target or a separately planned migration; new deployments need their own season data.
 
 ## Verification
 

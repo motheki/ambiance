@@ -4,29 +4,34 @@ import { cacheLife, cacheTag } from "next/cache";
 import { createConvexNflStore } from "./convex-store";
 import { validateNflSeason } from "./nflread";
 import { footballTeamId } from "./football/ids";
-import type { NflTeam } from "./nfl-types";
+import {
+  footballCachePolicy,
+  footballCacheTags,
+} from "./football/cache-policy";
+import { missingAs, requireFootballResult } from "./football/cache-result";
 
 const store = createConvexNflStore();
-
-async function teams(season: number): Promise<NflTeam[]> {
+async function teams(season: number) {
   "use cache";
-  cacheLife({ stale: 60, revalidate: 300, expire: 900 });
-  cacheTag("football");
-  return store.getTeams(season);
+  cacheLife(footballCachePolicy(season));
+  cacheTag(...footballCacheTags(season));
+  const result = await store.getTeams(season);
+  return requireFootballResult(result.length ? result : null);
 }
 const requestTeams = cache(teams);
-
 export async function getNflTeams(season: number) {
-  return requestTeams(validateNflSeason(season));
+  return missingAs(requestTeams(validateNflSeason(season)), []);
 }
-
 async function team(id: string, season: number) {
   "use cache";
-  cacheLife({ stale: 60, revalidate: 300, expire: 900 });
-  cacheTag("football");
-  return store.getTeam(id, season);
+  cacheLife(footballCachePolicy(season));
+  cacheTag(...footballCacheTags(season));
+  return requireFootballResult(await store.getTeam(id, season));
 }
 const requestTeam = cache(team);
 export async function getNflTeam(id: string, season: number) {
-  return requestTeam(footballTeamId(id), validateNflSeason(season));
+  return missingAs(
+    requestTeam(footballTeamId(id), validateNflSeason(season)),
+    null,
+  );
 }

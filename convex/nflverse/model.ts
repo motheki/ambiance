@@ -23,16 +23,17 @@ import {
   teamAbbreviation,
   teamId,
   uniqueAliases,
-} from "./model-identity";
+} from "./model_identity";
 import {
   hasInputs,
+  cachedMetric,
   metric,
   passingRating,
-  playerTotals,
-  sumMetrics,
+  playerTotals as makePlayerTotals,
+  sumMetrics as makeSumMetrics,
   valueOf,
   weeklyMetrics,
-} from "./model-metrics";
+} from "./model_metrics";
 import {
   espnId,
   gameDate,
@@ -43,7 +44,7 @@ import {
   seasonType,
   text,
   typeNumber,
-} from "./model-values";
+} from "./model_values";
 
 export type SourceRow = Record<string, string>;
 /** Internal additive inputs. A rate is valid only when every appearance has its inputs. */
@@ -99,7 +100,12 @@ const compareGames = (a: NflGame, b: NflGame) =>
   a.date.localeCompare(b.date) || a.id.localeCompare(b.id);
 const comparePlayers = (a: NflPlayer, b: NflPlayer) =>
   a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
-function insertUnique<T>(map: Map<string, T>, key: string, value: T, label: string) {
+function insertUnique<T>(
+  map: Map<string, T>,
+  key: string,
+  value: T,
+  label: string,
+) {
   if (map.has(key)) throw new Error(`Duplicate ${label}: ${key}`);
   map.set(key, value);
 }
@@ -124,11 +130,47 @@ export function buildSeason(input: SeasonInput): SeasonProjection {
  * Mutates only this top-level container, never its arrays/rows. The runner passes
  * a shallow copy, so callers retaining the fetched input still see unchanged data.
  */
-export function consumeSeason(input: SeasonInput): SeasonProjection {
+export function consumeSeason(
+  input: SeasonInput,
+  options: { statistics?: boolean } = {},
+): SeasonProjection {
+  const iterator = projectSeason(input, options);
+  let next = iterator.next();
+  while (!next.done) next = iterator.next();
+  return next.value;
+}
+/** The action yields between bounded groups of players so released source rows
+ * can be reclaimed during modeling, not after a long synchronous phase. */
+export async function consumeSeasonAsync(
+  input: SeasonInput,
+  options: { statistics?: boolean },
+  pause: () => Promise<void>,
+): Promise<SeasonProjection> {
+  const iterator = projectSeason(input, options);
+  let next = iterator.next();
+  while (!next.done) {
+    await pause();
+    next = iterator.next();
+  }
+  return next.value;
+}
+function* projectSeason(
+  input: SeasonInput,
+  options: { statistics?: boolean },
+): Generator<void, SeasonProjection> {
+  let progress = 0;
   const year = input.season;
+  const makeMetric = options.statistics === false ? cachedMetric() : metric;
+  const readMetrics = (row: SourceRow, team = false) =>
+    weeklyMetrics(row, team, makeMetric);
+  const sumMetrics = (rows: FootballMetric[][]) =>
+    makeSumMetrics(rows, makeMetric);
+  const playerTotals = (player: NflPlayer, rows: FootballMetric[][]) =>
+    makePlayerTotals(player, rows, makeMetric);
   if (!Number.isInteger(year) || year < 1920 || year > 2200)
     throw new Error("Invalid projection season");
-  if (!Number.isFinite(Date.parse(input.retrievedAt))) throw new Error("Invalid retrieval time");
+  if (!Number.isFinite(Date.parse(input.retrievedAt)))
+    throw new Error("Invalid retrieval time");
   const sources = input.sources.map((source) => ({ ...source }));
   const inSeason = (row: SourceRow) =>
     text(row.season) === null || integer(row.season, "source season") === year;
@@ -143,16 +185,21 @@ export function consumeSeason(input: SeasonInput): SeasonProjection {
     const abbr = text(row.team_abbr)?.toUpperCase();
     if (abbr) insertUnique(teamRows, abbr, row, "team abbreviation");
   }
-  function observeTeam(raw: string | undefined, required = false): string | null {
+  function observeTeam(
+    raw: string | undefined,
+    required = false,
+  ): string | null {
     const id = teamId(raw);
     if (!id) {
-      if (required) throw new Error(`Missing or invalid team: ${raw ?? "missing"}`);
+      if (required)
+        throw new Error(`Missing or invalid team: ${raw ?? "missing"}`);
       return null;
     }
     if (!teams.has(id)) {
       const abbr = text(raw)!.toUpperCase();
       const row =
-        teamRows.get(abbr) ?? [...teamRows.values()].find((t) => teamId(t.team_abbr) === id);
+        teamRows.get(abbr) ??
+        [...teamRows.values()].find((t) => teamId(t.team_abbr) === id);
       teams.set(id, {
         id,
         name: text(row?.team_name) ?? `${abbr} (source team)`,
@@ -186,9 +233,14 @@ export function consumeSeason(input: SeasonInput): SeasonProjection {
     if (week < 1 || week > 30) throw new Error("Invalid schedule week");
     const homeTeam = observeTeam(row.home_team, true)!;
     const awayTeam = observeTeam(row.away_team, true)!;
-    if (homeTeam === awayTeam) throw new Error(`Schedule teams collide: ${native}`);
+    if (homeTeam === awayTeam)
+      throw new Error(`Schedule teams collide: ${native}`);
     const parts = native.split("_");
-    if (+parts[1] !== week || teamId(parts[2]) !== awayTeam || teamId(parts[3]) !== homeTeam)
+    if (
+      +parts[1] !== week ||
+      teamId(parts[2]) !== awayTeam ||
+      teamId(parts[3]) !== homeTeam
+    )
       throw new Error(`Schedule game_id disagrees with week/teams: ${native}`);
     const homeScore = number(row.home_score),
       awayScore = number(row.away_score);
@@ -218,10 +270,13 @@ export function consumeSeason(input: SeasonInput): SeasonProjection {
   function scheduled(row: SourceRow, team: string): NflGame {
     const id = text(row.game_id);
     const type = text(row.season_type) ?? text(row.game_type);
-    const week = text(row.week) === null ? null : integer(row.week, "weekly week");
+    const week =
+      text(row.week) === null ? null : integer(row.week, "weekly week");
     const matches = id
       ? [gameMap.get(id)].filter((g): g is NflGame => !!g)
-      : (scheduleIndex.get(`${seasonType(type ?? undefined)}/${week}/${team}`) ?? []);
+      : (scheduleIndex.get(
+          `${seasonType(type ?? undefined)}/${week}/${team}`,
+        ) ?? []);
     if (matches.length !== 1)
       throw new Error(
         `Missing or ambiguous schedule for weekly row: ${id ?? `${type}/${week}/${team}`}`,
@@ -234,7 +289,11 @@ export function consumeSeason(input: SeasonInput): SeasonProjection {
     )
       throw new Error(`Weekly identity disagrees with schedule: ${game.id}`);
     const opponent = text(row.opponent_team) ?? text(row.opponent);
-    if (opponent && teamId(opponent) !== (team === game.homeTeam ? game.awayTeam : game.homeTeam))
+    if (
+      opponent &&
+      teamId(opponent) !==
+        (team === game.homeTeam ? game.awayTeam : game.homeTeam)
+    )
       throw new Error(`Weekly opponent disagrees with schedule: ${game.id}`);
     return game;
   }
@@ -299,7 +358,7 @@ export function consumeSeason(input: SeasonInput): SeasonProjection {
         "college_name",
         "status",
       ].every((key) => text(row[key]) === null);
-      const metrics = weeklyMetrics(row);
+      const metrics = readMetrics(row);
       if (text(row.player_id) === "0" && anonymous) {
         unattributed.push({
           gameId: game.id,
@@ -323,7 +382,11 @@ export function consumeSeason(input: SeasonInput): SeasonProjection {
       }
       throw new Error("Invalid weekly player_id; requires native GSIS ID");
     }
-    claim(playerWeekly, `${game.seasonType}/${game.week}/${id}`, "player weekly identity");
+    claim(
+      playerWeekly,
+      `${game.seasonType}/${game.week}/${id}`,
+      "player weekly identity",
+    );
     claim(playerGames, `${game.id}/${id}`, "game player identity");
     if (!appearances.has(id)) appearances.set(id, []);
     // Decode on demand instead of retaining every full-category metric object
@@ -334,20 +397,26 @@ export function consumeSeason(input: SeasonInput): SeasonProjection {
       team,
       game,
       get metrics() {
-        return weeklyMetrics(row);
+        return readMetrics(row);
       },
     });
     member(id, team);
   }
   for (const row of input.players) {
     const id = identity.resolve(row);
-    if (!id || (!memberships.has(id) && number(row.last_season) !== year)) continue;
+    if (!id || (!memberships.has(id) && number(row.last_season) !== year))
+      continue;
     if (!bios.has(id)) bios.set(id, []);
     bios.get(id)!.push(row);
     // Global player metadata must not supply today's team/status to a past year.
-    member(id, number(row.last_season) === year ? observeTeam(row.latest_team) : null);
+    member(
+      id,
+      number(row.last_season) === year ? observeTeam(row.latest_team) : null,
+    );
   }
-  const playerAliases = identity.aliases.filter((a) => memberships.has(a.target));
+  const playerAliases = identity.aliases.filter((a) =>
+    memberships.has(a.target),
+  );
   // The all-history crosswalk is no longer needed once seasonal bios resolve.
   identity = null;
   input.players = [];
@@ -355,12 +424,15 @@ export function consumeSeason(input: SeasonInput): SeasonProjection {
   input.playerStats = [];
   playerWeekly.clear();
   playerGames.clear();
+  yield;
   for (const rows of appearances.values()) {
     rows.sort((a, b) => compareGames(a.game, b.game));
-    if (rows.length > 40) throw new Error("Player exceeds 40 seasonal appearances");
+    if (rows.length > 40)
+      throw new Error("Player exceeds 40 seasonal appearances");
   }
   const basePlayers = new Map<string, NflPlayer>();
   for (const id of [...memberships.keys()].sort()) {
+    if (++progress % 128 === 0) yield;
     const games = appearances.get(id) ?? [];
     const roster = [...(rosters.get(id) ?? [])].sort(
       (a, b) =>
@@ -368,10 +440,15 @@ export function consumeSeason(input: SeasonInput): SeasonProjection {
         (text(a.team) ?? "").localeCompare(text(b.team) ?? ""),
     );
     const directory = bios.get(id) ?? [];
-    const candidates = [...roster, ...[...games].reverse().map((a) => a.row), ...directory];
+    const candidates = [
+      ...roster,
+      ...[...games].reverse().map((a) => a.row),
+      ...directory,
+    ];
     const firstText = (...keys: string[]) => {
       for (const row of candidates)
-        for (const key of keys) if (text(row[key]) !== null) return text(row[key]);
+        for (const key of keys)
+          if (text(row[key]) !== null) return text(row[key]);
       return null;
     };
     const firstNumber = (key: string, valid: (n: number) => boolean) => {
@@ -393,17 +470,25 @@ export function consumeSeason(input: SeasonInput): SeasonProjection {
       last?.team ??
       (rosterTeams.size === 1 ? [...rosterTeams][0] : null) ??
       (directory.find((r) => number(r.last_season) === year)?.latest_team
-        ? teamId(directory.find((r) => number(r.last_season) === year)!.latest_team)
+        ? teamId(
+            directory.find((r) => number(r.last_season) === year)!.latest_team,
+          )
         : null);
-    const currentDirectory = directory.filter((r) => number(r.last_season) === year);
+    const currentDirectory = directory.filter(
+      (r) => number(r.last_season) === year,
+    );
     const seasonBio = [...roster, ...currentDirectory];
     const heightValue = firstNumber("height", (n) => n >= 48 && n <= 96);
     basePlayers.set(id, {
       id,
       season: year,
       name:
-        firstText("full_name", "player_display_name", "display_name", "player_name") ??
-        "Unknown player",
+        firstText(
+          "full_name",
+          "player_display_name",
+          "display_name",
+          "player_name",
+        ) ?? "Unknown player",
       position: firstText("position") ?? "UNK",
       team,
       jersey:
@@ -414,7 +499,8 @@ export function consumeSeason(input: SeasonInput): SeasonProjection {
       weight: firstNumber("weight", (n) => n > 0),
       college: firstText("college", "college_name"),
       headshot: firstText("headshot_url", "headshot"),
-      status: seasonBio.map((r) => text(r.status)).find((s) => s !== null) ?? null,
+      status:
+        seasonBio.map((r) => text(r.status)).find((s) => s !== null) ?? null,
       games: null,
       passingYards: null,
       passingTds: null,
@@ -469,8 +555,12 @@ export function consumeSeason(input: SeasonInput): SeasonProjection {
   for (const row of input.teamStats.filter(inSeason)) {
     const team = observeTeam(row.team, true)!;
     const game = scheduled(row, team);
-    claim(teamWeekly, `${game.seasonType}/${game.week}/${team}`, "team weekly identity");
-    const metrics = weeklyMetrics(row, true);
+    claim(
+      teamWeekly,
+      `${game.seasonType}/${game.week}/${team}`,
+      "team weekly identity",
+    );
+    const metrics = readMetrics(row, true);
     if (!teamAppearances.has(team)) teamAppearances.set(team, []);
     teamAppearances.get(team)!.push({ row, game, team, metrics });
     profiles.get(game.id)!.teamStats.push({ teamId: team, metrics });
@@ -486,7 +576,10 @@ export function consumeSeason(input: SeasonInput): SeasonProjection {
     const profile = id ? profiles.get(id) : undefined;
     // An all-season PBP file may include other years, but never orphan this year's plays.
     if (!profile) throw new Error(`Play has no schedule: ${id ?? "missing"}`);
-    if (text(row.season_type) && seasonType(row.season_type) !== profile.game.seasonType)
+    if (
+      text(row.season_type) &&
+      seasonType(row.season_type) !== profile.game.seasonType
+    )
       throw new Error(`Play season type disagrees with schedule: ${id}`);
     const playId = integer(row.play_id, "play_id");
     claim(playIds, `${id}/${playId}`, "play identity");
@@ -510,6 +603,8 @@ export function consumeSeason(input: SeasonInput): SeasonProjection {
   }
   input.plays = [];
   playIds.clear();
+  basePlayers.clear();
+  yield;
   for (const profile of profiles.values()) {
     profile.plays.sort((a, b) => +a.id - +b.id);
     profile.playerStats.sort(
@@ -522,7 +617,9 @@ export function consumeSeason(input: SeasonInput): SeasonProjection {
       throw new Error(`Game projection exceeds contract: ${profile.game.id}`);
   }
   const coverage: Coverage[] = ["PRE", "REG", "POST"].map((type) => {
-    const observed = [...profiles.values()].filter((p) => p.game.seasonType === type);
+    const observed = [...profiles.values()].filter(
+      (p) => p.game.seasonType === type,
+    );
     return {
       season: year,
       seasonType: typeNumber(type),
@@ -541,8 +638,11 @@ export function consumeSeason(input: SeasonInput): SeasonProjection {
   const details: SeasonProjection["details"] = [];
   const teamProfiles: TeamProfile[] = [];
   for (const player of players) {
+    if (++progress % 128 === 0) yield;
     const rows = appearances.get(player.id) ?? [];
-    const regular = rows.filter((a) => a.game.seasonType === "REG").map((a) => a.metrics);
+    const regular = rows
+      .filter((a) => a.game.seasonType === "REG")
+      .map((a) => a.metrics);
     const detail: PlayerDetailView = {
       metrics: relevantMetrics(
         [...sumMetrics(regular), ...passingRating(regular)],
@@ -554,8 +654,9 @@ export function consumeSeason(input: SeasonInput): SeasonProjection {
         season: year,
         // Reuse the immutable per-game metrics instead of retaining a second
         // decoded metric graph for every appearance in the season.
-        metrics: profiles.get(a.game.id)!.playerStats.find((s) => s.player.id === player.id)!
-          .metrics,
+        metrics: profiles
+          .get(a.game.id)!
+          .playerStats.find((s) => s.player.id === player.id)!.metrics,
       })),
       games: rows.map((a) => a.game),
       sources,
@@ -563,8 +664,12 @@ export function consumeSeason(input: SeasonInput): SeasonProjection {
     details.push({ playerId: player.id, detail });
   }
   for (const team of teams.values()) {
-    const teamGames = games.filter((g) => g.homeTeam === team.id || g.awayTeam === team.id);
-    const completed = teamGames.filter((g) => g.seasonType === "REG" && g.completed);
+    const teamGames = games.filter(
+      (g) => g.homeTeam === team.id || g.awayTeam === team.id,
+    );
+    const completed = teamGames.filter(
+      (g) => g.seasonType === "REG" && g.completed,
+    );
     const record: Record<string, number> = {
       games: completed.length,
       wins: 0,
@@ -578,7 +683,9 @@ export function consumeSeason(input: SeasonInput): SeasonProjection {
         game.homeTeam === team.id
           ? [game.homeScore!, game.awayScore!]
           : [game.awayScore!, game.homeScore!];
-      record[forTeam > against ? "wins" : forTeam < against ? "losses" : "ties"]++;
+      record[
+        forTeam > against ? "wins" : forTeam < against ? "losses" : "ties"
+      ]++;
       record.points_for += forTeam;
       record.points_against += against;
     }
@@ -601,7 +708,12 @@ export function consumeSeason(input: SeasonInput): SeasonProjection {
       games: teamGames,
       metrics: [
         ...Object.entries(record).map(([key, value]) =>
-          metric("record", key, completed.length ? value : null, key.replaceAll("_", " ")),
+          metric(
+            "record",
+            key,
+            completed.length ? value : null,
+            key.replaceAll("_", " "),
+          ),
         ),
         ...sumMetrics(
           (teamAppearances.get(team.id) ?? [])
@@ -615,11 +727,16 @@ export function consumeSeason(input: SeasonInput): SeasonProjection {
     teamProfiles.push(profile);
   }
 
+  teamAppearances.clear();
+  memberships.clear();
   const statistics: Record<string, StatisticRow[]> = {};
   const aggregates: PlayerAggregate[] = [];
-  for (const player of players)
+  for (const player of players) {
+    if (++progress % 128 === 0) yield;
     for (const type of ["REG", "POST"]) {
-      const observed = (appearances.get(player.id) ?? []).filter((a) => a.game.seasonType === type);
+      const observed = (appearances.get(player.id) ?? []).filter(
+        (a) => a.game.seasonType === type,
+      );
       if (!observed.length) continue;
       const scopes = [null, ...new Set(observed.map((a) => a.team))];
       for (const scope of scopes) {
@@ -635,9 +752,14 @@ export function consumeSeason(input: SeasonInput): SeasonProjection {
           games: weekly.length,
           metrics: totals,
           completeKeys: totals
-            .filter((m) => weekly.every((row) => valueOf(row, m.key, m.category) !== null))
+            .filter((m) =>
+              weekly.every((row) => valueOf(row, m.key, m.category) !== null),
+            )
             .map((m) => `${m.category}/${m.key}`),
         });
+        // Production derives query observations from compact canonical totals.
+        // Keep this compatibility expansion for pure model/source consumers only.
+        if (options.statistics === false) continue;
         for (const m of QUESTION_METRICS) {
           if (m.source === "enrichment") continue;
           let value = valueOf(totals, m.observedKey, m.category);
@@ -654,14 +776,19 @@ export function consumeSeason(input: SeasonInput): SeasonProjection {
             value = (value / denominator) * (m.multiplier ?? 1);
             qualified = denominator >= (m.minimumSamples ?? 1);
           }
-          if (!Number.isFinite(value)) throw new Error(`Non-finite statistic: ${m.key}`);
+          if (!Number.isFinite(value))
+            throw new Error(`Non-finite statistic: ${m.key}`);
           const key = statisticsKey(m.key, year, typeNumber(type), abbr);
           (statistics[key] ??= []).push({
             playerId: player.id,
             name: player.name,
             position: player.position,
             season: year,
-            team: abbr || (player.team ? (teams.get(player.team)?.abbreviation ?? null) : null),
+            team:
+              abbr ||
+              (player.team
+                ? (teams.get(player.team)?.abbreviation ?? null)
+                : null),
             value,
             perGame: value / weekly.length,
             qualified,
@@ -669,8 +796,14 @@ export function consumeSeason(input: SeasonInput): SeasonProjection {
         }
       }
     }
+    appearances.delete(player.id);
+  }
+  yield;
   for (const rows of Object.values(statistics))
-    rows.sort((a, b) => a.name.localeCompare(b.name) || a.playerId.localeCompare(b.playerId));
+    rows.sort(
+      (a, b) =>
+        a.name.localeCompare(b.name) || a.playerId.localeCompare(b.playerId),
+    );
   const names = players.map((player) => {
     const tokens = new Set([
       compactName(player.name),

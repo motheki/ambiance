@@ -1,17 +1,41 @@
 import "server-only";
 import { cache } from "react";
 import { cacheLife, cacheTag } from "next/cache";
-import { parseNflQuestion } from "./nfl-question-parser";
 import { answerConvexQuestion } from "./convex-store";
+import { normalizeQuestionInput } from "./football/question-input";
+import {
+  CROSS_SEASON_TAG,
+  footballCachePolicy,
+  footballCacheTags,
+  seasonTag,
+} from "./football/cache-policy";
+import { missingAs, requireFootballResult } from "./football/cache-result";
 
-const answer = answerConvexQuestion;
-async function cachedAnswer(question: string, season?: number) {
+async function cachedAnswer(input: ReturnType<typeof normalizeQuestionInput>) {
   "use cache";
-  cacheLife({ stale: 30, revalidate: 60, expire: 300 });
-  cacheTag("football");
-  return answer(question, season);
+  cacheTag(...footballCacheTags(input.season));
+  if (input.crossSeason) cacheTag(CROSS_SEASON_TAG);
+  const result = requireFootballResult(
+    await answerConvexQuestion(input.question, input.season),
+  );
+  requireFootballResult(
+    result.rows.length || result.matches?.length ? result : null,
+  );
+  cacheLife(
+    footballCachePolicy(
+      input.crossSeason || input.season === undefined
+        ? undefined
+        : result.season,
+    ),
+  );
+  cacheTag(seasonTag(result.season));
+  return result;
 }
-export const answerNflQuestion = cache(async (question: string, season?: number) => {
-  parseNflQuestion(question, season);
-  return cachedAnswer(question.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase(), season);
-});
+const requestAnswer = cache(cachedAnswer);
+export async function answerNflQuestion(question: string, season?: number) {
+  const input = normalizeQuestionInput(question, season);
+  const result = await missingAs(requestAnswer(input), null);
+  // Empty answers contain useful backend explanations. Re-read this rare negative
+  // result outside the cache rather than persist it or synthesize a different DTO.
+  return result ?? answerConvexQuestion(input.question, input.season);
+}

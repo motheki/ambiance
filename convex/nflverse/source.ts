@@ -1,6 +1,11 @@
 "use node";
 import { createHash } from "node:crypto";
-import { parquetMetadata, parquetReadObjects, parquetSchema } from "hyparquet";
+import {
+  parquetMetadata,
+  parquetRead,
+  parquetSchema,
+  type AsyncBuffer,
+} from "hyparquet";
 import { compressors } from "hyparquet-compressors";
 import type { SeasonInput, SourceRow } from "./model";
 
@@ -90,8 +95,12 @@ interface Asset {
   required: string[];
 }
 /** Same canonical paths and WEEK grain as nflreadpy; no alternate summary releases. */
-export function seasonAssets(season: number): Asset[] {
-  if (!Number.isInteger(season) || season < 1920 || season > new Date().getUTCFullYear())
+export function seasonAssets(season: number, includePlays = true): Asset[] {
+  if (
+    !Number.isInteger(season) ||
+    season < 1920 ||
+    season > new Date().getUTCFullYear()
+  )
     throw new Error("INVALID_SEASON");
   const weekly = [
     "season",
@@ -104,7 +113,7 @@ export function seasonAssets(season: number): Asset[] {
     "opponent",
     ...metrics,
   ];
-  return [
+  const assets: Asset[] = [
     {
       dataset: "teams",
       path: "teams/teams_colors_logos",
@@ -134,7 +143,15 @@ export function seasonAssets(season: number): Asset[] {
     {
       dataset: "schedules",
       path: "schedules/games",
-      required: ["season", "game_id", "game_type", "week", "home_team", "away_team", "gameday"],
+      required: [
+        "season",
+        "game_id",
+        "game_type",
+        "week",
+        "home_team",
+        "away_team",
+        "gameday",
+      ],
       columns: [
         "season",
         "game_id",
@@ -155,7 +172,20 @@ export function seasonAssets(season: number): Asset[] {
             dataset: "playerStats" as const,
             path: `stats_player/stats_player_week_${season}`,
             required: ["season", "season_type", "week", "player_id"],
-            columns: [...new Set([...weekly, ...bio, "player_id"])],
+            columns: [
+              ...new Set([
+                ...weekly,
+                ...bio,
+                "player_id",
+                // Identity evidence must survive projection even when it is not a
+                // display field: incomplete provider IDs must still fail closed.
+                "name",
+                "first_name",
+                "last_name",
+                "position_group",
+                "source_record_id",
+              ]),
+            ],
           },
           {
             dataset: "teamStats" as const,
@@ -188,6 +218,9 @@ export function seasonAssets(season: number): Asset[] {
         ]
       : []),
   ];
+  return includePlays
+    ? assets
+    : assets.filter((asset) => asset.dataset !== "plays");
 }
 function allowed(url: string, redirect: boolean) {
   const u = new URL(url);
@@ -205,7 +238,10 @@ function allowed(url: string, redirect: boolean) {
     throw new Error("UNEXPECTED_SOURCE_URL");
 }
 /** Bounded credential-free download. Redirects may only reach GitHub's release CDN. */
-export async function download(url: string, fetcher: typeof fetch = fetch): Promise<ArrayBuffer> {
+export async function download(
+  url: string,
+  fetcher: typeof fetch = fetch,
+): Promise<ArrayBuffer> {
   allowed(url, false);
   const signal = AbortSignal.timeout(90_000);
   let response: Response | undefined;
@@ -222,29 +258,44 @@ export async function download(url: string, fetcher: typeof fetch = fetch): Prom
     url = new URL(location, url).href;
     allowed(url, true);
   }
+  return readResponse(response, FILE_BYTES);
+}
+async function readResponse(
+  response: Response | undefined,
+  limit: number,
+): Promise<ArrayBuffer> {
   if (!response?.ok || !response.body) {
     await response?.body?.cancel();
     throw new Error(`SOURCE_HTTP_${response?.status ?? 0}`);
   }
   const length = Number(response.headers.get("content-length"));
-  if (!Number.isSafeInteger(length) || length < 0 || length > FILE_BYTES) {
+  if (!Number.isSafeInteger(length) || length < 0 || length > limit) {
     await response.body.cancel();
     throw new Error("SOURCE_TOO_LARGE");
   }
   const reader = response.body.getReader();
+  // Release each network chunk immediately when the bounded size is known; the
+  // old path retained a complete chunk list plus a second full-file copy.
+  const allocated = length ? new Uint8Array(length) : undefined;
   const chunks: Uint8Array[] = [];
   let bytes = 0;
   try {
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
-      if ((bytes += value.byteLength) > FILE_BYTES) throw new Error("SOURCE_TOO_LARGE");
-      chunks.push(value);
+      const offset = bytes;
+      if ((bytes += value.byteLength) > limit)
+        throw new Error("SOURCE_TOO_LARGE");
+      if (allocated) {
+        if (bytes > length) throw new Error("TRUNCATED_SOURCE");
+        allocated.set(value, offset);
+      } else chunks.push(value);
     }
   } finally {
     await reader.cancel();
   }
   if (length && bytes !== length) throw new Error("TRUNCATED_SOURCE");
+  if (allocated) return allocated.buffer;
   const file = new Uint8Array(bytes);
   let offset = 0;
   for (const chunk of chunks) {
@@ -253,30 +304,124 @@ export async function download(url: string, fetcher: typeof fetch = fetch): Prom
   }
   return file.buffer;
 }
+/** Selected-column HTTP ranges, pinned to one public release asset version.
+ * Only the 4-byte header and each requested bounded slice live in memory. Servers
+ * that ignore ranges retain the original bounded whole-file fallback. */
+export async function rangeSource(
+  url: string,
+  fetcher: typeof fetch = fetch,
+): Promise<AsyncBuffer> {
+  allowed(url, false);
+  const signal = AbortSignal.timeout(90_000);
+  let target = url;
+  let etag: string | null = null;
+  async function request(range: string) {
+    for (let redirects = 0; redirects <= 3; redirects++) {
+      const response = await fetcher(target, {
+        redirect: "manual",
+        credentials: "omit",
+        signal,
+        headers: { Range: range, ...(etag ? { "If-Match": etag } : {}) },
+      });
+      if (![301, 302, 303, 307, 308].includes(response.status)) return response;
+      const location = response.headers.get("location");
+      await response.body?.cancel();
+      if (!location || redirects === 3)
+        throw new Error("SOURCE_REDIRECT_LIMIT");
+      target = new URL(location, target).href;
+      allowed(target, true);
+    }
+    throw new Error("SOURCE_REDIRECT_LIMIT");
+  }
+  // Azure's release CDN rejects suffix ranges; obtain size from an explicit range.
+  const first = await request("bytes=0-3");
+  if (first.status === 200) return readResponse(first, FILE_BYTES);
+  const match = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(
+    first.headers.get("content-range") ?? "",
+  );
+  const size = Number(match?.[3]);
+  etag = first.headers.get("etag");
+  if (
+    first.status !== 206 ||
+    !match ||
+    !Number.isSafeInteger(size) ||
+    size < 12 ||
+    size > FILE_BYTES ||
+    Number(match[1]) !== 0 ||
+    Number(match[2]) !== 3 ||
+    !etag ||
+    etag.startsWith("W/")
+  ) {
+    await first.body?.cancel();
+    throw new Error("INVALID_SOURCE_RANGE");
+  }
+  const header = await readResponse(first, 4);
+  if (header.byteLength !== 4) throw new Error("TRUNCATED_SOURCE");
+  let transferred = 4;
+  return {
+    byteLength: size,
+    async slice(start, end = size) {
+      if (
+        !Number.isSafeInteger(start) ||
+        !Number.isSafeInteger(end) ||
+        start < 0 ||
+        end < start ||
+        end > size
+      )
+        throw new Error("INVALID_SOURCE_RANGE");
+      if (start === end) return new ArrayBuffer(0);
+      if (start === 0 && end === 4) return header;
+      if ((transferred += end - start) > 2 * FILE_BYTES)
+        throw new Error("SOURCE_TRANSFER_LIMIT");
+      const response = await request(`bytes=${start}-${end - 1}`);
+      if (
+        response.status !== 206 ||
+        response.headers.get("etag") !== etag ||
+        response.headers.get("content-range") !==
+          `bytes ${start}-${end - 1}/${size}`
+      ) {
+        await response.body?.cancel();
+        throw new Error("SOURCE_RANGE_CHANGED");
+      }
+      const bytes = await readResponse(response, end - start);
+      if (bytes.byteLength !== end - start) throw new Error("TRUNCATED_SOURCE");
+      return bytes;
+    },
+  };
+}
 function sourceValue(value: unknown): string {
   if (value === null || value === undefined) return "";
   if (value instanceof Date) return value.toISOString().slice(0, 10);
-  if (typeof value === "string" || typeof value === "bigint") return String(value);
-  if (typeof value === "number") return Number.isFinite(value) ? String(value) : "";
+  if (typeof value === "string" || typeof value === "bigint")
+    return String(value);
+  if (typeof value === "number")
+    return Number.isFinite(value) ? String(value) : "";
   if (typeof value === "boolean") return value ? "1" : "0";
   throw new Error("UNEXPECTED_SOURCE_VALUE");
 }
 export async function decodeAsset(
-  file: ArrayBuffer,
+  file: AsyncBuffer,
   asset: Asset,
   season: number,
 ): Promise<SourceRow[]> {
-  if (file.byteLength < 12 || file.byteLength > FILE_BYTES) throw new Error("INVALID_SOURCE_SIZE");
-  const footerBytes = new DataView(file).getUint32(file.byteLength - 8, true);
-  if (footerBytes > 4 * 1024 * 1024) throw new Error("SOURCE_METADATA_TOO_LARGE");
-  const metadata = parquetMetadata(file);
+  if (file.byteLength < 12 || file.byteLength > FILE_BYTES)
+    throw new Error("INVALID_SOURCE_SIZE");
+  const footer = await file.slice(file.byteLength - 8, file.byteLength);
+  const footerBytes = new DataView(footer).getUint32(0, true);
+  if (footerBytes > 4 * 1024 * 1024 || footerBytes > file.byteLength - 8)
+    throw new Error("SOURCE_METADATA_TOO_LARGE");
+  const metadata = parquetMetadata(
+    await file.slice(file.byteLength - footerBytes - 8, file.byteLength),
+  );
   if (
     metadata.num_rows < 0n ||
     metadata.num_rows > BigInt(MAX_ROWS) ||
     metadata.schema.length > 1024
   )
     throw new Error("SOURCE_ROW_LIMIT");
-  const names = new Set(parquetSchema(metadata).children.map((c) => c.element.name));
+  const names = new Set(
+    parquetSchema(metadata).children.map((c) => c.element.name),
+  );
   if (asset.required.some((c) => !names.has(c)))
     throw new Error(`SOURCE_SCHEMA_CHANGED:${asset.dataset}`);
   const columns = asset.columns.filter((c) => names.has(c));
@@ -284,52 +429,107 @@ export async function decodeAsset(
   for (const group of metadata.row_groups) {
     for (const column of group.columns) {
       const m = column.meta_data;
-      if (m && columns.includes(m.path_in_schema[0])) expanded += Number(m.total_uncompressed_size);
+      if (m && columns.includes(m.path_in_schema[0]))
+        expanded += Number(m.total_uncompressed_size);
     }
   }
-  if (!Number.isSafeInteger(expanded) || expanded < 0 || expanded > DECODED_BYTES)
+  if (
+    !Number.isSafeInteger(expanded) ||
+    expanded < 0 ||
+    expanded > DECODED_BYTES
+  )
     throw new Error("SOURCE_EXPANSION_LIMIT");
-  const decoded: Record<string, unknown>[] = await parquetReadObjects({
-    file,
-    metadata,
-    columns,
-    compressors,
-  });
-  if (decoded.length !== Number(metadata.num_rows)) throw new Error("SOURCE_COUNT_MISMATCH");
   const rows: SourceRow[] = [];
   const occurrences = new Map<string, number>();
   let bytes = 0;
-  for (const row of decoded) {
-    const native = Object.fromEntries(
-      Object.entries(row).map(([key, value]) => [key, sourceValue(value)]),
-    );
-    if (native.season && Number(native.season) !== season) {
-      if (asset.dataset === "schedules") continue;
-      throw new Error(`SOURCE_SEASON_MISMATCH:${asset.dataset}`);
-    }
+  // Consume column chunks directly: parquetReadObjects also assembles a wide
+  // dictionary-mode object per row, then used to duplicate it during normalization.
+  // Read each group once, one selected column at a time. Artificial row windows
+  // repeatedly decode overlapping dictionary/data pages; parallel columns retain
+  // all their decompressed buffers together. Neither is needed for flat sources.
+  const shape = columns.map((name) => [name, ""]);
+  let rowStart = 0;
+  for (const group of metadata.row_groups) {
+    const rowEnd = rowStart + Number(group.num_rows);
     if (
-      asset.dataset === "rosters" &&
-      ["gsis_id", "gsis_it_id", "esb_id", "espn_id", "pfr_id"].every(
-        (key) => !native[key]?.trim() || /^(?:NA|N\/A|NULL|NaN|\\N)$/i.test(native[key].trim()),
-      )
-    ) {
-      // Identify this source observation, not a person inferred from a name.
-      // Full row + duplicate occurrence keeps same-name people separate; the
-      // season-specific asset path deliberately prevents cross-year linking.
-      const record = JSON.stringify(Object.entries(native).sort(([a], [b]) => a.localeCompare(b)));
-      const occurrence = occurrences.get(record) ?? 0;
-      occurrences.set(record, occurrence + 1);
-      native.source_record_id =
-        "roster-" +
-        createHash("sha256")
-          .update(JSON.stringify([asset.path, record, occurrence]))
-          .digest("hex")
-          .slice(0, 20);
+      !Number.isSafeInteger(rowEnd) ||
+      rowEnd < rowStart ||
+      rowEnd > Number(metadata.num_rows)
+    )
+      throw new Error("SOURCE_COUNT_MISMATCH");
+    const decoded = Array.from(
+      { length: rowEnd - rowStart },
+      () => Object.fromEntries(shape) as SourceRow,
+    );
+    const counts = new Map(columns.map((name) => [name, 0]));
+    // Hyparquet does not await callback exceptions; capture and rethrow after its
+    // column promises settle, rather than leaking an unhandled rejection.
+    let decodeError: unknown;
+    for (const column of columns) {
+      await parquetRead({
+        file,
+        metadata,
+        columns: [column],
+        compressors,
+        rowStart,
+        rowEnd,
+        onChunk: ({ columnName, columnData, rowStart: start, rowEnd: end }) => {
+          try {
+            const first = Math.max(start, rowStart),
+              last = Math.min(end, rowEnd);
+            for (let row = first; row < last; row++)
+              decoded[row - rowStart][columnName] = sourceValue(
+                columnData[row - start],
+              );
+            counts.set(
+              columnName,
+              (counts.get(columnName) ?? 0) + Math.max(0, last - first),
+            );
+          } catch (error) {
+            decodeError = error;
+          }
+        },
+      });
     }
-    if ((bytes += Buffer.byteLength(JSON.stringify(native))) > DECODED_BYTES)
-      throw new Error("SOURCE_EXPANSION_LIMIT");
-    rows.push(native);
+    if (decodeError) throw decodeError;
+    if ([...counts.values()].some((count) => count !== decoded.length))
+      throw new Error("SOURCE_COUNT_MISMATCH");
+    for (const native of decoded) {
+      if (native.season && Number(native.season) !== season) {
+        if (asset.dataset === "schedules") continue;
+        throw new Error(`SOURCE_SEASON_MISMATCH:${asset.dataset}`);
+      }
+      if (
+        asset.dataset === "rosters" &&
+        ["gsis_id", "gsis_it_id", "esb_id", "espn_id", "pfr_id"].every(
+          (key) =>
+            !native[key]?.trim() ||
+            /^(?:NA|N\/A|NULL|NaN|\\N)$/i.test(native[key].trim()),
+        )
+      ) {
+        // Identify this source observation, not a person inferred from a name.
+        // Full row + duplicate occurrence keeps same-name people separate; the
+        // season-specific asset path deliberately prevents cross-year linking.
+        const record = JSON.stringify(
+          Object.entries(native).sort(([a], [b]) => a.localeCompare(b)),
+        );
+        const occurrence = occurrences.get(record) ?? 0;
+        occurrences.set(record, occurrence + 1);
+        native.source_record_id =
+          "roster-" +
+          createHash("sha256")
+            .update(JSON.stringify([asset.path, record, occurrence]))
+            .digest("hex")
+            .slice(0, 20);
+      }
+      if ((bytes += Buffer.byteLength(JSON.stringify(native))) > DECODED_BYTES)
+        throw new Error("SOURCE_EXPANSION_LIMIT");
+      rows.push(native);
+    }
+    rowStart = rowEnd;
   }
+  if (rowStart !== Number(metadata.num_rows))
+    throw new Error("SOURCE_COUNT_MISMATCH");
   if (["teams", "players", "rosters"].includes(asset.dataset) && !rows.length)
     throw new Error(`EMPTY_SOURCE:${asset.dataset}`);
   return rows;
@@ -338,8 +538,9 @@ export async function decodeAsset(
 export async function fetchSeason(
   season: number,
   fetcher: typeof fetch = fetch,
+  includePlays = true,
 ): Promise<SeasonInput> {
-  const assets = seasonAssets(season);
+  const assets = seasonAssets(season, includePlays);
   const input: SeasonInput = {
     season,
     retrievedAt: new Date().toISOString(),
@@ -355,7 +556,11 @@ export async function fetchSeason(
   // Sequential decoding bounds peak memory, especially for wide play-by-play files.
   for (const asset of assets) {
     const url = `${BASE}${asset.path}.parquet`;
-    const rows = await decodeAsset(await download(url, fetcher), asset, season);
+    const rows = await decodeAsset(
+      await rangeSource(url, fetcher),
+      asset,
+      season,
+    );
     input[asset.dataset] = rows;
     input.sources.push({
       name: `NFLverse · ${asset.dataset}`,

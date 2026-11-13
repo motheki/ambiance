@@ -103,7 +103,13 @@ export interface FootballMetric {
 export interface Coverage {
   season: number;
   seasonType: number;
-  status: "indexed" | "partial" | "complete" | "empty" | "unsupported" | "unavailable";
+  status:
+    | "indexed"
+    | "partial"
+    | "complete"
+    | "empty"
+    | "unsupported"
+    | "unavailable";
   expectedGames: number | null;
   importedGames: number;
   gamesWithBoxscore: number;
@@ -158,7 +164,21 @@ export interface GameProfile {
     clock: string | null;
     scoringPlay: boolean;
   }[];
+  /** Play records in this snapshot; zero when detail is omitted, not proof no plays occurred. */
+  playCount?: number;
+  playDetailAvailable?: boolean;
+  nextPlayCursor?: string | null;
   sources: NflSource[];
+}
+export interface GamePlaysInput {
+  id: string;
+  cursor?: string;
+  limit?: number;
+}
+export interface GamePlaysPage {
+  plays: GameProfile["plays"];
+  nextCursor: string | null;
+  available: boolean;
 }
 export interface PlayerSearchInput {
   query: string;
