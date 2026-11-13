@@ -18,7 +18,7 @@ bunx convex deploy --env-file .env.local --typecheck enable
 
 Verify the announced project/reference and URL before accepting. Deploying code does not populate data. The compact schema assumes no active older domain generation; a populated older deployment needs a separate migration. Existing stored blobs are neither read, migrated nor deleted automatically.
 
-Vercel project `ambiance` deploys production from GitHub `master`. Production and Preview public Convex URLs point to the target above; preview app reads are read-only. Website builds run Next.js, not backend deployment or ingestion. Keep credentials out of public variables and commits. Different backend code must be deployed before its frontend callers.
+Vercel project `ambiance` deploys production from GitHub `master`. Production and Preview public Convex URLs point to the target above; preview app reads are read-only. `vercel.json` explicitly runs `bun run build`, not backend deployment or ingestion. Do not wrap the website build in `convex deploy`: an old integration key can override the public URLs and target a different database. Keep credentials out of public variables and commits. Different backend code must be deployed before its frontend callers.
 
 ## Verified pilot
 
