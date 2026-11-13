@@ -1,6 +1,8 @@
 import { v, type Infer } from "convex/values";
 import * as t from "./validators";
 import { bytes, digest } from "./native";
+import { logicalJSON, nativeBytes, packedContent } from "./content_encoding";
+import { estimatedStoredContentBytes } from "./content_codec";
 import { metric } from "./nflverse/model_metrics";
 import type { FootballMetric, NflPlayer } from "../src/lib/nfl-types";
 import {
@@ -9,14 +11,17 @@ import {
 } from "../src/lib/nfl-question-catalog";
 
 // Bump when projection/catalog semantics change. Retrieval receipts are not content.
-export const PROJECTION_VERSION = 2;
+export const PROJECTION_VERSION = 3;
+export const readableProjection = (version: number) =>
+  version === 2 || version === 3;
+export const DETAIL_SHARDS = 32;
+export const MAX_DETAIL_DEPTH = 12; // <=16 native reads for a cold player lookup
 export const SHARDS = 128;
 export const MAX_DOCUMENT_BYTES = 60_000; // includes our envelope; reserve for Convex system fields
 export const MAX_BATCH_BYTES = 400_000;
 export const MAX_BATCH_OBJECTS = 64; // bounds both domain batches and native GC journals
 export const CONTROL_BYTES = 256_000; // bounded per-run metadata, pointer + index copies
 export const BATCH_CONTROL_BYTES = 8192;
-export const FREE_GLOBAL_BYTES = 350_000_000; // headroom below the 500,000,000-byte Free allowance
 export const MAX_BATCH_REFERENCES = 128; // <=8 MiB worst-case child payload reads
 const categories = [
   "passing",
@@ -105,12 +110,18 @@ export const searchItem = v.object({
   production: v.number(),
 });
 export const entry = v.object({ key: v.string(), hash: v.string() });
+export const playerDetail = v.object({
+  kind: v.literal("player"),
+  player: compactPlayer,
+  metrics: v.array(fact),
+  gameIds: v.array(v.string()),
+});
 export const data = v.union(
+  playerDetail,
+  v.object({ kind: v.literal("details"), items: v.array(playerDetail) }),
   v.object({
-    kind: v.literal("player"),
-    player: compactPlayer,
-    metrics: v.array(fact),
-    gameIds: v.array(v.string()),
+    kind: v.literal("detailIndex"),
+    pages: v.array(v.union(v.string(), v.null())),
   }),
   v.object({
     kind: v.literal("team"),
@@ -176,9 +187,26 @@ export const data = v.union(
   v.object({
     kind: v.literal("unattributed"),
     gameId: v.string(),
-    teamId: v.string(),
+    teamId: v.union(v.string(), v.null()),
     sourceRowOrdinal: v.number(),
-    sourcePlayerId: v.literal("0"),
+    sourcePlayerId: v.union(v.string(), v.null()),
+    // Optional only for existing plain projection-2 sentinel observations.
+    playerId: v.optional(v.union(v.string(), v.null())),
+    sourceDataset: v.optional(
+      v.union(v.literal("playerStats"), v.literal("teamStats")),
+    ),
+    reasons: v.optional(
+      v.array(
+        v.union(
+          v.literal("missing-player-id"),
+          v.literal("sentinel-player-id"),
+          v.literal("invalid-player-id"),
+          v.literal("team-player"),
+          v.literal("missing-team"),
+        ),
+      ),
+    ),
+    sourceIdentity: v.optional(v.record(v.string(), v.string())),
     metrics: v.array(fact),
   }),
   v.object({
@@ -193,8 +221,13 @@ export const data = v.union(
     version: v.number(),
     teamIds: v.array(v.string()),
     pages: v.array(v.union(v.string(), v.null())),
+    // Optional for plain v2 and early v3 snapshots. Only v3 readers trust this hint.
+    playerBloom: v.optional(v.string()),
   }),
 );
+// Logical mutation transport stays typed and uncompressed. Schema stores this
+// union so existing plain projection-2 snapshots remain valid during rollout.
+export const storedData = v.union(data, packedContent);
 export const object = v.object({ key: v.string(), hash: v.string(), data });
 export type Content = Infer<typeof data>;
 export type ContentObject = Infer<typeof object>;
@@ -262,11 +295,18 @@ export function appearancePlayer(
     rating: null,
   };
 }
-export function shard(key: string): number {
+function idHash(key: string): number {
   let hash = 2166136261;
   for (let i = 0; i < key.length; i++)
     hash = Math.imul(hash ^ key.charCodeAt(i), 16777619);
-  return (hash >>> 0) % SHARDS;
+  return hash >>> 0;
+}
+export const shard = (key: string): number => idHash(key) % SHARDS;
+export const detailShard = (id: string): number => idHash(id) % DETAIL_SHARDS;
+export function detailBranch(id: string, depth: number): number {
+  if (!Number.isInteger(depth) || depth < 0 || depth >= MAX_DETAIL_DEPTH)
+    throw new Error("DETAIL_DEPTH_LIMIT");
+  return (idHash(id) >>> (5 + depth)) & 1;
 }
 // Canonical ordering, not insertion order. Deliberately explicit timestamp omission:
 // event dates/clocks are semantic and must never be removed.
@@ -360,13 +400,27 @@ export function canonicalJSON(
   if (result === undefined) throw new Error("UNSERIALIZABLE_CONTENT");
   return result;
 }
-export const contentHash = (key: string, data: Content) =>
-  digest(canonical([PROJECTION_VERSION, key, data]));
+export async function contentHash(
+  key: string,
+  data: Content,
+  version = PROJECTION_VERSION,
+) {
+  if (version === 2) return digest(canonical([2, key, data]));
+  if (version !== 3) throw new Error("UNSUPPORTED_PROJECTION");
+  const result = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(logicalJSON([version, key, data])),
+  );
+  return Array.from(new Uint8Array(result), (n) =>
+    n.toString(16).padStart(2, "0"),
+  ).join("");
+}
 export function estimatedBytes(value: unknown): number {
   // Conservative planning units, NOT measured Convex storage or billing. Reserve
   // five full copies: document, two explicit indexes, two built-in indexes, plus
   // native/system-field overhead. Also over-reserves tables with fewer indexes.
-  return bytes(value) * 5 + 1024;
+  // Count native ArrayBuffer bytes, not JSON.stringify(ArrayBuffer)'s empty {}.
+  return nativeBytes(value) * 5 + 1024;
 }
 export function children(d: Content): string[] {
   switch (d.kind) {
@@ -379,6 +433,7 @@ export function children(d: Content): string[] {
     case "index":
       return d.entries.map((e) => e.hash);
     case "manifest":
+    case "detailIndex":
       return d.pages.filter((x): x is string => x !== null);
     default:
       return [];
@@ -456,7 +511,7 @@ export function publicationWriteBytes(
     batches.reduce(
       (sum, batch, i) =>
         sum +
-        batch.objects.reduce((n, o) => n + estimatedBytes(o), 0) +
+        batch.objects.reduce((n, o) => n + estimatedStoredContentBytes(o), 0) +
         estimatedBytes(journal(batch, "g".repeat(32), i, "a".repeat(64))) +
         estimatedBytes({ metadata, availableMetrics }) +
         BATCH_CONTROL_BYTES,
@@ -531,17 +586,6 @@ export function metricAvailability(
   }
   return [...available].sort();
 }
-export const budget = v.object({
-  seasonPeakBytes: v.number(),
-  globalPeakBytes: v.number(),
-  writeBytes: v.number(),
-});
-export type Budget = Infer<typeof budget>;
-export const DEFAULT_BUDGET: Budget = {
-  seasonPeakBytes: 192_000_000,
-  globalPeakBytes: FREE_GLOBAL_BYTES,
-  writeBytes: 160_000_000,
-};
 export const estimate = v.object({
   objects: v.number(),
   changedObjects: v.number(),
@@ -577,9 +621,8 @@ export function retainPlays(season: number, policy: Retention): boolean {
     !Number.isInteger(policy.currentSeason) ||
     policy.currentSeason < 1920 ||
     policy.currentSeason > 2200 ||
-    !Number.isInteger(policy.completedSeasons) ||
-    policy.completedSeasons < 0 ||
-    policy.completedSeasons > 5
+    !Number.isSafeInteger(policy.completedSeasons) ||
+    policy.completedSeasons < 0
   )
     throw new Error("INVALID_RETENTION");
   return (
@@ -588,20 +631,6 @@ export function retainPlays(season: number, policy: Retention): boolean {
   );
 }
 export function defaultRetention(now = new Date()): Retention {
-  return {
-    currentSeason: now.getUTCFullYear() - (now.getUTCMonth() < 2 ? 1 : 0),
-    completedSeasons: 2,
-  };
-}
-export function violations(e: Infer<typeof estimate>, b: Budget): string[] {
-  if (
-    Object.values(b).some((x) => !Number.isSafeInteger(x) || x < 0) ||
-    b.globalPeakBytes > FREE_GLOBAL_BYTES ||
-    b.seasonPeakBytes > 256 * 1024 ** 2 ||
-    b.writeBytes > 256 * 1024 ** 2
-  )
-    throw new Error("INVALID_BUDGET");
-  return (["seasonPeakBytes", "globalPeakBytes", "writeBytes"] as const).filter(
-    (key) => e[key] > b[key],
-  );
+  const currentSeason = now.getUTCFullYear() - (now.getUTCMonth() < 2 ? 1 : 0);
+  return { currentSeason, completedSeasons: currentSeason - 1920 };
 }

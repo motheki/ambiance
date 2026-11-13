@@ -2,6 +2,12 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import * as n from "./native";
 import * as c from "./compact";
+import { inertReceipt, maintenance } from "./nflverse/bootstrap_proof";
+import {
+  sourceCheckpoint,
+  sourceRevision,
+  REFRESH_WRITER_PROTOCOL,
+} from "./nflverse/source_revision";
 
 // Existing control metadata remains readable. There are no legacy active domain
 // rows in the approved migration target; never reinterpret an old generation.
@@ -12,7 +18,35 @@ export default defineSchema({
     pending: v.union(v.id("footballGenerations"), v.null()),
     storedBytes: v.optional(v.number()),
     reservedBytes: v.optional(v.number()),
+    checkpoint: v.optional(sourceCheckpoint),
+    checkpointRevision: v.optional(v.number()),
+    checkpointBytes: v.optional(v.number()),
+    inertReceipt: v.optional(inertReceipt),
   }).index("by_season", ["season"]),
+  // Read-only compatibility for historical reservation receipts. Paid refreshes
+  // neither consult nor update this table; no financial admission remains.
+  footballRefreshLedger: defineTable({
+    deployment: v.string(),
+    month: v.string(),
+    floorBytes: v.number(),
+    reservedThrough: v.number(),
+    // Optional for existing deployments. Missing lifecycle proof carries until
+    // the bounded, quiesced bootstrap certification succeeds.
+    lifecycle: v.optional(
+      v.object({
+        outstandingGenerations: v.number(),
+        legacyUntracked: v.boolean(),
+      }),
+    ),
+    bootstrapCertification: v.optional(
+      v.object({
+        writerProtocol: v.literal(REFRESH_WRITER_PROTOCOL),
+        startedAt: v.number(),
+        certifiedAt: v.optional(v.number()),
+        maintenance: v.optional(maintenance),
+      }),
+    ),
+  }).index("by_deployment", ["deployment"]),
   footballGenerations: defineTable({
     season: v.number(),
     state: v.union(
@@ -41,6 +75,15 @@ export default defineSchema({
     gcPage: v.optional(v.number()),
     gcOffset: v.optional(v.number()),
     gcDone: v.optional(v.boolean()),
+    // Historical native counters are receipts, not a modern publication plan.
+    inertReceipt: v.optional(inertReceipt),
+    pendingSource: v.optional(sourceRevision),
+    sourceBaseRevision: v.optional(v.number()),
+    sourceBatchCount: v.optional(v.number()),
+    refreshLedger: v.optional(v.id("footballRefreshLedger")),
+    refreshWorkOpen: v.optional(v.boolean()),
+    watchdogJob: v.optional(v.id("_scheduled_functions")),
+    cleanupJob: v.optional(v.id("_scheduled_functions")),
   }).index("by_season", ["season"]),
   footballBatches: defineTable({
     generation: v.id("footballGenerations"),
@@ -55,7 +98,7 @@ export default defineSchema({
     generation: v.id("footballGenerations"),
     key: v.string(),
     hash: v.string(),
-    data: c.data,
+    data: c.storedData,
     estimatedBytes: v.number(),
   })
     .index("by_season_and_hash", ["season", "hash"])

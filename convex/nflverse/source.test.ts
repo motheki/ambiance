@@ -110,26 +110,26 @@ test.each([
       asset,
       2024,
     );
-    expect(() =>
-      buildSeason({
-        season: 2024,
-        retrievedAt: "2026-11-01T00:00:00Z",
-        sources: [],
-        teams: [],
-        players: [],
-        rosters: [],
-        teamStats: [],
-        playerStats: rows,
-        schedules: [
-          Object.fromEntries(
-            Object.entries(schedule).map(([key, value]) => [
-              key,
-              String(value),
-            ]),
-          ),
-        ],
-      }),
-    ).toThrow("Invalid weekly player_id");
+    const result = buildSeason({
+      season: 2024,
+      retrievedAt: "2026-11-01T00:00:00Z",
+      sources: [],
+      teams: [],
+      players: [],
+      rosters: [],
+      teamStats: [],
+      playerStats: rows,
+      schedules: [
+        Object.fromEntries(
+          Object.entries(schedule).map(([key, value]) => [key, String(value)]),
+        ),
+      ],
+    });
+    expect(result.unattributed[0].sourceIdentity[field]).toBe(
+      "identity supplied",
+    );
+    expect(result.unattributed[0].playerId).toBeNull();
+    expect(result.players).toEqual([]);
   },
 );
 

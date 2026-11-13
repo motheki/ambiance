@@ -1,114 +1,104 @@
 # Convex operations
 
-Convex fetches public NFLverse Parquet directly, models it in action memory and stores compact native records. Public queries read atomic per-season snapshots. Unchanged content skips publication; changed snapshots reuse unchanged records. See [architecture](../ARCHITECTURE.md).
+Convex downloads public NFLverse Parquet directly, models each season in action memory and stores content-addressed native records. No intermediary database, source archive or file-storage mirror is involved.
 
 ## Target and deployment
 
 The default is **production `neat-pelican-449`**, team/project `ambiance/ambiance`:
 
-- API/database: `https://neat-pelican-449.convex.cloud`
-- HTTP actions: `https://neat-pelican-449.convex.site`
+- API: https://neat-pelican-449.convex.cloud
+- HTTP actions: https://neat-pelican-449.convex.site
 - Dashboard: https://dashboard.convex.dev/d/neat-pelican-449
 
-`.env.example` selects this target. Do not run `convex dev` against that production configuration. The CLI does not support production `deployment select`; select explicit targets for operations. Production changes require separate approval. For an approved backend deployment:
+`.env.example` selects this target. Inspect and announce the exact deployment before writes; select a different dev deployment for experiments. The paid-plan migration and historical backfill were explicitly authorized by the owner. Deployment alone does not populate data.
 
 ```sh
-bunx convex deploy --env-file .env.local --typecheck enable
+bunx convex deploy --yes --env-file .env.local --typecheck enable
 ```
 
-Verify the announced project/reference and URL before accepting. Deploying code does not populate data. The compact schema assumes no active older domain generation; a populated older deployment needs a separate migration. Existing stored blobs are neither read, migrated nor deleted automatically.
+Vercel project `ambiance` builds the website only: `vercel.json` runs `bun run build`. Do not wrap that build in `convex deploy`; hosted integration keys can select a different backend. Deploy compatible backend code before frontend callers.
 
-Vercel project `ambiance` deploys production from GitHub `master`. Production and Preview public Convex URLs point to the target above; preview app reads are read-only. `vercel.json` explicitly runs `bun run build`, not backend deployment or ingestion. Do not wrap the website build in `convex deploy`: an old integration key can override the public URLs and target a different database. Keep credentials out of public variables and commits. Different backend code must be deployed before its frontend callers.
+## Paid operation, without financial gates
 
-## Verified pilot
+The former 350 MB global storage ceiling, per-season/write ceilings, monthly I/O admission, reservation ledger enforcement and five-season CLI cap have been removed. There is no mandatory usage credential or billing API call on the refresh path. The old ledger and receipt fields remain readable for schema compatibility; they no longer authorize or block refreshes.
 
-On 2026-11-13, the compact backend was deployed and season **2026** published on this target: 6,266 content objects, 18,711,117 serialized JSON bytes, 165 publication batches, 272 scheduled games and 32 teams. Planning plus publication completed in about 139 seconds. Cleanup finished; an immediate read-only recheck returned `noop`, with every object reused and zero planned write bytes.
+Usage can incur paid charges. Size estimates remain observational, conservative planning units—not measured billing. Operational safeguards remain: bounded downloads/decoding, native documents, batches, references, action duration, query reads, hashes, leases, source revisions, replay checks, and reference-aware cleanup. Removing financial restrictions does not remove Convex platform limits or data-integrity checks.
 
-The approved pilot used 128 MiB season / 110 MiB write ceilings, an 800 MB monthly I/O ceiling, a 2× multiplier and explicit deployment-only acknowledgement. Admission reserved 765,873,935 monthly bytes against that ceiling. After publication, the deployment reported approximately 0.388 GB monthly database I/O, including the earlier failed trial. Counters can lag; this is neither team-wide usage nor a promise of future headroom. Estimated retained storage was 100,227,969 bytes, not measured billed storage.
+Use a private deployment-matching `CONVEX_DEPLOY_KEY` or an authorized saved Convex CLI login for manual operations. Credentials are selected by exact deployment name/URL, never printed, and never placed in public variables. `NFLVERSE_USAGE_DEPLOY_KEY` is obsolete and is not needed by the backend.
 
-Only 2026 was populated. Daily ingestion and historical backfill remain paused. Local read-only 2025 profiling passed at 388.125 MiB RSS; successful deployed publication proves this pilot completed, not that every source season will fit. Always inspect fresh status and usage before another import.
+## Planning, publishing and resuming
 
-## Authentication
-
-Use a private deployment-matching `CONVEX_DEPLOY_KEY` or an authorized saved Convex CLI login. Saved-login authorization selects by the exact deployment name and checks the returned name and URL; no fixed account slugs select credentials. The operator prints the target, never credentials. It reads shell credentials, not `.env.local` automatically.
-
-## Plan before publishing
-
-Replace `NAME` with the exact deployment name:
+Dry-run is the default. It can consume source bandwidth and compute, but performs no publication:
 
 ```sh
-# Offline option reference; no authentication:
-bun run data:refresh --help
-
-# Read-only accounting/status, without fetching upstream data:
-bun run data:refresh --deployment NAME --from 2025 --status
-
-# Default mode: fetch/model a plan, without publication:
-bun run data:refresh --deployment NAME --from 2025 --dry-run
-
-# Plan plus fresh usage admission; still no writes:
-bun run data:refresh --deployment NAME --from 2025 --budget-check
+bun run data:refresh --deployment neat-pelican-449 --from 2026 --dry-run
+bun run data:refresh --deployment neat-pelican-449 --from 1920 --to 2026 --status
 ```
 
-Dry runs still consume action compute and database reads. Output distinguishes `planned`, `noop` and `published`, with estimated object counts, reuse, storage peaks and write bytes. Estimates are not billed storage or I/O. A rejected plan never starts publication.
-
-`--from` is required; `--to` defaults to it. An explicit range is limited to five sequential seasons and stops at the first rejection/failure. Never infer authorization for a full historical backfill from a successful pilot.
-
-## Admission and confirmed writes
-
-| Control                         | Default and behavior                                                                          |
-| ------------------------------- | --------------------------------------------------------------------------------------------- |
-| `--season-budget-mib`           | 96 MiB estimated season peak; explicit increases bounded by backend limits                    |
-| `--global-budget-mib`           | 350,000,000 bytes across retained content/reservations; cannot raise above backend Free guard |
-| `--write-budget-mib`            | 64 MiB write reservation; increasing it also increases monthly I/O reservation                |
-| `--monthly-io-budget-mb`        | 700 decimal MB; hard maximum 900 MB, not a plan allowance                                     |
-| `--io-multiplier`               | 4 by default; explicit 2 allowed, neither is a measured billing bound                         |
-| `--io-reserve-mb`               | At least 16 MB additional read/telemetry-lag margin                                           |
-| `--retention-current-season`    | Current NFL season; previous calendar year during January/February                            |
-| `--retention-completed-seasons` | Two completed seasons of detailed plays, selectable 0–5                                       |
-
-The usage endpoint is **deployment-only**, while Free allowances are shared across a team. Admission fails closed by default. Independently inspect every relevant project/deployment, shared allowances, current usage, visitor traffic and other jobs. Only then may an operator explicitly acknowledge the narrower guard and set a ceiling:
+A confirmed write acquires each season once; it does not run a duplicate plan/download before publication:
 
 ```sh
-# Example only: perform independent team review and inspect the plan first.
-bun run data:refresh --deployment NAME --from 2025 --write \
-  --confirm-deployment NAME --confirm-production-write NAME \
-  --monthly-io-budget-mb 700 --acknowledge-deployment-only-usage
+bun run data:refresh --deployment neat-pelican-449 --from 1920 --to 2026 \
+  --write --confirm-deployment neat-pelican-449 \
+  --confirm-production-write neat-pelican-449 \
+  --continue-on-error --progress-file .tmp/history-progress.json
 ```
 
-The production confirmation is additionally required on production. It does not override rejected storage/usage plans. Complete, recent, same-target usage and limits must be available; partial counters have no bypass. The reserve covers the entire allowed write ceiling, inventory/read estimates and lag margin because publication fetches/replans rather than trusting a stale plan. Sequential imports retain reservations despite delayed metering. Serialize operators; the ledger does not coordinate separate processes.
+Seasons run sequentially. Progress files are informational and contain no credentials. Resume by rerunning the same explicit range: successful source checkpoints, not local receipts, determine whether acquisition is needed. Unchanged sources return `noop` before downloads or application writes. `--continue-on-error` records failed seasons and proceeds to the next; any failure still causes a nonzero exit. There are no automatic same-failure retries. Diagnose source replacement, transport or validation failures before retrying an affected season.
 
-These controls do not guarantee free usage, verify team totals or change billing limits/plans. Use the operator rather than calling the internal action directly: backend storage guards alone do not enforce monthly usage admission. A modern season may exceed the conservative operator defaults; inspect its plan rather than blindly raising them.
+The server rejects concurrent pending writers for the same season. Failed staging leaves the old snapshot active and schedules bounded cleanup. Status output is sanitized; it never prints cursor-signing secrets or raw backend errors.
 
-## Recovery and retention
+All available play history is retained by default. An explicitly supplied retention policy can narrow it, but there is no five-year maximum or automatic age-based pruning. A retention change affects only seasons explicitly refreshed.
 
-- A season publishes atomically. Errors before activation preserve the previous active snapshot. Other seasons are unaffected.
-- Overlapping same-season writes are rejected; stale plans cannot replace a newer active snapshot. Do not run concurrent imports.
-- Bounded scheduled cleanup protects currently referenced content and fences against pending writes. It is not a permanent rollback archive. A watchdog fails abandoned runs after 15 minutes.
-- Inspect status after a timeout/interruption before retrying. A server action may outlive the HTTP client. Resolve the cause; do not automatically repeat failed writes.
-- Detailed plays outside the retention window are omitted on that season's next explicit refresh. Other modeled statistics remain. Existing seasons are not pruned automatically.
-- The inspected 1999 weekly source contains nonzero records without team attribution. That season fails safely instead of inventing attribution. Upstream availability can change.
+## Source coverage and historical correctness
 
-## Scheduling, cache and verification
+- Rosters/bios are available from 1920. Pre-1999 seasons do not acquire nonexistent weekly-statistic or play assets, and game/statistic coverage remains explicitly unavailable.
+- Schedules, weekly player/team statistics and play-by-play use canonical selected sources from 1999 onward. This is not ingestion of every NFLverse dataset; NGS/PFR enrichment, snap counts, draft and combine data remain outside scope.
+- Missing values stay null, observed zero stays zero, and REG/POST/PRE remain separate.
+- Missing/invalid player IDs, `Team` observations, sentinel IDs and missing-team observations are preserved privately with source dataset, row ordinal, original identity fields, reasons and all modeled metrics. They are not fabricated player identities or guessed team assignments. Player/team unattributed counts remain separate.
+- Historical roster teams use season-scoped source-code identities; modern franchise aliases cannot silently merge unrelated old teams. Roster-local player IDs never claim cross-season identity.
 
-Automatic ingestion remains paused; `convex/crons.ts` registers no jobs and there is no daily refresh action. Full-history population remains budget-dependent. Check live status instead of assuming a deployment has data.
+Read-only validation passed every 1999–2026 season with plays: 485,693 player rows, 14,805 team rows and 1,303,629 non-deleted plays, including 585 unattributed observations. This source validation is not itself proof of production population; inspect live status.
 
-After approved publication, authenticated `POST /api/nfl/revalidate?season=2025` expires the affected season plus dependent latest/catalog/career views. Use `Authorization: Bearer <CRON_SECRET>` privately. The route accepts no body; omitted season means current NFL season, and `?all=true` explicitly flushes all football caches. Ingestion does not invoke it automatically. Current views revalidate in five minutes; historical views revalidate daily. Play pages and errors use `no-store`.
+## Native storage format
 
-Offline verification:
+Projection 3 groups player details by stable ID shards and compresses record payloads into native Convex `bytes` only when that saves space. Small records stay plain. No `_storage` files are created. Logical SHA-256 hashes, payload checksums, strict decoded validators and bounded inflation protect integrity. Plain projection-2 records remain readable during atomic per-season replacement; old deletion accounting is preserved.
+
+Measured conservative estimates for the same facts were 8.58 → 3.87 MB for 1920 and 95.79 → 19.18 MB for 2023 (about 55% and 80% savings). These are sample estimates, not billed storage or a claim of global optimality. A bounded Bloom membership filter avoids loading player-detail pages for absent players across history. Season-specific queries use indexed selection rather than loading every generation's metadata.
+
+The 2025 full-play local profile is checked against 448 MiB RSS, leaving 64 MiB below the 512 MiB runtime ceiling. Successful local profiles do not measure deployed peak memory.
+
+## Daily refresh: new information only
+
+`convex/crons.ts` schedules `nflverse/refresh:daily` at **12:00 UTC** for the current NFL season. Configure its private deployment environment:
+
+```json
+{ "enabled": true, "deployment": "neat-pelican-449" }
+```
+
+Store that value as `NFLVERSE_DAILY_POLICY` on the explicit target. Set `{"enabled":false}` to pause. The backend requires no usage/admin secret for daily acquisition. Never place deployment credentials in a URL or public variable.
+
+Both manual and scheduled refreshes use the same source-revision path:
+
+1. Probe canonical assets using bounded, credential-free HEAD/conditional requests.
+2. Compare strong ETags, stable resource identities, acquisition/projection versions and retention with the active snapshot checkpoint.
+3. If unchanged, return before downloads, decoding, inventory, mutations or cleanup.
+4. If any selected source changes, rebuild the season in memory. No raw-source cache is retained, so this is not row-level source acquisition.
+5. Reuse unchanged logical records; publish only changes, including corrections/deletions. A semantically identical source rewrite only updates its checkpoint.
+6. Reverify pinned source revisions before staging and before atomic activation. If a source moves mid-run, preserve the prior snapshot rather than publish mixed revisions.
+
+Daily refresh does not scan all historical seasons. Historical corrections are explicitly targeted with the operator. Checkpoint state is tied to successful publication, not to an unsuccessful check's timestamp.
+
+## Website freshness and verification
+
+Next caches current/latest data briefly and historical views longer. After a historical import, invalidate the affected season with authenticated `POST /api/nfl/revalidate?season=YYYY`, or use `?all=true` once after a full backfill. Refresh does not invoke website invalidation automatically. Never expose the revalidation credential.
 
 ```sh
 bun test
 bun run test:convex
+node_modules/.bin/tsc --noEmit -p convex/tsconfig.json
 bun run typecheck
 bun run lint
-NEXT_BUILD_DIR=.next-production bun run build
 ```
 
-Optional live public-source memory check (no credentials, all Convex calls mocked):
-
-```sh
-NFLVERSE_LIVE_PROFILE=1 bun run test:convex -- convex/nflverse/memory.test.ts
-```
-
-This fetch/model check does not prove deployed action memory, latency or billing. Production publication and populated UI verification are separate checks. NGS/PFR enrichment, snap counts, draft/combine data and unnamed career leaderboards remain unsupported.
+Before calling a backfill complete, check the active season range, pending/cleanup state, representative old and modern public queries, historical plays, cross-season profiles, and a repeated current-season daily result of `upstream_unchanged`. Report any failed or unattempted season rather than treating partial population as success.

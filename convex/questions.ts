@@ -1,6 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { query, type QueryCtx } from "./_generated/server";
-import { activeSeasons, snapshots, ReadBudget } from "./read";
+import { activeSeason, seasonCatalog, Snapshot, ReadBudget } from "./read";
 import { observation, unpackPlayer } from "./compact";
 import { valueOf } from "./nflverse/model_metrics";
 import {
@@ -47,20 +47,29 @@ async function answer(
   requested?: number,
 ): Promise<NflQuestionResult> {
   const parsed = parseNflQuestion(question, requested);
-  const refs = await activeSeasons(ctx);
-  const seasons = refs.map((r) => r.metadata);
+  const seasons = parsed.explicitSeason
+    ? [{ season: parsed.season! }]
+    : await seasonCatalog(ctx);
   const teamCache = new Map<number, NflTeam[]>();
   const budget = new ReadBudget();
-  const readers = snapshots(ctx, refs, budget);
-  const readerFor = (year: number) =>
-    readers.find((r) => r.ref.season === year);
+  // Load metadata only when this question actually visits a season. Cache the
+  // promise too: comparisons can request the same season concurrently.
+  const readers = new Map<number, Promise<Snapshot | null>>();
+  function readerFor(year: number) {
+    let reader = readers.get(year);
+    if (!reader) {
+      reader = activeSeason(ctx, year).then((ref) =>
+        ref ? new Snapshot(ctx, ref, budget) : null,
+      );
+      readers.set(year, reader);
+    }
+    return reader;
+  }
   async function teamName(p: NflPlayer) {
     let teams = teamCache.get(p.season);
     if (!teams) {
-      const ref = refs.find((r) => r.season === p.season);
-      teams = ref
-        ? (await readerFor(ref.season)!.teams()).map((r) => r.team)
-        : [];
+      const reader = await readerFor(p.season);
+      teams = reader ? (await reader.teams()).map((r) => r.team) : [];
       teamCache.set(p.season, teams);
     }
     return teams.find((t) => t.id === p.team)?.abbreviation ?? p.team;
@@ -70,11 +79,13 @@ async function answer(
     season?: number,
   ): Promise<QuestionPlayerMatch[]> {
     const candidates: NflPlayer[] = [];
-    const scopedReaders =
+    const scopedSeasons =
       season !== undefined || !name
-        ? readers.filter((r) => r.ref.season === (season ?? seasons[0]?.season))
-        : readers;
-    for (const reader of scopedReaders) {
+        ? seasons.filter((r) => r.season === (season ?? seasons[0]?.season))
+        : seasons;
+    for (const { season: year } of scopedSeasons) {
+      const reader = await readerFor(year);
+      if (!reader) continue;
       let ids: string[];
       if (name) ids = (await reader.names(compactName(name))).map((p) => p.id);
       else {
@@ -120,16 +131,14 @@ async function answer(
       let team = await teamName(p);
       if (parsed.team && team !== parsed.team) {
         // A traded player's last team must not hide an earlier team stint.
-        const ref = refs.find((r) => r.season === p.season)!;
+        const reader = (await readerFor(p.season))!;
         const teamId = teamCache
           .get(p.season)
           ?.find((t) => t.abbreviation === parsed.team)?.id;
-        const teamRow = teamId
-          ? await readerFor(ref.season)!.team(teamId)
-          : null;
+        const teamRow = teamId ? await reader.team(teamId) : null;
         let membership = false;
         for (const hash of teamRow?.roster ?? []) {
-          const page = await readerFor(ref.season)!.hash(hash);
+          const page = await reader.hash(hash);
           if (
             page.kind === "players" &&
             page.items.some((row) => row.id === p.id)
@@ -220,15 +229,12 @@ async function answer(
     );
   const metric = metricFor(parsed);
   const type = parsed.seasonType === "POST" ? 3 : 2;
-  const available = refs
-    .filter((r) => r.availableMetrics.includes(`${metric.key}/${type}`))
-    .map((r) => r.season);
   const cache = new Map<number, StatisticRow[]>();
   async function observations(year: number): Promise<StatisticRow[]> {
     if (cache.has(year)) return cache.get(year)!;
-    const ref = refs.find((r) => r.season === year);
-    const rows = ref
-      ? (await readerFor(year)!.totals()).flatMap((row) => {
+    const reader = await readerFor(year);
+    const rows = reader
+      ? (await reader.totals()).flatMap((row) => {
           const value = observation(row, metric, type, parsed.team ?? "", year);
           return value ? [value] : [];
         })
@@ -248,8 +254,9 @@ async function answer(
         denominator: number | null = null,
         games = 0,
         complete = true;
-      for (const ref of refs) {
-        const row = await readerFor(ref.season)!.scope(
+      for (const { season } of seasons) {
+        const reader = await readerFor(season);
+        const row = await reader?.scope(
           match.playerId,
           type,
           parsed.team ?? "",
@@ -300,18 +307,26 @@ async function answer(
   }
   let season = parsed.season;
   if (!parsed.explicitSeason && (season === undefined || matches.length)) {
-    const years =
-      parsed.season !== undefined && !parsed.career
-        ? [parsed.season, ...available.filter((y) => y !== parsed.season)]
-        : available;
+    const preferred = !parsed.career ? parsed.season : undefined;
+    const years = seasons.map((r) => r.season);
+    if (preferred !== undefined) {
+      const index = years.indexOf(preferred);
+      if (index !== -1) years.splice(index, 1);
+      years.unshift(preferred);
+    }
     season = undefined;
     for (const year of years) {
-      const ref = refs.find((r) => r.season === year);
-      if (!ref) continue;
+      const reader = await readerFor(year);
+      if (
+        !reader ||
+        (year !== preferred &&
+          !reader.ref.availableMetrics.includes(`${metric.key}/${type}`))
+      )
+        continue;
       const present = matches.length
         ? await Promise.all(
             matches.map(async (m) => {
-              const row = (await readerFor(year)!.totals(m.playerId))[0];
+              const row = (await reader.totals(m.playerId))[0];
               return row
                 ? observation(row, metric, type, parsed.team ?? "", year)
                 : null;
@@ -390,12 +405,19 @@ async function answer(
     sources: parsed.career
       ? [
           ...new Map(
-            seasons
-              .flatMap((s) => s.sources)
+            (
+              await Promise.all(
+                seasons.map(
+                  async (s) =>
+                    (await readerFor(s.season))?.ref.metadata.sources ?? [],
+                ),
+              )
+            )
+              .flat()
               .map((s) => [`${s.url}/${s.retrievedAt}`, s]),
           ).values(),
         ]
-      : (seasons.find((s) => s.season === season)?.sources ?? []),
+      : ((await readerFor(season))?.ref.metadata.sources ?? []),
     scope,
     explanation: rows.length
       ? `${fallback}${scope}${parsed.position ? ` · ${parsed.position}` : ""}${parsed.team ? ` · ${parsed.team} production only` : ""}. ${metric.source === "enrichment" ? "Season observations; rates are not added across games." : parsed.perGame ? "Totals divided by recorded appearances, including games without a recorded value for this statistic." : parsed.career ? "Totals across available seasons; historical coverage can be incomplete." : "Season totals from recorded games."} ${names.length ? "" : `Up to ${parsed.limit ?? 10} players, ${parsed.direction === "asc" ? "lowest" : "highest"} first; ties share a rank.`}${qualification} Missing values are excluded.`.trim()

@@ -15,9 +15,9 @@ Missing statistics remain unknown, not zero. Regular season and postseason stay 
 
 Convex actions download public NFLverse Parquet using the same canonical source paths as nflreadpy. They decode selected columns in bounded windows, validate the football model and build compact native documents. Stable content hashes skip unchanged publications and reuse unchanged records; only changed records and small manifests are written. Atomic publication changes one season at a time. There are no source archives or intermediate databases, and public requests never acquire source datasets.
 
-Game plays load in pages of at most 50. Detailed plays are retained for the current NFL season and two completed seasons by default; older seasons retain their other modeled statistics. Historical views use longer caches, with season-specific invalidation. Storage and monthly I/O admission checks bound operator imports; estimates are not billed usage or a guarantee of staying free.
+Game plays load in pages of at most 50; all available play history is retained by default. Native byte compression and stable player-detail shards reduce storage while preserving every modeled fact. Historical views use longer caches, with season-specific invalidation. Free-tier storage/monthly-I/O gates are removed; platform, memory and data-integrity safeguards remain. Estimates are not billed usage.
 
-Automatic refresh remains **paused**. Authorized operators explicitly plan and admit each import before publishing; the default CLI mode is read-only. Scores are snapshots, not live updates. Only the selected source families are supported; upstream availability and coverage vary by season. Full historical population is not promised within the free tier.
+A current-season source check runs at **12:00 UTC daily** when its private policy is enabled. Strong upstream validators skip unchanged downloads, decoding and application writes; changed sources are rebuilt in memory and only changed records are published. Manual backfills use the same checkpoints and resume safely. Ambiguous historical observations are retained without fabricated attribution. The operator defaults to read-only planning; confirmed imports run sequentially without financial or season-count caps. Scores are snapshots, not live updates.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the data contract and [scripts/CONVEX.md](scripts/CONVEX.md) for operations.
 
@@ -33,7 +33,7 @@ bun run dev
 
 The default backend is **production `neat-pelican-449`** in the `ambiance/ambiance` team/project. `.env.example` points the app and CLI at that deployment. App reads need no admin key. Keep `CONVEX_DEPLOY_KEY` private and outside `NEXT_PUBLIC_*` variables. Select a separate dev deployment before experimenting with backend writes.
 
-The compact production backend was deployed and **2026** populated in the verified 2026-11-13 pilot. Historical population remains paused. Deploy backend changes before publishing their frontend callers. Check current population and refresh failures with the status commands in [Convex operations](scripts/CONVEX.md); deployment alone does not populate data. Existing stored blobs are neither automatically migrated nor deleted. The compact schema requires an empty domain-data target or a separately planned migration; new deployments need their own season data.
+Source coverage begins with rosters/bios in 1920 and selected game/statistic/play datasets in 1999. Check actual production population and failures with the status commands in [Convex operations](scripts/CONVEX.md); deployment alone does not populate data. Projection-3 readers support the existing plain projection-2 snapshots during atomic per-season replacement. Deploy backend changes before publishing frontend callers.
 
 ## Verification
 

@@ -24,6 +24,8 @@ test("offline setup strips Convex credentials and deployment URLs while disablin
     CONVEX_SELF_HOSTED_ADMIN_KEY: "synthetic-admin-key",
     NEXT_PUBLIC_CONVEX_URL: "https://synthetic.convex.cloud",
     NEXT_PUBLIC_CONVEX_SITE_URL: "https://synthetic.convex.site",
+    NFLVERSE_USAGE_DEPLOY_KEY: "synthetic-usage-key",
+    NFLVERSE_DAILY_POLICY: '{"enabled":true}',
     CRON_SECRET: "synthetic-cron-secret",
     DOTENV_PRIVATE_KEY: "synthetic-env-key",
     DOTENV_PRIVATE_KEY_PRODUCTION: "synthetic-production-env-key",

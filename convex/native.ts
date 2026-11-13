@@ -8,6 +8,7 @@ export const seasonMetadata = v.object({
   updatedAt: v.string(),
   // Optional for generations written before private sentinel retention existed.
   unattributedPlayerStats: v.optional(v.number()),
+  unattributedTeamStats: v.optional(v.number()),
 });
 export const playerRow = v.object({
   playerId: v.string(),
@@ -37,9 +38,26 @@ export const appearanceRow = v.object({
 });
 export const unattributedRow = v.object({
   gameId: v.string(),
-  teamId: v.string(),
+  teamId: v.union(v.string(), v.null()),
+  // Optional only for legacy sentinel observations; new projections emit all fields.
+  playerId: v.optional(v.union(v.string(), v.null())),
   sourceRowOrdinal: v.number(),
-  sourcePlayerId: v.literal("0"),
+  sourcePlayerId: v.union(v.string(), v.null()),
+  sourceDataset: v.optional(
+    v.union(v.literal("playerStats"), v.literal("teamStats")),
+  ),
+  reasons: v.optional(
+    v.array(
+      v.union(
+        v.literal("missing-player-id"),
+        v.literal("sentinel-player-id"),
+        v.literal("invalid-player-id"),
+        v.literal("team-player"),
+        v.literal("missing-team"),
+      ),
+    ),
+  ),
+  sourceIdentity: v.optional(v.record(v.string(), v.string())),
   metrics: v.array(t.metric),
 });
 export const gameTeamRow = v.object({
@@ -165,8 +183,10 @@ export function rowKey(row: NativeRow): string {
     case "appearances":
       return JSON.stringify([row.data.gameId, row.data.playerId]);
     case "unattributed":
-      // One source-row observation per generation, even if game/team repeat.
-      return String(row.data.sourceRowOrdinal);
+      // Legacy/player ordinals keep their keys; team-source ordinals are separate.
+      return row.data.sourceDataset === "teamStats"
+        ? `teamStats/${row.data.sourceRowOrdinal}`
+        : String(row.data.sourceRowOrdinal);
     case "gameTeams":
       return JSON.stringify([row.data.gameId, row.data.teamId]);
     case "plays":

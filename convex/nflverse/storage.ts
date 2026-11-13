@@ -6,30 +6,86 @@ import {
   type QueryCtx,
 } from "../_generated/server";
 import { internal } from "../_generated/api";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import schema from "../schema";
 import * as n from "../native";
 import * as c from "../compact";
+import { storedContentObject, unpackStoredContent } from "../content_codec";
 
 const token = { generation: v.id("footballGenerations") };
+
+async function scheduleCleanup(
+  ctx: MutationCtx,
+  generation: Id<"footballGenerations">,
+  delay = 0,
+) {
+  const run = await ctx.db.get(generation);
+  if (!run || run.cleanupJob) return;
+  const cleanupJob = await ctx.scheduler.runAfter(
+    delay,
+    internal.nflverse.storage.cleanup,
+    { generation },
+  );
+  await ctx.db.patch(generation, { cleanupJob });
+}
+
+async function consumeJob(ctx: MutationCtx, id: Id<"_scheduled_functions">) {
+  if ((await ctx.meta.getRequestMetadata()).scheduledFunctionId === id) return;
+  // One exact system-document read, never a scheduler scan. Completed/failed
+  // jobs are drained too; canceling those throws and would prevent repair.
+  const job = await ctx.db.system.get(id);
+  if (job?.state.kind === "pending") await ctx.scheduler.cancel(id);
+  else if (!job || job.state.kind === "inProgress")
+    throw new Error("CLEANUP_JOB_DRAINAGE_UNPROVEN");
+}
+
+async function finishWatchdog(
+  ctx: MutationCtx,
+  run: Doc<"footballGenerations">,
+) {
+  if (!run.watchdogJob) return;
+  // Scheduled mutations and cancellation serialize atomically. A manual terminal
+  // transition cancels the pending watchdog; its own execution just consumes it.
+  // Do not leave a duplicate watchdog scheduled after terminal cleanup.
+  await consumeJob(ctx, run.watchdogJob);
+  await ctx.db.patch(run._id, { watchdogJob: undefined });
+}
+
+function finishCleanup(run: Doc<"footballGenerations">) {
+  if (run.watchdogJob) throw new Error("CLEANUP_WATCHDOG_OUTSTANDING");
+  // Historical ledger IDs/counters are receipts only; GC never reads or writes
+  // the retired financial ledger. Preserve them for legacy metadata inspection.
+}
+
 const pointerFor = (ctx: QueryCtx, season: number) =>
   ctx.db
     .query("footballSeasons")
     .withIndex("by_season", (q) => q.eq("season", season))
     .unique();
-export const objectFor = (ctx: QueryCtx, season: number, hash: string) =>
-  ctx.db
+export async function objectFor(
+  ctx: QueryCtx,
+  season: number,
+  hash: string,
+): Promise<
+  (Omit<Doc<"footballContent">, "data"> & { data: c.Content }) | null
+> {
+  const row = await ctx.db
     .query("footballContent")
     .withIndex("by_season_and_hash", (q) =>
       q.eq("season", season).eq("hash", hash),
     )
     .unique();
+  return row
+    ? { ...row, data: await unpackStoredContent(row.data, row) }
+    : null;
+}
 async function accounting(ctx: QueryCtx) {
   const rows = await ctx.db
     .query("footballSeasons")
     .withIndex("by_season")
-    .take(n.MAX_SEASONS + 1);
-  if (rows.length > n.MAX_SEASONS) throw new Error("SEASON_LIMIT");
+    // One pointer per supported NFL year (1920..2200), not a storage allowance.
+    .take(282);
+  if (rows.length > 281) throw new Error("INVALID_SEASON_CATALOG");
   return {
     rows,
     globalBytes: rows.reduce(
@@ -126,7 +182,6 @@ export const begin = internalMutation({
     metadata: n.seasonMetadata,
     availableMetrics: v.array(v.string()),
     estimate: c.estimate,
-    budget: c.budget,
     cursorSecret: v.string(),
   },
   returns: v.id("footballGenerations"),
@@ -160,7 +215,6 @@ export const begin = internalMutation({
       Object.values(args.estimate).some(
         (v) => !Number.isSafeInteger(v) || v < 0,
       ) ||
-      args.estimate.objects > 30_000 ||
       args.estimate.changedObjects < 1 ||
       args.estimate.changedObjects > args.estimate.objects ||
       args.estimate.reusedObjects !==
@@ -176,23 +230,19 @@ export const begin = internalMutation({
       throw new Error("ALREADY_CURRENT");
     if (old?.metadata && old.metadata.updatedAt > args.metadata.updatedAt)
       throw new Error("STALE_SOURCE");
-    const { rows, globalBytes } = await accounting(ctx);
-    if (!pointer && rows.length >= n.MAX_SEASONS)
-      throw new Error("SEASON_LIMIT");
+    const { globalBytes } = await accounting(ctx);
     const estimate = {
       ...args.estimate,
       seasonPeakBytes: (pointer?.storedBytes ?? 0) + args.estimate.writeBytes,
       globalPeakBytes: globalBytes + args.estimate.writeBytes,
     };
-    const violations = c.violations(estimate, args.budget);
-    if (violations.length)
-      throw new Error(`ADMISSION_BUDGET:${violations.join(",")}`);
     const previous = await ctx.db
       .query("footballGenerations")
       .withIndex("by_season", (q) => q.eq("season", args.season))
       .order("desc")
       .first();
-    // All validation/admission precedes even control writes.
+    // Integrity validation precedes even control writes. Estimates never gate
+    // publication on a financial allowance or require a legacy ledger row.
     const generation = await ctx.db.insert("footballGenerations", {
       season: args.season,
       state: "running",
@@ -229,13 +279,16 @@ export const begin = internalMutation({
         reservedBytes: estimate.writeBytes - c.CONTROL_BYTES,
       });
     if (previous?.estimate && previous.state === "failed")
-      await ctx.scheduler.runAfter(0, internal.nflverse.storage.cleanup, {
-        generation: previous._id,
-      });
-    await ctx.scheduler.runAfter(15 * 60_000, internal.nflverse.storage.fail, {
-      generation,
-      error: "Refresh lease expired",
-    });
+      await scheduleCleanup(ctx, previous._id);
+    const watchdogJob = await ctx.scheduler.runAfter(
+      15 * 60_000,
+      internal.nflverse.storage.fail,
+      {
+        generation,
+        error: "Refresh lease expired",
+      },
+    );
+    await ctx.db.patch(generation, { watchdogJob });
     return generation;
   },
 });
@@ -343,11 +396,12 @@ export const put = internalMutation({
           if ((await objectFor(ctx, run.season, e.hash))?.key !== e.key)
             throw new Error("INVALID_INDEX_REFERENCE");
       }
-      const size = c.estimatedBytes(object);
+      const storedObject = storedContentObject(object);
+      const size = c.estimatedBytes(storedObject);
       written += size;
       if (!(await objectFor(ctx, run.season, object.hash))) {
         await ctx.db.insert("footballContent", {
-          ...object,
+          ...storedObject,
           season: run.season,
           generation: args.generation,
           estimatedBytes: size,
@@ -413,11 +467,10 @@ export const activate = internalMutation({
       root?.data.kind !== "manifest"
     )
       throw new Error("INCOMPLETE_GENERATION");
+    await finishWatchdog(ctx, run);
     if (pointer.active) {
       await ctx.db.patch(pointer.active, { state: "retired" });
-      await ctx.scheduler.runAfter(0, internal.nflverse.storage.cleanup, {
-        generation: pointer.active,
-      });
+      await scheduleCleanup(ctx, pointer.active);
     }
     await ctx.db.patch(generation, {
       state: "active",
@@ -428,9 +481,7 @@ export const activate = internalMutation({
       pending: null,
       reservedBytes: 0,
     });
-    await ctx.scheduler.runAfter(0, internal.nflverse.storage.cleanup, {
-      generation,
-    });
+    await scheduleCleanup(ctx, generation);
     return null;
   },
 });
@@ -440,6 +491,7 @@ export const fail = internalMutation({
   handler: async (ctx, { generation, error }) => {
     const run = await ctx.db.get(generation);
     if (!run || run.state !== "running") return null;
+    await finishWatchdog(ctx, run);
     await ctx.db.patch(generation, {
       state: "failed",
       error: error.slice(0, 1000),
@@ -448,9 +500,7 @@ export const fail = internalMutation({
     const pointer = await pointerFor(ctx, run.season);
     if (pointer?.pending === generation)
       await ctx.db.patch(pointer._id, { pending: null, reservedBytes: 0 });
-    await ctx.scheduler.runAfter(0, internal.nflverse.storage.cleanup, {
-      generation,
-    });
+    await scheduleCleanup(ctx, generation);
     return null;
   },
 });
@@ -463,6 +513,15 @@ export const cleanup = internalMutation({
   handler: async (ctx, { generation }) => {
     const run = await ctx.db.get(generation);
     if (!run) return true;
+    // Proven native receipts are historical metadata, not compact GC plans.
+    // Retain their counts and accounted bytes even after a newer publication.
+    if (run.inertReceipt || (!run.estimate && !run.root)) return true;
+    // Direct operator/test drains consume the queued job too, so completion never
+    // leaves a delayed duplicate behind. Scheduled chains have one job per run.
+    if (run.cleanupJob) {
+      await consumeJob(ctx, run.cleanupJob);
+      await ctx.db.patch(generation, { cleanupJob: undefined });
+    }
     const pointer = await pointerFor(ctx, run.season);
     async function removeControl() {
       await ctx.db.delete(generation);
@@ -475,6 +534,7 @@ export const cleanup = internalMutation({
         });
     }
     if (run.gcDone) {
+      finishCleanup(run);
       const latest =
         run.state === "failed"
           ? await ctx.db
@@ -493,9 +553,7 @@ export const cleanup = internalMutation({
     if (run.state === "running" || pointer?.pending === generation)
       throw new Error("CANNOT_CLEAN_PENDING_GENERATION");
     if (pointer?.pending) {
-      await ctx.scheduler.runAfter(60_000, internal.nflverse.storage.cleanup, {
-        generation,
-      });
+      await scheduleCleanup(ctx, generation, 60_000);
       return false;
     }
     const active = pointer?.active ? await ctx.db.get(pointer.active) : null;
@@ -527,6 +585,7 @@ export const cleanup = internalMutation({
       )
       .first();
     if (!batch) {
+      finishCleanup(run);
       const latest = await ctx.db
         .query("footballGenerations")
         .withIndex("by_season", (q) => q.eq("season", run.season))
@@ -567,9 +626,7 @@ export const cleanup = internalMutation({
           (pointer.storedBytes ?? 0) - removedBytes,
         ),
       });
-    await ctx.scheduler.runAfter(0, internal.nflverse.storage.cleanup, {
-      generation,
-    });
+    await scheduleCleanup(ctx, generation);
     return false;
   },
 });
