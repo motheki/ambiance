@@ -1,8 +1,7 @@
 import "server-only";
 import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
-import { connection } from "next/server";
-import { getNflDirectory } from "@/lib/nfl-server";
+import { getNflDirectory, getFootballToday } from "@/lib/nfl-server";
 import type { NflDirectory } from "@/lib/nfl-types";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { NoData, PageHeading } from "@/components/nfl-shared";
@@ -12,10 +11,9 @@ export type NflPageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 export async function readSeason(searchParams: NflPageProps["searchParams"]) {
-  await connection();
-  const query = await searchParams;
+  const [query, today] = await Promise.all([searchParams, getFootballToday()]);
   try {
-    return seasonValue(query.season, new Date().getUTCFullYear());
+    return seasonValue(query.season, Number(today.slice(0, 4)));
   } catch {
     notFound();
   }
@@ -39,7 +37,7 @@ export async function NflDataBoundary({
   kind = "games",
 }: NflPageProps & {
   title: string;
-  children: (dataset: NflDirectory) => ReactNode;
+  children: (dataset: NflDirectory, asOfDate: string) => ReactNode;
   contentTestId?: string;
   kind?: "teams" | "games";
 }) {
@@ -60,5 +58,5 @@ export async function NflDataBoundary({
         />
       </>
     );
-  return <div data-testid={contentTestId}>{children(dataset)}</div>;
+  return <div data-testid={contentTestId}>{children(dataset, await getFootballToday())}</div>;
 }

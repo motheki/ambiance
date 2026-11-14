@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import Link from "next/link";
+import { IntentLink as Link } from "@/components/intent-link";
 import { ArrowUpRight } from "lucide-react";
 import type { NflTeam, PlayerSearchResult } from "@/lib/nfl-types";
 import { useNflSearch } from "@/components/use-nfl-search";
@@ -54,10 +54,10 @@ export function NflExplorer({
         <SeasonPicker pathname="/" selected={season} seasons={seasons} />
       </div>
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(280px,360px)]">
-        <div className="xl:col-start-2 xl:row-start-1">
-          <NflQuestion season={season} />
-        </div>
-        <Card className="min-w-0 xl:col-start-1 xl:row-start-1">
+        <Card
+          id="player-explorer"
+          className="min-w-0 xl:col-start-1 xl:row-start-1"
+        >
           <CardHeader>
             <CardTitle>
               <h2>Player explorer</h2>
@@ -224,6 +224,9 @@ export function NflExplorer({
             </div>
           </CardFooter>
         </Card>
+        <div className="xl:col-start-2 xl:row-start-1">
+          <NflQuestion season={season} />
+        </div>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <Link

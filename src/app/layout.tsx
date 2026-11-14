@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { UiAgent } from "@/components/ui-agent";
 import { SiteHeader } from "@/components/site-header";
@@ -12,6 +12,12 @@ export const metadata: Metadata = {
   description:
     "Explore NFL players, teams, and games. Season statistics, game details, and career trends from available public records.",
 };
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#eadfcf" },
+    { media: "(prefers-color-scheme: dark)", color: "#211c17" },
+  ],
+};
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
@@ -22,7 +28,7 @@ export default function RootLayout({
         <SiteHeader />
         <main
           id="main-content"
-          className="mx-auto min-h-[calc(100vh-200px)] max-w-[1480px] px-4 py-8 sm:px-8 lg:px-10"
+          className="mx-auto min-h-[calc(100vh-200px)] max-w-[1480px] px-4 py-5 sm:px-8 sm:py-6 lg:px-10"
         >
           {children}
         </main>

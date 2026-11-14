@@ -1,9 +1,13 @@
 import { PageTransition, DataReveal } from "@/components/page-transition";
 import { notFound } from "next/navigation";
-import { getPlayerProfile } from "@/lib/nfl-server";
+import { getPlayerProfile, getFootballToday } from "@/lib/nfl-server";
 import { getNflTeams } from "@/lib/nfl-teams-server";
 import { NflPlayerProfile } from "@/components/nfl-player-profile";
-import { NflUnavailable, readSeason, type NflPageProps } from "@/components/nfl-data-boundary";
+import {
+  NflUnavailable,
+  readSeason,
+  type NflPageProps,
+} from "@/components/nfl-data-boundary";
 import { NflLoading } from "@/components/nfl-shared";
 import { validId } from "@/components/nfl-ui";
 export const metadata = { title: "Player profile" };
@@ -13,15 +17,22 @@ async function PlayerContent({ params, searchParams }: Props) {
   const { id } = await params;
   if (!validId(id)) notFound();
   let profile;
+  let requestedTeams;
   try {
-    profile = await getPlayerProfile(id, season);
+    [profile, requestedTeams] = await Promise.all([
+      getPlayerProfile(id, season),
+      season === undefined ? Promise.resolve(null) : getNflTeams(season),
+    ]);
   } catch {
     return <NflUnavailable title="Player profile" />;
   }
   if (!profile) notFound();
   let teams;
   try {
-    teams = await getNflTeams(profile.player.season);
+    teams =
+      requestedTeams && season === profile.player.season
+        ? requestedTeams
+        : await getNflTeams(profile.player.season);
   } catch {
     return <NflUnavailable title="Player profile" />;
   }
@@ -30,7 +41,7 @@ async function PlayerContent({ params, searchParams }: Props) {
       <NflPlayerProfile
         profile={profile}
         teams={teams}
-        asOfDate={new Date().toISOString().slice(0, 10)}
+        asOfDate={await getFootballToday()}
       />
     </div>
   );

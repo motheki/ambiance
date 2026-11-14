@@ -30,6 +30,7 @@ function HeaderNavigation({ pathname }: { pathname: string | null }) {
             <li key={href} className="flex-1">
               <Link
                 href={href}
+                prefetch={true}
                 transitionTypes={["nav-lateral"]}
                 aria-current={active ? "page" : undefined}
                 className="flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground"
@@ -53,7 +54,7 @@ export function SiteHeader() {
   return (
     <header
       style={{ viewTransitionName: "site-header" }}
-      className="border-b border-border bg-card/80"
+      className="sticky top-0 z-30 border-b border-border bg-card"
     >
       <a
         href="#main-content"
@@ -61,7 +62,7 @@ export function SiteHeader() {
       >
         Skip to content
       </a>
-      <div className="mx-auto flex max-w-[1480px] flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-8 lg:px-10">
+      <div className="mx-auto flex max-w-[1480px] flex-wrap items-center justify-between gap-2 px-4 py-2 sm:gap-4 sm:px-8 lg:px-10">
         <Link
           href="/"
           transitionTypes={["nav-back"]}

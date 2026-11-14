@@ -1,4 +1,5 @@
 import "server-only";
+import { getFootballToday } from "./nfl-server";
 import { cache } from "react";
 import { cacheLife, cacheTag } from "next/cache";
 import { createConvexNflStore } from "./convex-store";
@@ -17,7 +18,10 @@ async function teams(season: number) {
 }
 const requestTeams = cache(teams);
 export async function getNflTeams(season: number) {
-  return missingAs(requestTeams(validateNflSeason(season)), []);
+  return missingAs(
+    requestTeams(validateNflSeason(season, Number((await getFootballToday()).slice(0, 4)))),
+    [],
+  );
 }
 async function team(id: string, season: number) {
   "use cache";
@@ -27,5 +31,11 @@ async function team(id: string, season: number) {
 }
 const requestTeam = cache(team);
 export async function getNflTeam(id: string, season: number) {
-  return missingAs(requestTeam(footballTeamId(id), validateNflSeason(season)), null);
+  return missingAs(
+    requestTeam(
+      footballTeamId(id),
+      validateNflSeason(season, Number((await getFootballToday()).slice(0, 4))),
+    ),
+    null,
+  );
 }

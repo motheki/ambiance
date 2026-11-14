@@ -17,12 +17,15 @@ export class NflError extends Error {
     this.digest = `FOOTBALL_ERROR:${status}:${code}`;
   }
 }
-export function validateNflSeason(season: unknown): number {
+export function validateNflSeason(
+  season: unknown,
+  currentYear = new Date().getUTCFullYear(),
+): number {
   if (
     typeof season !== "number" ||
     !Number.isInteger(season) ||
     season < 1920 ||
-    season > new Date().getUTCFullYear()
+    season > currentYear
   )
     throw new NflError("INVALID_SEASON", 400);
   return season;

@@ -29,7 +29,7 @@ describe("NFL image optimization", () => {
     expect(nextConfig.images?.minimumCacheTTL).toBe(86400);
   });
 
-  test("fixed-size avatars generate only allowed widths, with explicit sizes and lazy loading", () => {
+  test("fixed-size avatars bound widths and defer thumbnails while loading profile portraits eagerly", () => {
     const src = "https://a.espncdn.com/i/teamlogos/nfl/500/tb.png";
     const { props } = getImgProps(
       { src, alt: "Test", width: 40, height: 40, sizes: "40px", quality: 75 },
@@ -46,7 +46,7 @@ describe("NFL image optimization", () => {
       expect(props.srcSet).toContain(`w=${width}&q=75`);
     for (const large of [false, true]) {
       const html = renderToStaticMarkup(h(EntityAvatar, { src, name: "Test", large }));
-      expect(html).toContain('loading="lazy"');
+      expect(html).toContain(`loading="${large ? "eager" : "lazy"}"`);
       expect(html).toContain(large ? "(min-width: 640px) 128px, 96px" : 'sizes="40px"');
       expect(html).toContain(`width="${large ? 128 : 40}"`);
     }

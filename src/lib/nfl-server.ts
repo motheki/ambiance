@@ -34,8 +34,10 @@ export type {
   TeamProfile,
 } from "./nfl-types";
 const store = createConvexNflStore();
-const seasonArg = (season?: number) =>
-  season === undefined ? undefined : validateNflSeason(season);
+const seasonArg = async (season?: number) =>
+  season === undefined
+    ? undefined
+    : validateNflSeason(season, Number((await getFootballToday()).slice(0, 4)));
 
 // Normalize and validate BEFORE cache scopes; throw for missing results inside them.
 async function dataset(season?: number) {
@@ -48,7 +50,7 @@ async function dataset(season?: number) {
 }
 const requestDataset = cache(dataset);
 export async function getNflDataset(season?: number) {
-  return missingAs(requestDataset(seasonArg(season)), null);
+  return missingAs(requestDataset(await seasonArg(season)), null);
 }
 async function sources() {
   "use cache";
@@ -71,7 +73,7 @@ async function directory(season: number | undefined, kind: "teams" | "games") {
 const requestDirectory = cache(directory);
 export async function getNflDirectory(season?: number, kind: "teams" | "games" = "games") {
   if (kind !== "teams" && kind !== "games") throw new NflError("INVALID_REQUEST", 400);
-  return missingAs(requestDirectory(seasonArg(season), kind), null);
+  return missingAs(requestDirectory(await seasonArg(season), kind), null);
 }
 async function seasons() {
   "use cache";
@@ -93,7 +95,7 @@ async function player(id: string, season?: number) {
 }
 const requestPlayer = cache(player);
 export async function getPlayerProfile(id: string, season?: number) {
-  return missingAs(requestPlayer(footballId(id), seasonArg(season)), null);
+  return missingAs(requestPlayer(footballId(id), await seasonArg(season)), null);
 }
 async function team(id: string, season?: number) {
   "use cache";
@@ -105,7 +107,7 @@ async function team(id: string, season?: number) {
 }
 const requestTeam = cache(team);
 export async function getTeamProfile(id: string, season?: number) {
-  return missingAs(requestTeam(footballTeamId(id), seasonArg(season)), null);
+  return missingAs(requestTeam(footballTeamId(id), await seasonArg(season)), null);
 }
 async function game(id: string) {
   "use cache";
@@ -134,7 +136,7 @@ async function search(input: PlayerSearchInput) {
 }
 const requestSearch = cache(search);
 export async function searchPlayers(input: PlayerSearchInput): Promise<PlayerSearchResult> {
-  const n = normalizePlayerSearch(input);
+  const n = normalizePlayerSearch(input, Number((await getFootballToday()).slice(0, 4)));
   return missingAs(
     requestSearch({
       query: n.query,
@@ -146,4 +148,11 @@ export async function searchPlayers(input: PlayerSearchInput): Promise<PlayerSea
     }),
     { players: [], total: 0, hasMore: false },
   );
+}
+
+// A short-lived UTC date keeps schedule labels fresh without blocking prefetches.
+export async function getFootballToday() {
+  "use cache";
+  cacheLife({ stale: 60, revalidate: 60, expire: 300 });
+  return new Date().toISOString().slice(0, 10);
 }

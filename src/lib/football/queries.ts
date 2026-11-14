@@ -1,7 +1,7 @@
 import { NflError, validateNflSeason } from "../nflread";
 import type { PlayerSearchInput } from "../nfl-types";
 import { footballTeamId } from "./ids";
-export function normalizePlayerSearch(input: PlayerSearchInput) {
+export function normalizePlayerSearch(input: PlayerSearchInput, currentYear?: number) {
   if (
     !input ||
     typeof input.query !== "string" ||
@@ -11,7 +11,7 @@ export function normalizePlayerSearch(input: PlayerSearchInput) {
     )
   )
     throw new NflError("INVALID_SEARCH", 400);
-  if (input.season !== undefined) validateNflSeason(input.season);
+  if (input.season !== undefined) validateNflSeason(input.season, currentYear);
   const limit = input.limit ?? 25,
     offset = input.offset ?? 0;
   if (
