@@ -28,12 +28,10 @@ function ToggleGroup({
   orientation = "horizontal",
   children,
   ...props
-}: Omit<
-  React.ComponentProps<typeof ToggleGroupPrimitive>,
-  "className" | "children"
-> & { className?: string; children?: React.ReactNode } & VariantProps<
-    typeof toggleVariants
-  > & {
+}: Omit<React.ComponentProps<typeof ToggleGroupPrimitive>, "className" | "children"> & {
+  className?: string;
+  children?: React.ReactNode;
+} & VariantProps<typeof toggleVariants> & {
     spacing?: number;
     orientation?: "horizontal" | "vertical";
   }) {
@@ -51,9 +49,7 @@ function ToggleGroup({
       )}
       {...props}
     >
-      <ToggleGroupContext.Provider
-        value={{ variant, size, spacing, orientation }}
-      >
+      <ToggleGroupContext.Provider value={{ variant, size, spacing, orientation }}>
         {children}
       </ToggleGroupContext.Provider>
     </ToggleGroupPrimitive>

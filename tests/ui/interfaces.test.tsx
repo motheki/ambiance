@@ -20,11 +20,8 @@ afterEach(() => {
 });
 
 function names(expected: string[]) {
-  const snapshot = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more");
-  for (const entry of snapshot)
-    expect(entry.label, `${entry.component} is unnamed`).toBeTruthy();
+  const snapshot = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more");
+  for (const entry of snapshot) expect(entry.label, `${entry.component} is unnamed`).toBeTruthy();
   for (const label of expected) expect(snapshot.map((entry) => entry.label)).toContain(label);
   return snapshot;
 }
@@ -179,7 +176,9 @@ test("game comparison offers named metric choices to agents", async () => {
   const choice = Array.isArray(choices) ? choices[0]?.items?.[1] : undefined;
   expect(choice).toBeTruthy();
   await change("Team statistic", "setValue", [choice!.label]);
-  expect(screen.getByRole("combobox", { name: "Team statistic" }).textContent).toContain(choice!.label);
+  expect(screen.getByRole("combobox", { name: "Team statistic" }).textContent).toContain(
+    choice!.label,
+  );
 });
 
 test("required questions reject an empty submit without requesting statistics", async () => {
@@ -192,7 +191,5 @@ test("required questions reject an empty submit without requesting statistics", 
   await user.click(input);
   await user.keyboard("{Enter}");
   expect(fetcher).not.toHaveBeenCalled();
-  expect(
-    screen.getByRole<HTMLButtonElement>("button", { name: /^Ask$/ }).disabled,
-  ).toBe(true);
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: /^Ask$/ }).disabled).toBe(true);
 });

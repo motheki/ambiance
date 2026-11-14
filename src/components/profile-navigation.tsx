@@ -1,13 +1,6 @@
-export function ProfileNavigation({
-  sections,
-}: {
-  sections: { id: string; label: string }[];
-}) {
+export function ProfileNavigation({ sections }: { sections: { id: string; label: string }[] }) {
   return (
-    <nav
-      aria-label="Profile sections"
-      className="flex flex-wrap gap-2 border-b border-border pb-3"
-    >
+    <nav aria-label="Profile sections" className="flex flex-wrap gap-2 border-b border-border pb-3">
       {sections.map(({ id, label }) => (
         <a
           key={id}

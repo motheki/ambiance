@@ -4,18 +4,9 @@ import { useId, useState } from "react";
 import { hasChartData, number, type TrendSeries } from "@/components/nfl-ui";
 import { NoData } from "@/components/nfl-shared";
 import { ChartViewport } from "@/components/chart-viewport";
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardContent,
-  CardDescription,
-} from "@/components/ui/card";
+import { Card, CardHeader, CardTitle, CardContent, CardDescription } from "@/components/ui/card";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
-import {
-  FilterSelect,
-  FilterSelectOption,
-} from "@/components/ui/filter-select";
+import { FilterSelect, FilterSelectOption } from "@/components/ui/filter-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -28,9 +19,7 @@ import {
 } from "@/components/ui/table";
 const TrendChart = dynamic(() => import("@/components/nfl-trend-chart"), {
   ssr: false,
-  loading: () => (
-    <Skeleton className="h-64 w-full" aria-label="Loading chart" />
-  ),
+  loading: () => <Skeleton className="h-64 w-full" aria-label="Loading chart" />,
 });
 export function NflTrends({
   title,
@@ -97,9 +86,7 @@ export function NflTrends({
                   {active.points.map((p, i) => (
                     <TableRow key={`${p.label}-${i}`}>
                       <TableCell>{p.label}</TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {number(p.value)}
-                      </TableCell>
+                      <TableCell className="text-right tabular-nums">{number(p.value)}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

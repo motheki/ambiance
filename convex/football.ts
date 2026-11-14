@@ -41,9 +41,7 @@ export const sources = query({
     return {
       sources: [
         ...new Map(
-          refs
-            .flatMap((r) => r.metadata.sources)
-            .map((s) => [`${s.url}/${s.retrievedAt}`, s]),
+          refs.flatMap((r) => r.metadata.sources).map((s) => [`${s.url}/${s.retrievedAt}`, s]),
         ).values(),
       ],
       updatedAt:
@@ -135,19 +133,13 @@ export const search = query({
       const rank = (p: c.SearchItem) =>
         p.compact === compact ? 0 : p.compact.startsWith(compact) ? 1 : 2;
       const rows = (await reader.names(n.query))
-        .filter(
-          (p) =>
-            (!n.team || p.team === n.team) &&
-            (!n.position || p.position === n.position),
-        )
+        .filter((p) => (!n.team || p.team === n.team) && (!n.position || p.position === n.position))
         .sort((a, b) => rank(a) - rank(b) || searchOrder(a, b));
       total = rows.length;
       ids = rows.slice(n.offset, n.offset + n.limit).map((p) => p.id);
     }
     const rows = await readMany(ids, (id) => reader.player(id));
-    const players = rows.flatMap((row) =>
-      row ? [c.unpackPlayer(row.player)] : [],
-    );
+    const players = rows.flatMap((row) => (row ? [c.unpackPlayer(row.player)] : []));
     return { players, total, hasMore: n.offset + n.limit < total };
   },
 });
@@ -174,20 +166,16 @@ export const playerProfile = query({
       id = alias;
       rows = await history(id);
     }
-    const chosen =
-      rows.find((r) => r.reader.ref.season === args.season) ?? rows[0];
+    const chosen = rows.find((r) => r.reader.ref.season === args.season) ?? rows[0];
     if (!chosen) return null;
     const { reader, row } = chosen;
     const [appearances, scopes] = await Promise.all([
       readMany(row.gameIds, async (gameId) => {
         const game = await reader.game(gameId);
         if (!game) throw new Error("BROKEN_GAME_LINK");
-        const pages = await readMany(game.appearances, (hash) =>
-          reader.hash(hash),
-        );
+        const pages = await readMany(game.appearances, (hash) => reader.hash(hash));
         const stats = pages.flatMap((page) => {
-          if (page.kind !== "appearances")
-            throw new Error("BROKEN_APPEARANCES");
+          if (page.kind !== "appearances") throw new Error("BROKEN_APPEARANCES");
           const stat = page.items.find((s) => s.playerId === id);
           return stat
             ? [
@@ -206,9 +194,7 @@ export const playerProfile = query({
     ]);
     const games = appearances.map(({ game }) => game);
     const gameStats = appearances.flatMap(({ stats }) => stats);
-    const aggregates = scopes.flatMap((scope) =>
-      scope ? [scope.metrics] : [],
-    );
+    const aggregates = scopes.flatMap((scope) => (scope ? [scope.metrics] : []));
     return {
       player: c.unpackPlayer(row.player),
       ...(args.season !== undefined && args.season !== reader.ref.season
@@ -224,10 +210,7 @@ export const playerProfile = query({
       metrics: c.expand(row.metrics),
       gameStats,
       games,
-      careerMetrics: relevantMetrics(
-        sumMetrics(aggregates),
-        row.player.position,
-      ),
+      careerMetrics: relevantMetrics(sumMetrics(aggregates), row.player.position),
       careerCoverage: "partial" as const,
       coverage: reader.ref.metadata.coverage,
       sources: reader.ref.metadata.sources,
@@ -245,11 +228,8 @@ export const teamProfile = query({
       reader,
       row: await reader.team(id),
     }));
-    const history = rows.flatMap(({ reader, row }) =>
-      row ? [{ reader, row }] : [],
-    );
-    const chosen =
-      history.find((r) => r.reader.ref.season === args.season) ?? history[0];
+    const history = rows.flatMap(({ reader, row }) => (row ? [{ reader, row }] : []));
+    const chosen = history.find((r) => r.reader.ref.season === args.season) ?? history[0];
     if (!chosen) return null;
     const { reader, row } = chosen;
     const [roster, schedule] = await Promise.all([
@@ -329,9 +309,7 @@ async function signature(reader: Snapshot, id: string, offset: number) {
     key,
     encoder.encode(JSON.stringify([reader.ref._id, id, offset])),
   );
-  return [...new Uint8Array(signed)]
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
+  return [...new Uint8Array(signed)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 async function playPage(
   reader: Snapshot,
@@ -339,8 +317,7 @@ async function playPage(
   cursor?: string,
   limit = 50,
 ) {
-  if (!Number.isInteger(limit) || limit < 1 || limit > 50)
-    throw new Error("INVALID_PLAY_LIMIT");
+  if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw new Error("INVALID_PLAY_LIMIT");
   let offset = 0;
   if (cursor !== undefined) {
     try {
@@ -364,8 +341,7 @@ async function playPage(
   }
   const plays = [];
   for (const chunk of game.chunks) {
-    if (chunk.start + chunk.count <= offset || chunk.start >= offset + limit)
-      continue;
+    if (chunk.start + chunk.count <= offset || chunk.start >= offset + limit) continue;
     const page = await reader.hash(chunk.hash);
     if (
       page.kind !== "plays" ||
@@ -412,8 +388,7 @@ export const gamePlays = query({
   handler: async (ctx, args) => {
     const found = await findGame(ctx, args.id);
     if (!found) {
-      if (args.cursor !== undefined)
-        throw new Error("INVALID_OR_STALE_PLAY_CURSOR");
+      if (args.cursor !== undefined) throw new Error("INVALID_OR_STALE_PLAY_CURSOR");
       return { plays: [], nextCursor: null, available: false };
     }
     return playPage(found.reader, found.game, args.cursor, args.limit);
@@ -427,9 +402,7 @@ export const gameProfile = query({
     if (!found) return null;
     const { reader, game } = found;
     const [teamRows, appearances, page] = await Promise.all([
-      readMany([game.game.homeTeam, game.game.awayTeam], (id) =>
-        reader.team(id),
-      ),
+      readMany([game.game.homeTeam, game.game.awayTeam], (id) => reader.team(id)),
       readMany(game.appearances, (hash) => reader.hash(hash)),
       playPage(reader, game),
     ]);

@@ -4,10 +4,7 @@ import type { ComponentProps } from "react";
 import { IntentLink } from "../../src/components/intent-link";
 
 vi.mock("next/link", () => ({
-  default: ({
-    prefetch,
-    ...props
-  }: ComponentProps<"a"> & { prefetch: string | boolean }) => (
+  default: ({ prefetch, ...props }: ComponentProps<"a"> & { prefetch: string | boolean }) => (
     <a {...props} data-prefetch={String(prefetch)} />
   ),
 }));
@@ -24,10 +21,8 @@ for (const event of ["mouseEnter", "focus", "touchStart"] as const) {
     expect(link.getAttribute("data-prefetch")).toBe("auto");
     fireEvent[event](link);
     expect(link.getAttribute("data-prefetch")).toBe("true");
-    expect(
-      screen
-        .getByRole("link", { name: "Player two" })
-        .getAttribute("data-prefetch"),
-    ).toBe("auto");
+    expect(screen.getByRole("link", { name: "Player two" }).getAttribute("data-prefetch")).toBe(
+      "auto",
+    );
   });
 }

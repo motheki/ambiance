@@ -6,8 +6,14 @@
 /coverage/
 /ambiance-logo.png
 .env*
-!.env.example
+.direnv/
+*.pem
+*.key
+*.p12
+*.pfx
 .devenv/
+/.jj/
+.jjconflict-*
 *.tsbuildinfo
 *.log
 .DS_Store

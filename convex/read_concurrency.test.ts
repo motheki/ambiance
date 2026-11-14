@@ -14,9 +14,7 @@ test("parallel content consumers share one database read and one budget charge",
   const check = vi.spyOn(budget, "check");
   const decoded = vi.spyOn(budget, "decoded");
   const reader = new Snapshot(ctx, { season: 2026 } as ActiveSeason, budget);
-  const results = await Promise.all(
-    Array.from({ length: 25 }, () => reader.hash(hash)),
-  );
+  const results = await Promise.all(Array.from({ length: 25 }, () => reader.hash(hash)));
   expect(results).toEqual(Array(25).fill(data));
   expect(unique).toHaveBeenCalledTimes(1);
   expect(check).toHaveBeenCalledTimes(1);
@@ -47,10 +45,7 @@ test("shared failures reject every reader without returning partial content", as
     db: { query: () => ({ withIndex: () => ({ unique }) }) },
   } as unknown as QueryCtx;
   const reader = new Snapshot(ctx, { season: 2026 } as ActiveSeason);
-  const results = await Promise.allSettled([
-    reader.hash("missing"),
-    reader.hash("missing"),
-  ]);
+  const results = await Promise.allSettled([reader.hash("missing"), reader.hash("missing")]);
   expect(results.every((result) => result.status === "rejected")).toBe(true);
   expect(unique).toHaveBeenCalledTimes(1);
 });

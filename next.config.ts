@@ -5,6 +5,7 @@ if (!/^\.next(?:-[a-zA-Z0-9_-]+)?$/.test(buildDir)) {
   throw new Error("NEXT_BUILD_DIR must be .next or a dedicated .next-* directory.");
 }
 const nextConfig: NextConfig = {
+  agentRules: false,
   // Isolate parent production builds without disturbing the running dev cache.
   distDir: buildDir,
   cacheComponents: true,

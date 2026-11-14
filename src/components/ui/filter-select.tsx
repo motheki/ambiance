@@ -20,11 +20,7 @@ type OptionProps = {
 
 export function FilterSelectOption({ value, children, disabled }: OptionProps) {
   return (
-    <SelectItem
-      value={String(value)}
-      disabled={disabled}
-      className="filter-select-item"
-    >
+    <SelectItem value={String(value)} disabled={disabled} className="filter-select-item">
       {children}
       <SelectItemIndicator>
         <Check aria-hidden="true" className="size-4" />
@@ -72,11 +68,7 @@ export function FilterSelect({
         <SelectValue />
         <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
       </SelectTrigger>
-      <SelectContent
-        align="start"
-        sideOffset={6}
-        className="filter-select-content"
-      >
+      <SelectContent align="start" sideOffset={6} className="filter-select-content">
         {children}
       </SelectContent>
     </Select>
