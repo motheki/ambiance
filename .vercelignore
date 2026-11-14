@@ -1,8 +1,13 @@
 # Local secrets, datasets, databases, and tool state must never be uploaded.
 .env*
-!.env.example
+.direnv/
+*.pem
+*.key
+*.p12
+*.pfx
 .git
 .jj
+.jjconflict-*
 .convex
 .devenv
 .vercel

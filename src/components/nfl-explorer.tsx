@@ -18,10 +18,7 @@ import {
 } from "@/components/ui/card";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import {
-  FilterSelect,
-  FilterSelectOption,
-} from "@/components/ui/filter-select";
+import { FilterSelect, FilterSelectOption } from "@/components/ui/filter-select";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { NflQuestion } from "@/components/nfl-question";
@@ -48,23 +45,16 @@ export function NflExplorer({
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <p className="text-sm text-muted-foreground">
-          Find a player. Follow their season.
-        </p>
+        <p className="text-sm text-muted-foreground">Find a player. Follow their season.</p>
         <SeasonPicker pathname="/" selected={season} seasons={seasons} />
       </div>
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(280px,360px)]">
-        <Card
-          id="player-explorer"
-          className="min-w-0 xl:col-start-1 xl:row-start-1"
-        >
+        <Card id="player-explorer" className="min-w-0 xl:col-start-1 xl:row-start-1">
           <CardHeader>
             <CardTitle>
               <h2>Player explorer</h2>
             </CardTitle>
-            <CardDescription>
-              Season statistics · Regular season
-            </CardDescription>
+            <CardDescription>Season statistics · Regular season</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-6">
             <FieldGroup className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_140px_180px]">
@@ -94,9 +84,7 @@ export function NflExplorer({
                     setOffset(0);
                   }}
                 >
-                  <FilterSelectOption value="">
-                    All positions
-                  </FilterSelectOption>
+                  <FilterSelectOption value="">All positions</FilterSelectOption>
                   {[
                     "QB",
                     "RB",
@@ -185,19 +173,12 @@ export function NflExplorer({
                   teams={teams}
                 />
               ) : (
-                <NoData
-                  title="No players found"
-                  detail="Try another name, position, or season."
-                />
+                <NoData title="No players found" detail="Try another name, position, or season." />
               )}
             </div>
           </CardContent>
           <CardFooter className="flex-wrap justify-between gap-4">
-            <p
-              role="status"
-              aria-live="polite"
-              className="text-xs text-muted-foreground"
-            >
+            <p role="status" aria-live="polite" className="text-xs text-muted-foreground">
               {loading
                 ? "Searching…"
                 : result?.total
@@ -238,12 +219,9 @@ export function NflExplorer({
             The organizations
           </span>
           <span className="text-2xl font-medium">
-            Explore teams{" "}
-            <ArrowUpRight aria-hidden="true" className="inline size-5" />
+            Explore teams <ArrowUpRight aria-hidden="true" className="inline size-5" />
           </span>
-          <span className="text-sm text-muted-foreground">
-            Rosters, schedules, season numbers.
-          </span>
+          <span className="text-sm text-muted-foreground">Rosters, schedules, season numbers.</span>
         </Link>
         <Link
           href={season ? `/games?season=${season}` : "/games"}
@@ -254,8 +232,7 @@ export function NflExplorer({
             On the field
           </span>
           <span className="text-2xl font-medium">
-            Explore games{" "}
-            <ArrowUpRight aria-hidden="true" className="inline size-5" />
+            Explore games <ArrowUpRight aria-hidden="true" className="inline size-5" />
           </span>
           <span className="text-sm text-muted-foreground">
             Scores, player statistics, and play-by-play.

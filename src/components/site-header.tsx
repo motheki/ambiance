@@ -15,10 +15,7 @@ const links = [
 
 function HeaderNavigation({ pathname }: { pathname: string | null }) {
   return (
-    <nav
-      aria-label="Main navigation"
-      className="order-last w-full sm:order-none sm:w-auto"
-    >
+    <nav aria-label="Main navigation" className="order-last w-full sm:order-none sm:w-auto">
       <ul className="flex gap-1 rounded-xl border border-border bg-secondary/60 p-1">
         {links.map(({ href, label, icon: Icon }) => {
           const active =

@@ -3,11 +3,7 @@ import { notFound } from "next/navigation";
 import { getTeamProfile, getFootballToday } from "@/lib/nfl-server";
 import { getNflTeams } from "@/lib/nfl-teams-server";
 import { NflTeamProfile } from "@/components/nfl-team-profile";
-import {
-  NflUnavailable,
-  readSeason,
-  type NflPageProps,
-} from "@/components/nfl-data-boundary";
+import { NflUnavailable, readSeason, type NflPageProps } from "@/components/nfl-data-boundary";
 import { NflLoading } from "@/components/nfl-shared";
 import { footballTeamId } from "@/lib/football/ids";
 export const metadata = { title: "Team profile" };

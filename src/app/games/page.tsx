@@ -24,12 +24,7 @@ export default function GamesPage({ searchParams }: NflPageProps) {
                     Updated daily. Scores are not live. Dates shown in UTC.
                     {refreshedAt && <> Last refreshed {gameDate(refreshedAt)}.</>}
                   </p>
-                  <NflGames
-                    key={d.season}
-                    games={d.games}
-                    teams={d.teams}
-                    asOfDate={asOfDate}
-                  />
+                  <NflGames key={d.season} games={d.games} teams={d.teams} asOfDate={asOfDate} />
                 </div>
               );
             }}

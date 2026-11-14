@@ -18,9 +18,7 @@ export const viewport: Viewport = {
     { media: "(prefers-color-scheme: dark)", color: "#211c17" },
   ],
 };
-export default function RootLayout({
-  children,
-}: Readonly<{ children: React.ReactNode }>) {
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" className={cn("font-sans", geist.variable)}>
       <body className="min-h-screen font-sans">
