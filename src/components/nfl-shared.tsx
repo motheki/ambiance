@@ -4,7 +4,13 @@ import { cn } from "@/lib/utils";
 import type { Coverage, FootballMetric, NflGame, NflPlayer, NflTeam } from "@/lib/nfl-types";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardHeader, CardTitle, CardContent, CardDescription } from "@/components/ui/card";
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardContent,
+  CardDescription,
+} from "@/components/ui/card";
 import { Empty, EmptyHeader, EmptyTitle, EmptyDescription } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
@@ -140,14 +146,24 @@ export function PageHeading({
     </header>
   );
 }
-export function NflLoading({ title = "NFL explorer" }: { title?: string }) {
+export function NflLoading({
+  title = "NFL explorer",
+  embedded = false,
+}: {
+  title?: string;
+  embedded?: boolean;
+}) {
   return (
     <section
       data-testid="nfl-loading"
       aria-label={`Loading ${title}`}
       className="flex flex-col gap-6"
     >
-      <PageHeading title={title} />
+      {embedded ? (
+        <h2 className="text-xl font-semibold">{title}</h2>
+      ) : (
+        <PageHeading title={title} />
+      )}
       <p role="status" className="text-sm text-muted-foreground">
         Loading statistics…
       </p>

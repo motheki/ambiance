@@ -1,8 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { Toggle as TogglePrimitive } from "@base-ui/react/toggle";
-import { ToggleGroup as ToggleGroupPrimitive } from "@base-ui/react/toggle-group";
+import { Toggle as TogglePrimitive } from "@ui-sdk/react/toggle";
+import { ToggleGroup as ToggleGroupPrimitive } from "@ui-sdk/react/toggle";
 import { type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 
@@ -28,8 +28,12 @@ function ToggleGroup({
   orientation = "horizontal",
   children,
   ...props
-}: ToggleGroupPrimitive.Props &
-  VariantProps<typeof toggleVariants> & {
+}: Omit<
+  React.ComponentProps<typeof ToggleGroupPrimitive>,
+  "className" | "children"
+> & { className?: string; children?: React.ReactNode } & VariantProps<
+    typeof toggleVariants
+  > & {
     spacing?: number;
     orientation?: "horizontal" | "vertical";
   }) {
@@ -47,7 +51,9 @@ function ToggleGroup({
       )}
       {...props}
     >
-      <ToggleGroupContext.Provider value={{ variant, size, spacing, orientation }}>
+      <ToggleGroupContext.Provider
+        value={{ variant, size, spacing, orientation }}
+      >
         {children}
       </ToggleGroupContext.Provider>
     </ToggleGroupPrimitive>
@@ -60,7 +66,9 @@ function ToggleGroupItem({
   variant = "default",
   size = "default",
   ...props
-}: TogglePrimitive.Props & VariantProps<typeof toggleVariants>) {
+}: Omit<React.ComponentProps<typeof TogglePrimitive>, "className"> & {
+  className?: string;
+} & VariantProps<typeof toggleVariants>) {
   const context = React.useContext(ToggleGroupContext);
 
   return (

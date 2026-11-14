@@ -4,9 +4,18 @@ import { useId, useState } from "react";
 import { hasChartData, number, type TrendSeries } from "@/components/nfl-ui";
 import { NoData } from "@/components/nfl-shared";
 import { ChartViewport } from "@/components/chart-viewport";
-import { Card, CardHeader, CardTitle, CardContent, CardDescription } from "@/components/ui/card";
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardContent,
+  CardDescription,
+} from "@/components/ui/card";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import {
+  FilterSelect,
+  FilterSelectOption,
+} from "@/components/ui/filter-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -19,7 +28,9 @@ import {
 } from "@/components/ui/table";
 const TrendChart = dynamic(() => import("@/components/nfl-trend-chart"), {
   ssr: false,
-  loading: () => <Skeleton className="h-64 w-full" aria-label="Loading chart" />,
+  loading: () => (
+    <Skeleton className="h-64 w-full" aria-label="Loading chart" />
+  ),
 });
 export function NflTrends({
   title,
@@ -48,18 +59,18 @@ export function NflTrends({
             {available.length > 1 ? (
               <FieldGroup>
                 <Field orientation="horizontal">
-                  <FieldLabel htmlFor={id}>Metric</FieldLabel>
-                  <NativeSelect
+                  <FieldLabel htmlFor={id}>{title} metric</FieldLabel>
+                  <FilterSelect
                     id={id}
                     value={active.key}
-                    onChange={(e) => setSelected(e.target.value)}
+                    onValueChange={(value) => setSelected(value)}
                   >
                     {available.map((s) => (
-                      <NativeSelectOption key={s.key} value={s.key}>
+                      <FilterSelectOption key={s.key} value={s.key}>
                         {s.label}
-                      </NativeSelectOption>
+                      </FilterSelectOption>
                     ))}
-                  </NativeSelect>
+                  </FilterSelect>
                 </Field>
               </FieldGroup>
             ) : (
@@ -86,7 +97,9 @@ export function NflTrends({
                   {active.points.map((p, i) => (
                     <TableRow key={`${p.label}-${i}`}>
                       <TableCell>{p.label}</TableCell>
-                      <TableCell className="text-right tabular-nums">{number(p.value)}</TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {number(p.value)}
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
