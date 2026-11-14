@@ -75,9 +75,7 @@ describe("relevant, complete football exploration", () => {
         asOfDate: "2026-10-01",
       }),
     );
-    expect(html).toContain('value="PRE:1"');
-    expect(html).toContain('value="REG:1"');
-    expect(html).toContain("Preseason · Week 1");
+    expect(html).toContain('role="combobox"');
     expect(html).toContain("Regular season · Week 1");
     expect(html).not.toContain('id="game-type"');
     expect(html).toContain('aria-label="Away score: 0"');
@@ -123,9 +121,17 @@ describe("relevant, complete football exploration", () => {
     ];
     const before = JSON.stringify(rows);
     const result = splitGames(rows, "2026-10-31");
-    expect(result.upcoming.map((game) => game.id)).toEqual(["future-soon", "future-late"]);
-    expect(result.previous.map((game) => game.id)).toEqual(["final-recent", "final-old"]);
-    expect(result.unresolved.map((game) => game.id)).toEqual(["old-unresolved"]);
+    expect(result.upcoming.map((game) => game.id)).toEqual([
+      "future-soon",
+      "future-late",
+    ]);
+    expect(result.previous.map((game) => game.id)).toEqual([
+      "final-recent",
+      "final-old",
+    ]);
+    expect(result.unresolved.map((game) => game.id)).toEqual([
+      "old-unresolved",
+    ]);
     expect(JSON.stringify(rows)).toBe(before);
     const html = renderToStaticMarkup(
       h(NflGames, { games: rows, teams: [home, away], asOfDate: "2026-10-31" }),
@@ -213,7 +219,9 @@ describe("relevant, complete football exploration", () => {
     ];
     const running = advancedMetrics(rows, "RB");
     expect(running[0].key).toBe("pfr_rushing_yac");
-    expect(running.map((value) => value.key)).not.toContain("ngs_passing_avg_time_to_throw");
+    expect(running.map((value) => value.key)).not.toContain(
+      "ngs_passing_avg_time_to_throw",
+    );
     expect(running.map((value) => value.key)).toContain("pfr_rushing_brk_tkl");
     const profile = {
       ...playerProfile,
@@ -237,7 +245,9 @@ describe("relevant, complete football exploration", () => {
         h(NflPlayerProfile, { profile, teams: [home, away] }),
       ),
     );
-    expect(html.indexOf("Advanced statistics")).toBeLessThan(html.indexOf("Recent games"));
+    expect(html.indexOf("Advanced statistics")).toBeLessThan(
+      html.indexOf("Recent games"),
+    );
     expect(html).toContain("Rushing yards after contact");
     expect(html).toContain("Receiving yards after catch");
     expect(html).toContain("2.46");
@@ -283,7 +293,9 @@ describe("relevant, complete football exploration", () => {
       h(NflTrends, {
         title: "Only metric",
         description: "One observation",
-        series: [{ key: "yards", label: "Yards", points: [{ label: "W1", value: 1 }] }],
+        series: [
+          { key: "yards", label: "Yards", points: [{ label: "W1", value: 1 }] },
+        ],
       }),
     );
     expect(html).not.toContain("<select");

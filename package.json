@@ -11,12 +11,16 @@
     "lint": "eslint .",
     "test": "bun test",
     "data:refresh": "node --import tsx scripts/convex/refresh.ts",
-    "test:convex": "vitest run"
+    "test:convex": "vitest run",
+    "test:ui": "vitest run --config vitest.ui.config.ts",
+    "test:browser": "playwright test"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
     "@dotenvx/dotenvx": "^2.38.2",
     "@tailwindcss/postcss": "^4.1.0",
+    "@ui-sdk/core": "^0.1.0-beta.1",
+    "@ui-sdk/react": "^0.1.0-beta.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cn": "^0.5.1",
@@ -37,6 +41,10 @@
   },
   "devDependencies": {
     "@edge-runtime/vm": "^5.0.0",
+    "@playwright/test": "^1.65.1",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.10",
     "@types/bun": "^1.4.4",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
@@ -44,6 +52,7 @@
     "eslint": "^9.39.4",
     "eslint-config-next": "16.4.3",
     "hyparquet-writer": "^0.18.0",
+    "jsdom": "^31.0.1",
     "prettier": "^3.0.0",
     "tsx": "^4.20.0",
     "typescript": "^5.9.0",

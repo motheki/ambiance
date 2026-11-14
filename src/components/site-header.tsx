@@ -6,12 +6,6 @@ import { usePathname } from "next/navigation";
 import Image from "next/image";
 import { CalendarDays, Search, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import {
-  NavigationMenu,
-  NavigationMenuItem,
-  NavigationMenuLink,
-  NavigationMenuList,
-} from "@/components/ui/navigation-menu";
 
 const links = [
   { href: "/", label: "Players", icon: Search },
@@ -21,31 +15,33 @@ const links = [
 
 function HeaderNavigation({ pathname }: { pathname: string | null }) {
   return (
-    <NavigationMenu
+    <nav
       aria-label="Main navigation"
-      className="order-last max-w-full basis-full justify-start sm:order-none sm:max-w-max sm:basis-auto"
+      className="order-last w-full sm:order-none sm:w-auto"
     >
-      <NavigationMenuList className="flex-wrap justify-start gap-1 sm:gap-2">
-        {links.map(({ href, label, icon: Icon }) => (
-          <NavigationMenuItem key={href}>
-            <NavigationMenuLink
-              render={<Link href={href} transitionTypes={["nav-lateral"]} />}
-              active={
-                pathname === href ||
-                (href === "/"
-                  ? !!pathname?.startsWith("/players/")
-                  : !!pathname?.startsWith(`${href}/`))
-              }
-              aria-current={pathname === href ? "page" : undefined}
-              className="min-h-11 flex-row items-center gap-2 px-3 py-2.5"
-            >
-              <Icon aria-hidden="true" className="hidden sm:block" />
-              {label}
-            </NavigationMenuLink>
-          </NavigationMenuItem>
-        ))}
-      </NavigationMenuList>
-    </NavigationMenu>
+      <ul className="flex gap-1 rounded-xl border border-border bg-secondary/60 p-1">
+        {links.map(({ href, label, icon: Icon }) => {
+          const active =
+            pathname === href ||
+            (href === "/"
+              ? !!pathname?.startsWith("/players/")
+              : !!pathname?.startsWith(`${href}/`));
+          return (
+            <li key={href} className="flex-1">
+              <Link
+                href={href}
+                transitionTypes={["nav-lateral"]}
+                aria-current={active ? "page" : undefined}
+                className="flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground"
+              >
+                <Icon aria-hidden="true" className="size-4" />
+                {label}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
   );
 }
 
@@ -55,7 +51,10 @@ function ActiveNavigation() {
 
 export function SiteHeader() {
   return (
-    <header style={{ viewTransitionName: "site-header" }} className="border-b bg-background/80">
+    <header
+      style={{ viewTransitionName: "site-header" }}
+      className="border-b border-border bg-card/80"
+    >
       <a
         href="#main-content"
         className="sr-only z-50 rounded bg-primary p-3 text-primary-foreground focus:not-sr-only focus:absolute"
