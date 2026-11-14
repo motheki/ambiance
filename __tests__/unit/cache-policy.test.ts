@@ -7,10 +7,7 @@ import {
   footballCacheTags,
   revalidationTags,
 } from "../../src/lib/football/cache-policy";
-import {
-  missingAs,
-  requireFootballResult,
-} from "../../src/lib/football/cache-result";
+import { missingAs, requireFootballResult } from "../../src/lib/football/cache-result";
 import { normalizeQuestionInput } from "../../src/lib/football/question-input";
 
 describe("season-aware cache policy", () => {
@@ -24,9 +21,7 @@ describe("season-aware cache policy", () => {
       expire: 604800,
     });
     expect(currentFootballSeason(new Date("2026-02-10T00:00:00Z"))).toBe(2025);
-    expect(footballCachePolicy(2025, new Date("2026-02-10T00:00:00Z"))).toEqual(
-      CURRENT_CACHE,
-    );
+    expect(footballCachePolicy(2025, new Date("2026-02-10T00:00:00Z"))).toEqual(CURRENT_CACHE);
     expect(() => footballCachePolicy(1919)).toThrow();
   });
   test("normal season invalidation does not expire unrelated season entries", () => {
@@ -37,16 +32,10 @@ describe("season-aware cache policy", () => {
       "football:catalog",
       "football:cross-season",
     ]);
-    expect(footballCacheTags(2024).some((tag) => tags.includes(tag))).toBe(
-      false,
-    );
-    expect(footballCacheTags(2025).some((tag) => tags.includes(tag))).toBe(
-      true,
-    );
+    expect(footballCacheTags(2024).some((tag) => tags.includes(tag))).toBe(false);
+    expect(footballCacheTags(2025).some((tag) => tags.includes(tag))).toBe(true);
     expect(revalidationTags(new URLSearchParams())).not.toContain("football");
-    expect(revalidationTags(new URLSearchParams("all=true"))).toEqual([
-      "football",
-    ]);
+    expect(revalidationTags(new URLSearchParams("all=true"))).toEqual(["football"]);
     for (const query of [
       "season=1919",
       "season=9999",
@@ -66,36 +55,25 @@ describe("season-aware cache policy", () => {
       digest: "FOOTBALL_MISSING_RESULT",
     });
     expect(await missingAs(Promise.reject(error), null)).toBeNull();
-    await expect(
-      missingAs(Promise.reject(new Error("backend failed")), null),
-    ).rejects.toThrow("backend failed");
+    await expect(missingAs(Promise.reject(new Error("backend failed")), null)).rejects.toThrow(
+      "backend failed",
+    );
   });
 });
 describe("question keys before cache entry", () => {
   test("normalizes Unicode, accents, casing and whitespace; explicit year overrides default", () => {
-    expect(
-      normalizeQuestionInput(
-        "  PÁTRICK   MAHOMES passing yards in 2024 ",
-        2025,
-      ),
-    ).toEqual(
+    expect(normalizeQuestionInput("  PÁTRICK   MAHOMES passing yards in 2024 ", 2025)).toEqual(
       normalizeQuestionInput("patrick mahomes passing yards in 2024", 2026),
     );
     expect(
-      normalizeQuestionInput("Patrick Mahomes career passing yards", 2025)
-        .season,
+      normalizeQuestionInput("Patrick Mahomes career passing yards", 2025).season,
     ).toBeUndefined();
-    expect(
-      normalizeQuestionInput("Patrick Mahomes career passing yards", 2025)
-        .crossSeason,
-    ).toBe(true);
+    expect(normalizeQuestionInput("Patrick Mahomes career passing yards", 2025).crossSeason).toBe(
+      true,
+    );
   });
   test("rejects invalid or oversized input before normalization", () => {
-    for (const text of [
-      "",
-      "select * from players",
-      " ".repeat(201) + "Patrick Mahomes",
-    ])
+    for (const text of ["", "select * from players", " ".repeat(201) + "Patrick Mahomes"])
       expect(() => normalizeQuestionInput(text, 2025)).toThrow();
     expect(() => normalizeQuestionInput("Patrick Mahomes", 9999)).toThrow();
   });

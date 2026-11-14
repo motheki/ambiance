@@ -15,17 +15,11 @@ async function cachedAnswer(input: ReturnType<typeof normalizeQuestionInput>) {
   "use cache";
   cacheTag(...footballCacheTags(input.season));
   if (input.crossSeason) cacheTag(CROSS_SEASON_TAG);
-  const result = requireFootballResult(
-    await answerConvexQuestion(input.question, input.season),
-  );
-  requireFootballResult(
-    result.rows.length || result.matches?.length ? result : null,
-  );
+  const result = requireFootballResult(await answerConvexQuestion(input.question, input.season));
+  requireFootballResult(result.rows.length || result.matches?.length ? result : null);
   cacheLife(
     footballCachePolicy(
-      input.crossSeason || input.season === undefined
-        ? undefined
-        : result.season,
+      input.crossSeason || input.season === undefined ? undefined : result.season,
     ),
   );
   cacheTag(seasonTag(result.season));

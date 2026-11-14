@@ -16,54 +16,49 @@ const credentials = {
 function offlineAuth(response = Response.json(credentials)) {
   return {
     readAccessToken: mock(async () => accessToken),
-    fetch: mock<(url: string, init: RequestInit) => Promise<Response>>(
-      async () => response,
-    ),
+    fetch: mock<(url: string, init: RequestInit) => Promise<Response>>(async () => response),
   };
 }
 
 test.each([
   [deployment, "prod"],
   ["synthetic-otter-123", "dev"],
-])(
-  "saved login selects only the explicit deployment %s (%s)",
-  async (name, type) => {
-    const targetUrl = `https://${name}.convex.cloud`;
-    const auth = offlineAuth(
-      Response.json({
-        ...credentials,
-        deploymentName: name,
-        url: targetUrl,
-        deploymentType: type,
-      }),
-    );
-    const result = await adminClient(name, auth);
+])("saved login selects only the explicit deployment %s (%s)", async (name, type) => {
+  const targetUrl = `https://${name}.convex.cloud`;
+  const auth = offlineAuth(
+    Response.json({
+      ...credentials,
+      deploymentName: name,
+      url: targetUrl,
+      deploymentType: type,
+    }),
+  );
+  const result = await adminClient(name, auth);
 
-    expect(auth.readAccessToken).toHaveBeenCalledTimes(1);
-    expect(auth.fetch).toHaveBeenCalledTimes(1);
-    expect(auth.fetch).toHaveBeenCalledWith(
-      "https://api.convex.dev/api/deployment/authorize_within_current_project",
-      {
-        method: "POST",
-        redirect: "error",
-        signal: expect.any(AbortSignal),
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          selectedDeploymentName: name,
-          projectSelection: { kind: "deploymentName", deploymentName: name },
-        }),
+  expect(auth.readAccessToken).toHaveBeenCalledTimes(1);
+  expect(auth.fetch).toHaveBeenCalledTimes(1);
+  expect(auth.fetch).toHaveBeenCalledWith(
+    "https://api.convex.dev/api/deployment/authorize_within_current_project",
+    {
+      method: "POST",
+      redirect: "error",
+      signal: expect.any(AbortSignal),
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
       },
-    );
-    expect(result.type).toBe(type);
-    expect(result.url).toBe(targetUrl);
-    // Construction and setAdminAuth are local; never call a query/action on this client.
-    expect(result.client).toHaveProperty("url", targetUrl);
-    expect(result.client).toHaveProperty("adminAuth", adminKey);
-  },
-);
+      body: JSON.stringify({
+        selectedDeploymentName: name,
+        projectSelection: { kind: "deploymentName", deploymentName: name },
+      }),
+    },
+  );
+  expect(result.type).toBe(type);
+  expect(result.url).toBe(targetUrl);
+  // Construction and setAdminAuth are local; never call a query/action on this client.
+  expect(result.client).toHaveProperty("url", targetUrl);
+  expect(result.client).toHaveProperty("adminAuth", adminKey);
+});
 
 test.each(["prod", "dev"])(
   "matching %s deploy key skips saved config and authorization",
@@ -108,17 +103,12 @@ test.each([
   "Synthetic-pelican-449",
   `${deployment}/other`,
   ` ${deployment}`,
-])(
-  "invalid explicit deployment is rejected before auth I/O: %s",
-  async (name) => {
-    const auth = offlineAuth();
-    await expect(adminClient(name, auth)).rejects.toThrow(
-      /^Explicit deployment name required$/,
-    );
-    expect(auth.readAccessToken).not.toHaveBeenCalled();
-    expect(auth.fetch).not.toHaveBeenCalled();
-  },
-);
+])("invalid explicit deployment is rejected before auth I/O: %s", async (name) => {
+  const auth = offlineAuth();
+  await expect(adminClient(name, auth)).rejects.toThrow(/^Explicit deployment name required$/);
+  expect(auth.readAccessToken).not.toHaveBeenCalled();
+  expect(auth.fetch).not.toHaveBeenCalled();
+});
 
 test.each([
   { deploymentName: "synthetic-otter-123" },
@@ -128,23 +118,16 @@ test.each([
   { url: `${url}/` },
   { url: `${url}.example.test` },
   { url: undefined },
-])(
-  "authorization response must match the exact deployment name and URL: %j",
-  async (mismatch) => {
-    const auth = offlineAuth(Response.json({ ...credentials, ...mismatch }));
-    await expect(adminClient(deployment, auth)).rejects.toThrow(
-      /^Deployment mismatch$/,
-    );
-    expect(auth.fetch).toHaveBeenCalledTimes(1);
-  },
-);
+])("authorization response must match the exact deployment name and URL: %j", async (mismatch) => {
+  const auth = offlineAuth(Response.json({ ...credentials, ...mismatch }));
+  await expect(adminClient(deployment, auth)).rejects.toThrow(/^Deployment mismatch$/);
+  expect(auth.fetch).toHaveBeenCalledTimes(1);
+});
 
 test.each([401, 403, 500])(
   "authorization HTTP %s reports only status, not response credentials",
   async (status) => {
-    const auth = offlineAuth(
-      Response.json({ ...credentials, accessToken }, { status }),
-    );
+    const auth = offlineAuth(Response.json({ ...credentials, accessToken }, { status }));
     await expect(adminClient(deployment, auth)).rejects.toThrow(
       new RegExp(`^Convex authorization failed \\(${status}\\)$`),
     );
@@ -154,12 +137,8 @@ test.each([401, 403, 500])(
 
 test("saved token read failure stops before authorization", async () => {
   const auth = offlineAuth();
-  auth.readAccessToken.mockRejectedValueOnce(
-    new Error("Synthetic config unavailable"),
-  );
-  await expect(adminClient(deployment, auth)).rejects.toThrow(
-    "Saved access token unavailable",
-  );
+  auth.readAccessToken.mockRejectedValueOnce(new Error("Synthetic config unavailable"));
+  await expect(adminClient(deployment, auth)).rejects.toThrow("Saved access token unavailable");
   expect(auth.fetch).not.toHaveBeenCalled();
 });
 
@@ -167,10 +146,8 @@ test.each(["transport", "json", "empty-token"])(
   "authorization %s errors never echo credentials",
   async (kind) => {
     const auth = offlineAuth();
-    if (kind === "transport")
-      auth.fetch.mockRejectedValueOnce(new Error(`Bearer ${accessToken}`));
-    else if (kind === "json")
-      auth.fetch.mockResolvedValueOnce(new Response(`secret: ${adminKey}`));
+    if (kind === "transport") auth.fetch.mockRejectedValueOnce(new Error(`Bearer ${accessToken}`));
+    else if (kind === "json") auth.fetch.mockResolvedValueOnce(new Response(`secret: ${adminKey}`));
     else auth.readAccessToken.mockResolvedValueOnce("");
     await expect(adminClient(deployment, auth)).rejects.toThrow(
       kind === "transport"
@@ -188,17 +165,11 @@ test.each([
   { adminKey: null },
   { deploymentType: "preview" },
   { deploymentType: undefined },
-])(
-  "invalid authorization cannot construct a usable client: %j",
-  async (change) => {
-    await expect(
-      adminClient(
-        deployment,
-        offlineAuth(Response.json({ ...credentials, ...change })),
-      ),
-    ).rejects.toThrow("Invalid deployment authorization");
-  },
-);
+])("invalid authorization cannot construct a usable client: %j", async (change) => {
+  await expect(
+    adminClient(deployment, offlineAuth(Response.json({ ...credentials, ...change }))),
+  ).rejects.toThrow("Invalid deployment authorization");
+});
 
 test.each([`prod:${deployment}|`, `prod:${deployment}|secret|extra`])(
   "malformed matching deploy key is rejected",
@@ -229,17 +200,12 @@ test.each(["saved-login", "deploy-key"])(
     const auth = {
       ...offlineAuth(),
       now: () => now,
-      ...(kind === "deploy-key"
-        ? { deployKey: `prod:${deployment}|synthetic-key` }
-        : {}),
+      ...(kind === "deploy-key" ? { deployKey: `prod:${deployment}|synthetic-key` } : {}),
     };
     auth.fetch.mockImplementation(async (address) => {
-      if (address.endsWith("authorize_within_current_project"))
-        return Response.json(credentials);
-      if (address === `${url}/api/v1/get_current_usage`)
-        return Response.json(payload);
-      if (address === `${url}/api/v1/list_usage_limits`)
-        return Response.json(limits);
+      if (address.endsWith("authorize_within_current_project")) return Response.json(credentials);
+      if (address === `${url}/api/v1/get_current_usage`) return Response.json(payload);
+      if (address === `${url}/api/v1/list_usage_limits`) return Response.json(limits);
       throw new Error("Unexpected endpoint");
     });
     const target = await adminClient(deployment, auth);
@@ -252,9 +218,7 @@ test.each(["saved-login", "deploy-key"])(
       payload,
       limits,
     });
-    const calls = auth.fetch.mock.calls.filter(([address]) =>
-      address.startsWith(url),
-    );
+    const calls = auth.fetch.mock.calls.filter(([address]) => address.startsWith(url));
     expect(calls).toHaveLength(2);
     for (const [, init] of calls) {
       expect(init).toEqual({
@@ -278,30 +242,20 @@ test.each([401, 403, 404, 500])(
       ...offlineAuth(),
       deployKey: `prod:${deployment}|synthetic-key`,
     };
-    auth.fetch.mockResolvedValueOnce(
-      Response.json({ adminKey, accessToken }, { status }),
-    );
+    auth.fetch.mockResolvedValueOnce(Response.json({ adminKey, accessToken }, { status }));
     const target = await adminClient(deployment, auth);
-    await expect(target.readUsage()).rejects.toThrow(
-      `Convex usage read failed (${status})`,
-    );
+    await expect(target.readUsage()).rejects.toThrow(`Convex usage read failed (${status})`);
     expect(auth.fetch).toHaveBeenCalledTimes(1);
   },
 );
 
-test.each(["network", "json"])(
-  "usage %s errors are sanitized",
-  async (kind) => {
-    const auth = {
-      ...offlineAuth(),
-      deployKey: `prod:${deployment}|synthetic-key`,
-    };
-    if (kind === "network")
-      auth.fetch.mockRejectedValueOnce(new Error(`Bearer ${accessToken}`));
-    else auth.fetch.mockResolvedValueOnce(new Response(`secret: ${adminKey}`));
-    const target = await adminClient(deployment, auth);
-    await expect(target.readUsage()).rejects.toThrow(
-      /^Convex usage read unavailable$/,
-    );
-  },
-);
+test.each(["network", "json"])("usage %s errors are sanitized", async (kind) => {
+  const auth = {
+    ...offlineAuth(),
+    deployKey: `prod:${deployment}|synthetic-key`,
+  };
+  if (kind === "network") auth.fetch.mockRejectedValueOnce(new Error(`Bearer ${accessToken}`));
+  else auth.fetch.mockResolvedValueOnce(new Response(`secret: ${adminKey}`));
+  const target = await adminClient(deployment, auth);
+  await expect(target.readUsage()).rejects.toThrow(/^Convex usage read unavailable$/);
+});

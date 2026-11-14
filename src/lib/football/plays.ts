@@ -29,14 +29,12 @@ export function normalizeGamePlays(input: GamePlaysInput) {
 export function parseGamePlays(id: string, params: URLSearchParams) {
   if (
     [...params.keys()].some(
-      (key) =>
-        !["cursor", "limit"].includes(key) || params.getAll(key).length !== 1,
+      (key) => !["cursor", "limit"].includes(key) || params.getAll(key).length !== 1,
     )
   )
     throw new NflError("INVALID_REQUEST", 400);
   const limit = params.get("limit");
-  if (limit !== null && !/^\d{1,2}$/.test(limit))
-    throw new NflError("INVALID_PLAY_LIMIT", 400);
+  if (limit !== null && !/^\d{1,2}$/.test(limit)) throw new NflError("INVALID_PLAY_LIMIT", 400);
   return normalizeGamePlays({
     id,
     cursor: params.get("cursor") ?? undefined,

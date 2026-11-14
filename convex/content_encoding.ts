@@ -49,17 +49,14 @@ export function logicalJSON(value: unknown): string {
   function reserve(text: string) {
     // Counting scalar fragments must not allocate one Uint8Array per field.
     size += utf8Length(text);
-    if (size > MAX_LOGICAL_DOCUMENT_BYTES + 1024)
-      throw new Error("CONTENT_DECODE_LIMIT");
+    if (size > MAX_LOGICAL_DOCUMENT_BYTES + 1024) throw new Error("CONTENT_DECODE_LIMIT");
     return text;
   }
   function encode(value: unknown, depth: number): string {
-    if (++nodes > 20_000 || depth > 32)
-      throw new Error("CONTENT_STRUCTURE_LIMIT");
+    if (++nodes > 20_000 || depth > 32) throw new Error("CONTENT_STRUCTURE_LIMIT");
     if (value === null) return reserve("null");
     if (typeof value === "string") {
-      if (value.length > MAX_LOGICAL_DOCUMENT_BYTES)
-        throw new Error("CONTENT_DECODE_LIMIT");
+      if (value.length > MAX_LOGICAL_DOCUMENT_BYTES) throw new Error("CONTENT_DECODE_LIMIT");
       return reserve(JSON.stringify(value));
     }
     if (typeof value === "boolean") return reserve(String(value));
@@ -72,25 +69,16 @@ export function logicalJSON(value: unknown): string {
       reserve("[" + ",".repeat(Math.max(0, value.length - 1)) + "]");
       return `[${Array.from(value, (item) => encode(item, depth + 1)).join(",")}]`;
     }
-    if (
-      value &&
-      typeof value === "object" &&
-      Object.getPrototypeOf(value) === Object.prototype
-    ) {
+    if (value && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype) {
       const keys = Object.keys(value).sort();
       if (keys.length > 1024) throw new Error("CONTENT_STRUCTURE_LIMIT");
       reserve("{" + ",".repeat(Math.max(0, keys.length - 1)) + "}");
       return `{${keys
         .map((key) => {
           const descriptor = Object.getOwnPropertyDescriptor(value, key)!;
-          if (!("value" in descriptor))
-            throw new Error("UNSERIALIZABLE_CONTENT");
-          if (key.length > MAX_LOGICAL_DOCUMENT_BYTES)
-            throw new Error("CONTENT_DECODE_LIMIT");
-          return (
-            reserve(JSON.stringify(key) + ":") +
-            encode(descriptor.value, depth + 1)
-          );
+          if (!("value" in descriptor)) throw new Error("UNSERIALIZABLE_CONTENT");
+          if (key.length > MAX_LOGICAL_DOCUMENT_BYTES) throw new Error("CONTENT_DECODE_LIMIT");
+          return reserve(JSON.stringify(key) + ":") + encode(descriptor.value, depth + 1);
         })
         .join(",")}}`;
     }
@@ -130,14 +118,12 @@ export function checksum(payload: Uint8Array): number {
 
 export function packStoredContent(data: Content): PackedContent {
   const input = encoder.encode(logicalJSON(data));
-  if (input.byteLength > MAX_DECODED_BYTES)
-    throw new Error("CONTENT_DECODE_LIMIT");
+  if (input.byteLength > MAX_DECODED_BYTES) throw new Error("CONTENT_DECODE_LIMIT");
   // Keep the match table at 4K entries (8 KiB), not fflate's default much larger
   // table per document. Planning and write estimation both compress every record;
   // table churn otherwise pushes full retained-play refreshes past action RSS.
   const compressed = deflateSync(input, { level: 9, mem: 0 });
-  if (compressed.byteLength > MAX_PACKED_BYTES)
-    throw new Error("CONTENT_ENCODE_LIMIT");
+  if (compressed.byteLength > MAX_PACKED_BYTES) throw new Error("CONTENT_ENCODE_LIMIT");
   return {
     kind: "packed",
     codec: "deflate-json-v1",

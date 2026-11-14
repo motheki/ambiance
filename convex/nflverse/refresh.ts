@@ -73,10 +73,7 @@ function publisher(
 
 /** Retain the result contract without acquiring/decoding content on a checkpoint
  * hit. Size observations are from the last publication, not fresh billing usage. */
-function unchangedResult(
-  state: CheckpointState,
-  source: SourceRevision,
-): RefreshResult {
+function unchangedResult(state: CheckpointState, source: SourceRevision): RefreshResult {
   const previous = state.estimate;
   return {
     season: source.season,
@@ -112,11 +109,7 @@ async function refreshTarget(
 }> {
   assertTarget(options.deployment, deps.env.CONVEX_CLOUD_URL);
   const { season } = options;
-  if (
-    !Number.isInteger(season) ||
-    season < 1920 ||
-    season > new Date().getUTCFullYear()
-  )
+  if (!Number.isInteger(season) || season < 1920 || season > new Date().getUTCFullYear())
     throw new Error("INVALID_SEASON");
   const retention = options.retention ?? c.defaultRetention();
   c.retainPlays(season, retention);
@@ -127,13 +120,7 @@ async function refreshTarget(
   });
   if (expected.pending) throw new Error("REFRESH_BUSY");
   const previous = usableCheckpoint(expected);
-  const probe = await deps.probe(
-    season,
-    retention,
-    previous,
-    deps.fetcher,
-    signal,
-  );
+  const probe = await deps.probe(season, retention, previous, deps.fetcher, signal);
   validateSourceRevision(probe.revision);
   if (
     probe.revision.season !== season ||
@@ -141,11 +128,7 @@ async function refreshTarget(
     probe.revision.retention.completedSeasons !== retention.completedSeasons
   )
     throw new Error("SOURCE_REVISION_MISMATCH");
-  if (
-    probe.unchanged &&
-    expected.active &&
-    sameSource(previous, probe.revision)
-  ) {
+  if (probe.unchanged && expected.active && sameSource(previous, probe.revision)) {
     const current = await ctx.runQuery(internal.nflverse.checkpoint.read, {
       season,
     });
@@ -158,13 +141,7 @@ async function refreshTarget(
   }
   const verifySource = async () => {
     signal.throwIfAborted();
-    const verified = await deps.probe(
-      season,
-      retention,
-      probe.revision,
-      deps.fetcher,
-      signal,
-    );
+    const verified = await deps.probe(season, retention, probe.revision, deps.fetcher, signal);
     if (!verified.unchanged || !sameSource(probe.revision, verified.revision))
       throw new Error("SOURCE_REVISION_CHANGED");
     signal.throwIfAborted();
@@ -172,23 +149,14 @@ async function refreshTarget(
   const result = await runRefresh(
     ctx,
     season,
-    (year, plays) =>
-      deps.load(year, deps.fetcher, plays, probe.revision, signal),
+    (year, plays) => deps.load(year, deps.fetcher, plays, probe.revision, signal),
     {
       dryRun: options.dryRun,
       retention,
-      readStatus: () =>
-        ctx.runQuery(internal.nflverse.checkpoint.controlStatus, { season }),
+      readStatus: () => ctx.runQuery(internal.nflverse.checkpoint.controlStatus, { season }),
       deadline,
       expectedBase: expected.active,
-      publisher: publisher(
-        ctx,
-        options.deployment,
-        expected,
-        probe.revision,
-        signal,
-        verifySource,
-      ),
+      publisher: publisher(ctx, options.deployment, expected, probe.revision, signal, verifySource),
     },
   );
   if (options.dryRun) {
@@ -244,17 +212,13 @@ export const refreshSeason = internalAction({
 });
 
 type DailyPolicy = { deployment: string; retention: c.Retention };
-export function dailyPolicy(
-  env: Environment,
-  now = new Date(),
-): DailyPolicy | null {
+export function dailyPolicy(env: Environment, now = new Date()): DailyPolicy | null {
   const raw = env.NFLVERSE_DAILY_POLICY;
   if (!raw) return null;
   try {
     const config = JSON.parse(raw);
     if (config?.enabled === false) return null;
-    if (config?.enabled !== true || typeof config.deployment !== "string")
-      throw new Error();
+    if (config?.enabled !== true || typeof config.deployment !== "string") throw new Error();
     const retention = {
       ...c.defaultRetention(now),
       ...(config.completedSeasons === undefined
@@ -288,10 +252,7 @@ const dailyResult = v.union(
   }),
 );
 type DailyResult = Infer<typeof dailyResult>;
-export async function runDaily(
-  ctx: RefreshContext,
-  deps: DailyDependencies,
-): Promise<DailyResult> {
+export async function runDaily(ctx: RefreshContext, deps: DailyDependencies): Promise<DailyResult> {
   const config = dailyPolicy(deps.env);
   if (!config) return { outcome: "disabled" };
   const season = config.retention.currentSeason;
@@ -299,8 +260,7 @@ export async function runDaily(
     ...config,
     season,
   });
-  if (outcome === "upstream_unchanged")
-    return { outcome, season, generation: result.generation! };
+  if (outcome === "upstream_unchanged") return { outcome, season, generation: result.generation! };
   if (outcome === "checkpointed")
     return {
       outcome,

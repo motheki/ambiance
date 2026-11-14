@@ -1,10 +1,5 @@
 import { expect, test } from "vitest";
-import {
-  cachedMetric,
-  metric,
-  sumMetrics,
-  weeklyMetrics,
-} from "./model_metrics";
+import { cachedMetric, metric, sumMetrics, weeklyMetrics } from "./model_metrics";
 
 test("season-local metric cache preserves labels, zero/null and immutable identity", () => {
   const make = cachedMetric();
@@ -16,12 +11,8 @@ test("season-local metric cache preserves labels, zero/null and immutable identi
     expect(make("passing", "passingYards", value)).toBe(actual);
     expect(Object.isFrozen(actual)).toBe(true);
   }
-  expect(make("passing", "passingYards", 0)).not.toBe(
-    make("passing", "passingYards", null),
-  );
-  expect(cachedMetric()("passing", "passingYards", 0)).not.toBe(
-    make("passing", "passingYards", 0),
-  );
+  expect(make("passing", "passingYards", 0)).not.toBe(make("passing", "passingYards", null));
+  expect(cachedMetric()("passing", "passingYards", 0)).not.toBe(make("passing", "passingYards", 0));
 });
 
 test("metric cache keys keep categories, keys and custom labels distinct", () => {
@@ -35,14 +26,10 @@ test("metric cache keys keep categories, keys and custom labels distinct", () =>
     ["a/b", "c", "custom"],
     ["a", "b/c", "custom"],
   ] as const) {
-    expect(make(category, key, 1, label)).toEqual(
-      metric(category, key, 1, label),
-    );
+    expect(make(category, key, 1, label)).toEqual(metric(category, key, 1, label));
   }
   for (const value of [NaN, Infinity, -Infinity])
-    expect(() => make("passing", "passingYards", value)).toThrow(
-      "Non-finite aggregate",
-    );
+    expect(() => make("passing", "passingYards", value)).toThrow("Non-finite aggregate");
 });
 
 test("precompiled weekly columns preserve current-column precedence and team exclusions", () => {
@@ -75,8 +62,6 @@ test("cached aggregation retains pure values without mutating weekly facts", () 
   ];
   const weekly = rows.map((row) => weeklyMetrics(row, false, make));
   const before = JSON.stringify(weekly);
-  expect(sumMetrics(weekly, make)).toEqual(
-    sumMetrics(rows.map((row) => weeklyMetrics(row))),
-  );
+  expect(sumMetrics(weekly, make)).toEqual(sumMetrics(rows.map((row) => weeklyMetrics(row))));
   expect(JSON.stringify(weekly)).toBe(before);
 });

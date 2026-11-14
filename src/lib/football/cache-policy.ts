@@ -35,8 +35,7 @@ export function footballCacheControl(season?: number) {
 export function revalidationTags(params: URLSearchParams) {
   if (
     [...params.keys()].some(
-      (key) =>
-        !["season", "all"].includes(key) || params.getAll(key).length !== 1,
+      (key) => !["season", "all"].includes(key) || params.getAll(key).length !== 1,
     )
   )
     throw new NflError("INVALID_REVALIDATION", 400);
@@ -46,9 +45,7 @@ export function revalidationTags(params: URLSearchParams) {
     return [FOOTBALL_TAG];
   }
   const value = params.get("season");
-  if (value !== null && !/^\d{4}$/.test(value))
-    throw new NflError("INVALID_SEASON", 400);
-  const season =
-    value === null ? currentFootballSeason() : validateNflSeason(Number(value));
+  if (value !== null && !/^\d{4}$/.test(value)) throw new NflError("INVALID_SEASON", 400);
+  const season = value === null ? currentFootballSeason() : validateNflSeason(Number(value));
   return [seasonTag(season), LATEST_TAG, CATALOG_TAG, CROSS_SEASON_TAG];
 }

@@ -78,10 +78,9 @@ test.each([false, true])(
         pointer: await ctx.db.get(ids.pointer),
       }));
     const before = await read();
-    expect(
-      (await t.query(internal.nflverse.storage.status, { season: 2025 }))
-        .latest,
-    ).toEqual(before.generation);
+    expect((await t.query(internal.nflverse.storage.status, { season: 2025 })).latest).toEqual(
+      before.generation,
+    );
     expect(
       await t.mutation(internal.nflverse.storage.cleanup, {
         generation: ids.generation,

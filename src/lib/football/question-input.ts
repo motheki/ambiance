@@ -16,7 +16,6 @@ export function normalizeQuestionInput(question: string, season?: number) {
     crossSeason:
       !!parsed.career ||
       !!parsed.discovery ||
-      (!parsed.explicitSeason &&
-        (!!parsed.playerName || !!parsed.playerNames?.length)),
+      (!parsed.explicitSeason && (!!parsed.playerName || !!parsed.playerNames?.length)),
   };
 }

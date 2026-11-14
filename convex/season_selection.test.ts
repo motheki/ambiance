@@ -15,11 +15,7 @@ import { packStoredContent, nativeBytes } from "./content_codec";
 import { buildSeason, type SeasonInput } from "./nflverse/model";
 import { compactProjection } from "./nflverse/compact_projection";
 
-const modules = import.meta.glob([
-  "./**/*.ts",
-  "./_generated/*.js",
-  "!./**/*.test.ts",
-]);
+const modules = import.meta.glob(["./**/*.ts", "./_generated/*.js", "!./**/*.test.ts"]);
 const makeTest = () =>
   convexTest({
     schema,
@@ -31,11 +27,7 @@ const playerId = "00-0000001";
 const now = "2026-11-01T00:00:00Z";
 const years = Array.from({ length: 107 }, (_, i) => 2026 - i);
 
-function fixture(
-  season: number,
-  name = "Test Passer",
-  yards = "200",
-): SeasonInput {
+function fixture(season: number, name = "Test Passer", yards = "200"): SeasonInput {
   const roster = [
     {
       gsis_id: playerId,
@@ -203,14 +195,8 @@ test("107 seasons: season-specific public responses stay identical with one gene
   const checks = [
     [await measured(t, football.team, args), before.team],
     [await measured(t, football.teams, { season: 2026 }), before.teams],
-    [
-      await measured(t, football.dataset, { season: 2026 }),
-      { ...before.dataset, seasons: years },
-    ],
-    [
-      await measured(t, football.dataset, {}),
-      { ...before.dataset, seasons: years },
-    ],
+    [await measured(t, football.dataset, { season: 2026 }), { ...before.dataset, seasons: years }],
+    [await measured(t, football.dataset, {}), { ...before.dataset, seasons: years }],
     [
       await measured(t, football.directory, { season: 2026, kind: "games" }),
       { ...before.directory, seasons: years },
@@ -226,18 +212,9 @@ test("107 seasons: season-specific public responses stay identical with one gene
       }),
       before.search,
     ],
-    [
-      await measured(t, football.search, { query: "Test Passer" }),
-      before.search,
-    ],
-    [
-      await measured(t, football.gameProfile, { id: "2026_01_KC_BUF" }),
-      before.game,
-    ],
-    [
-      await measured(t, football.gamePlays, { id: "2026_01_KC_BUF" }),
-      before.plays,
-    ],
+    [await measured(t, football.search, { query: "Test Passer" }), before.search],
+    [await measured(t, football.gameProfile, { id: "2026_01_KC_BUF" }), before.game],
+    [await measured(t, football.gamePlays, { id: "2026_01_KC_BUF" }), before.plays],
   ] as const;
   for (const [read, expected] of checks) {
     expect(read.generations).toEqual([generation]);
@@ -251,9 +228,10 @@ test("107 seasons: season-specific public responses stay identical with one gene
     ...before.dataset,
     seasons: years,
   });
-  expect(
-    await t.query(api.football.directory, { season: 2026, kind: "games" }),
-  ).toEqual({ ...before.directory, seasons: years });
+  expect(await t.query(api.football.directory, { season: 2026, kind: "games" })).toEqual({
+    ...before.directory,
+    seasons: years,
+  });
   expect(await measured(t, football.seasons, {})).toMatchObject({
     result: years,
     generations: [],
@@ -277,9 +255,7 @@ test("107 seasons: explicit, preferred and latest question hits load only their 
     { question: "quarterbacks", season: 2026 },
     { question: "quarterbacks" },
   ];
-  const before = await Promise.all(
-    questions.map((args) => t.query(api.questions.ask, args)),
-  );
+  const before = await Promise.all(questions.map((args) => t.query(api.questions.ask, args)));
   expect(before[0].rows[0].value).toBe(200);
   await backfillCatalog(t);
   for (const [i, args] of questions.entries()) {
@@ -309,26 +285,18 @@ test("latest selects newest published season, skips pending pointers, and explic
   ])
     expect(read.generations).toEqual([generation]);
   expect((await t.query(api.football.dataset, {}))?.season).toBe(2025);
-  expect(
-    (await t.query(api.football.directory, { kind: "teams" }))?.games,
-  ).toEqual([]);
+  expect((await t.query(api.football.directory, { kind: "teams" }))?.games).toEqual([]);
   expect(await t.query(api.football.dataset, { season: 2026 })).toBeNull();
-  expect(
-    await t.query(api.football.directory, { season: 2026, kind: "games" }),
-  ).toBeNull();
-  expect(
-    await t.query(api.football.team, { id: "KC", season: 2026 }),
-  ).toBeNull();
+  expect(await t.query(api.football.directory, { season: 2026, kind: "games" })).toBeNull();
+  expect(await t.query(api.football.team, { id: "KC", season: 2026 })).toBeNull();
   expect(await t.query(api.football.teams, { season: 2026 })).toEqual([]);
-  expect(
-    await t.query(api.football.search, { query: "Test Passer", season: 1920 }),
-  ).toEqual({ players: [], total: 0, hasMore: false });
-  expect(
-    (await measured(t, football.team, { id: "KC", season: 1920 })).generations,
-  ).toEqual([]);
-  await expect(
-    t.query(api.football.dataset, { season: 1919 }),
-  ).rejects.toThrow();
+  expect(await t.query(api.football.search, { query: "Test Passer", season: 1920 })).toEqual({
+    players: [],
+    total: 0,
+    hasMore: false,
+  });
+  expect((await measured(t, football.team, { id: "KC", season: 1920 })).generations).toEqual([]);
+  await expect(t.query(api.football.dataset, { season: 1919 })).rejects.toThrow();
 });
 
 test("empty catalogs preserve empty and null public responses", async () => {
@@ -357,9 +325,7 @@ test("questions preserve preferred observation fallback, explicit-year scope and
     rows: [{ value: 250 }],
   });
   expect(fallback.result.explanation).toContain("latest matching season, 2025");
-  expect(fallback.result.sources.map((s) => s.url)).toEqual([
-    "https://example.org/2025.parquet",
-  ]);
+  expect(fallback.result.sources.map((s) => s.url)).toEqual(["https://example.org/2025.parquet"]);
   const explicit = await measured(t, ask, {
     question: "Test Passer passing yards in 2026",
   });
@@ -401,8 +367,7 @@ test("historical name and profile fallback, source aggregation and game aliases 
     ).matches,
   ).toEqual([]);
   expect(
-    (await t.query(api.football.playerProfile, { id: "99", season: 2026 }))
-      ?.seasonFallback,
+    (await t.query(api.football.playerProfile, { id: "99", season: 2026 }))?.seasonFallback,
   ).toEqual({ requested: 2026, selected: 2025 });
   const profile = await t.query(api.football.teamProfile, {
     id: "KC",
@@ -411,9 +376,7 @@ test("historical name and profile fallback, source aggregation and game aliases 
   expect(profile?.seasons).toEqual([2026, 2025]);
   expect(profile?.seasonFallback).toEqual({ requested: 2024, selected: 2026 });
   expect((await t.query(api.football.sources, {})).sources).toHaveLength(2);
-  expect(
-    (await t.query(api.football.gameProfile, { id: "2025" }))?.game.id,
-  ).toBe("2025_01_KC_BUF");
+  expect((await t.query(api.football.gameProfile, { id: "2025" }))?.game.id).toBe("2025_01_KC_BUF");
 });
 
 test.each([
@@ -429,9 +392,9 @@ test.each([
     await t.run(async (ctx) => {
       await ctx.db.patch(generation, patch);
     });
-    await expect(
-      t.query(api.football.team, { id: "KC", season: 2026 }),
-    ).rejects.toThrow("UNSUPPORTED_ACTIVE_SNAPSHOT");
+    await expect(t.query(api.football.team, { id: "KC", season: 2026 })).rejects.toThrow(
+      "UNSUPPORTED_ACTIVE_SNAPSHOT",
+    );
     await expect(t.query(async (ctx) => activeSeason(ctx))).rejects.toThrow(
       "UNSUPPORTED_ACTIVE_SNAPSHOT",
     );
@@ -444,9 +407,9 @@ test("dangling selected pointers fail closed and catalog bounds remain enforced"
   await t.run(async (ctx) => {
     await ctx.db.delete(generation);
   });
-  await expect(
-    t.query(api.football.team, { id: "KC", season: 2026 }),
-  ).rejects.toThrow("UNSUPPORTED_ACTIVE_SNAPSHOT");
+  await expect(t.query(api.football.team, { id: "KC", season: 2026 })).rejects.toThrow(
+    "UNSUPPORTED_ACTIVE_SNAPSHOT",
+  );
   await t.run(async (ctx) => {
     for (let i = 0; i < MAX_SEASONS; i++)
       await ctx.db.insert("footballSeasons", {
@@ -455,7 +418,5 @@ test("dangling selected pointers fail closed and catalog bounds remain enforced"
         pending: null,
       });
   });
-  await expect(t.query(async (ctx) => seasonCatalog(ctx))).rejects.toThrow(
-    "SEASON_LIMIT",
-  );
+  await expect(t.query(async (ctx) => seasonCatalog(ctx))).rejects.toThrow("SEASON_LIMIT");
 });

@@ -24,10 +24,7 @@ export async function POST(request: Request) {
     if (request.body !== null) throw new NflError("INVALID_REVALIDATION", 400);
     const tags = revalidationTags(new URL(request.url).searchParams);
     for (const tag of tags) revalidateTag(tag, { expire: 0 });
-    return Response.json(
-      { revalidated: true, tags },
-      { headers: { "Cache-Control": "no-store" } },
-    );
+    return Response.json({ revalidated: true, tags }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return nflErrorResponse(error);
   }

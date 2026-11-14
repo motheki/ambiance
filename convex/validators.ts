@@ -20,16 +20,9 @@ export const coverage = v.object({
   season: v.number(),
   seasonType: v.number(),
   status: v.union(
-    ...(
-      [
-        "indexed",
-        "partial",
-        "complete",
-        "empty",
-        "unsupported",
-        "unavailable",
-      ] as const
-    ).map((s) => v.literal(s)),
+    ...(["indexed", "partial", "complete", "empty", "unsupported", "unavailable"] as const).map(
+      (s) => v.literal(s),
+    ),
   ),
   expectedGames: number,
   importedGames: v.number(),
@@ -90,9 +83,7 @@ export const gameProfile = v.object({
   game,
   teams: v.array(team),
   playerStats: v.array(v.object({ player, metrics: v.array(metric) })),
-  teamStats: v.array(
-    v.object({ teamId: v.string(), metrics: v.array(metric) }),
-  ),
+  teamStats: v.array(v.object({ teamId: v.string(), metrics: v.array(metric) })),
   plays: v.array(
     v.object({
       id: v.string(),
@@ -113,9 +104,7 @@ export const gameStats = v.object({
   season: v.number(),
   metrics: v.array(metric),
 });
-export const fallback = v.optional(
-  v.object({ requested: v.number(), selected: v.number() }),
-);
+export const fallback = v.optional(v.object({ requested: v.number(), selected: v.number() }));
 export const playerProfile = v.object({
   player,
   seasonFallback: fallback,
@@ -135,9 +124,7 @@ export const teamProfile = v.object({
   seasons: v.optional(v.array(v.number())),
   seasonFallback: fallback,
   rosterStatsScope: v.optional(v.union(v.literal("team"), v.literal("season"))),
-  seasonHistory: v.array(
-    v.object({ season: v.number(), metrics: v.array(metric) }),
-  ),
+  seasonHistory: v.array(v.object({ season: v.number(), metrics: v.array(metric) })),
   historyCoverage: v.literal("partial"),
   players: v.array(player),
   games: v.array(game),

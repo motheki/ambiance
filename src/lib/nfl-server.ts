@@ -16,11 +16,7 @@ import {
   seasonTag,
 } from "./football/cache-policy";
 import { missingAs, requireFootballResult } from "./football/cache-result";
-import type {
-  GamePlaysInput,
-  PlayerSearchInput,
-  PlayerSearchResult,
-} from "./nfl-types";
+import type { GamePlaysInput, PlayerSearchInput, PlayerSearchResult } from "./nfl-types";
 export type {
   Coverage,
   FootballMetric,
@@ -73,12 +69,8 @@ async function directory(season: number | undefined, kind: "teams" | "games") {
   return result;
 }
 const requestDirectory = cache(directory);
-export async function getNflDirectory(
-  season?: number,
-  kind: "teams" | "games" = "games",
-) {
-  if (kind !== "teams" && kind !== "games")
-    throw new NflError("INVALID_REQUEST", 400);
+export async function getNflDirectory(season?: number, kind: "teams" | "games" = "games") {
+  if (kind !== "teams" && kind !== "games") throw new NflError("INVALID_REQUEST", 400);
   return missingAs(requestDirectory(seasonArg(season), kind), null);
 }
 async function seasons() {
@@ -94,14 +86,8 @@ export async function getAvailableSeasons() {
 async function player(id: string, season?: number) {
   "use cache";
   cacheTag(...footballCacheTags(season), CROSS_SEASON_TAG);
-  const result = requireFootballResult(
-    await store.getPlayerProfile(id, season),
-  );
-  cacheLife(
-    footballCachePolicy(
-      season === undefined ? undefined : result.player.season,
-    ),
-  );
+  const result = requireFootballResult(await store.getPlayerProfile(id, season));
+  cacheLife(footballCachePolicy(season === undefined ? undefined : result.player.season));
   cacheTag(seasonTag(result.player.season));
   return result;
 }
@@ -113,9 +99,7 @@ async function team(id: string, season?: number) {
   "use cache";
   cacheTag(...footballCacheTags(season), CROSS_SEASON_TAG);
   const result = requireFootballResult(await store.getTeamProfile(id, season));
-  cacheLife(
-    footballCachePolicy(season === undefined ? undefined : result.season),
-  );
+  cacheLife(footballCachePolicy(season === undefined ? undefined : result.season));
   cacheTag(seasonTag(result.season));
   return result;
 }
@@ -149,9 +133,7 @@ async function search(input: PlayerSearchInput) {
   return requireFootballResult(result.total > 0 ? result : null);
 }
 const requestSearch = cache(search);
-export async function searchPlayers(
-  input: PlayerSearchInput,
-): Promise<PlayerSearchResult> {
+export async function searchPlayers(input: PlayerSearchInput): Promise<PlayerSearchResult> {
   const n = normalizePlayerSearch(input);
   return missingAs(
     requestSearch({

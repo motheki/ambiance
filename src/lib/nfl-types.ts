@@ -103,13 +103,7 @@ export interface FootballMetric {
 export interface Coverage {
   season: number;
   seasonType: number;
-  status:
-    | "indexed"
-    | "partial"
-    | "complete"
-    | "empty"
-    | "unsupported"
-    | "unavailable";
+  status: "indexed" | "partial" | "complete" | "empty" | "unsupported" | "unavailable";
   expectedGames: number | null;
   importedGames: number;
   gamesWithBoxscore: number;

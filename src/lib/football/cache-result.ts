@@ -11,19 +11,11 @@ export function requireFootballResult<T>(value: T | null | undefined): T {
   }
   return value;
 }
-export async function missingAs<T, F>(
-  read: Promise<T>,
-  fallback: F,
-): Promise<T | F> {
+export async function missingAs<T, F>(read: Promise<T>, fallback: F): Promise<T | F> {
   try {
     return await read;
   } catch (error) {
-    if (
-      error &&
-      typeof error === "object" &&
-      "digest" in error &&
-      error.digest === MISSING_DIGEST
-    )
+    if (error && typeof error === "object" && "digest" in error && error.digest === MISSING_DIGEST)
       return fallback;
     throw error;
   }

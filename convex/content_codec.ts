@@ -71,31 +71,24 @@ function matches(value: unknown, validator: GenericValidator): boolean {
     case "union":
       return validator.members.some((v: GenericValidator) => matches(value, v));
     case "array":
-      return (
-        Array.isArray(value) &&
-        value.every((v) => matches(v, validator.element))
-      );
+      return Array.isArray(value) && value.every((v) => matches(v, validator.element));
     case "record":
       return (
         !!value &&
         typeof value === "object" &&
         !Array.isArray(value) &&
         Object.entries(value).every(
-          ([key, item]) =>
-            matches(key, validator.key) && matches(item, validator.value),
+          ([key, item]) => matches(key, validator.key) && matches(item, validator.value),
         )
       );
     case "object": {
-      if (!value || typeof value !== "object" || Array.isArray(value))
-        return false;
+      if (!value || typeof value !== "object" || Array.isArray(value)) return false;
       const row = value as Record<string, unknown>;
       const fields: Record<string, GenericValidator> = validator.fields;
       return (
         Object.keys(row).every((key) => Object.hasOwn(fields, key)) &&
         Object.entries(fields).every(([key, field]) =>
-          Object.hasOwn(row, key)
-            ? matches(row[key], field)
-            : field.isOptional === "optional",
+          Object.hasOwn(row, key) ? matches(row[key], field) : field.isOptional === "optional",
         )
       );
     }
@@ -115,8 +108,7 @@ export async function unpackStoredContent(
   if (identity.key.length > 256 || !/^[a-f0-9]{64}$/.test(identity.hash))
     throw new Error("INVALID_CONTENT_IDENTITY");
   if (
-    nativeBytes({ key: identity.key, hash: identity.hash, data: stored }) +
-      512 >
+    nativeBytes({ key: identity.key, hash: identity.hash, data: stored }) + 512 >
     c.MAX_DOCUMENT_BYTES
   )
     throw new Error("CONTENT_DECODE_LIMIT");
@@ -137,8 +129,7 @@ export async function unpackStoredContent(
     )
       throw new Error("INVALID_PACKED_CONTENT");
     const payload = new Uint8Array(stored.payload);
-    if (checksum(payload) !== stored.checksum)
-      throw new Error("CONTENT_CHECKSUM_MISMATCH");
+    if (checksum(payload) !== stored.checksum) throw new Error("CONTENT_CHECKSUM_MISMATCH");
     try {
       // fflate's explicit output never grows. The extra byte detects overflow:
       // fixed-output inflate otherwise silently truncates at the declared size.
@@ -151,8 +142,7 @@ export async function unpackStoredContent(
       data = JSON.parse(text) as c.Content;
       // Bounds depth/nodes before recursive schema matching; also rejects duplicate
       // keys, alternate number spellings, noncanonical encodings and invalid UTF-8.
-      if (logicalJSON(data) !== text || !matches(data, c.data))
-        throw new Error("shape");
+      if (logicalJSON(data) !== text || !matches(data, c.data)) throw new Error("shape");
     } catch {
       throw new Error("CORRUPT_PACKED_CONTENT");
     }

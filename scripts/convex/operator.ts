@@ -1,9 +1,5 @@
 import { parseArgs } from "node:util";
-import {
-  defaultRetention,
-  retainPlays,
-  type Retention,
-} from "../../convex/compact";
+import { defaultRetention, retainPlays, type Retention } from "../../convex/compact";
 import type { Infer } from "convex/values";
 import type { refreshResult } from "../../convex/compact";
 import { OperatorError } from "./usage";
@@ -74,18 +70,11 @@ function validateOptions(options: OperatorOptions, now: Date) {
   } catch {
     throw new OperatorError("INVALID_RETENTION");
   }
-  if (options.progressFile !== undefined)
-    validateProgressPath(options.progressFile);
-  if (
-    options.mode === "write" &&
-    options.confirmDeployment !== options.deployment
-  )
+  if (options.progressFile !== undefined) validateProgressPath(options.progressFile);
+  if (options.mode === "write" && options.confirmDeployment !== options.deployment)
     throw new OperatorError("WRITE_REQUIRES_MATCHING_CONFIRM_DEPLOYMENT");
 }
-export function parseOperatorArgs(
-  args: string[],
-  now = new Date(),
-): OperatorOptions | null {
+export function parseOperatorArgs(args: string[], now = new Date()): OperatorOptions | null {
   let values;
   try {
     ({ values } = parseArgs({
@@ -112,9 +101,7 @@ export function parseOperatorArgs(
     throw new OperatorError("INVALID_ARGUMENTS: use --help");
   }
   if (values.help) return null;
-  const modes = (["status", "dry-run", "write"] as const).filter(
-    (mode) => values[mode],
-  );
+  const modes = (["status", "dry-run", "write"] as const).filter((mode) => values[mode]);
   if (modes.length > 1) throw new OperatorError("MODES_ARE_EXCLUSIVE");
   const currentSeason = numberOption(
     values["retention-current-season"],
@@ -128,10 +115,7 @@ export function parseOperatorArgs(
     mode: modes[0] ?? "dry-run",
     retention: {
       currentSeason,
-      completedSeasons: numberOption(
-        values["retention-completed-seasons"],
-        currentSeason - 1920,
-      ),
+      completedSeasons: numberOption(values["retention-completed-seasons"], currentSeason - 1920),
     },
     continueOnError: values["continue-on-error"] ?? false,
     progressFile: values["progress-file"],
@@ -198,9 +182,7 @@ function scalarFields(value: Record<string, unknown>, keys: string[]) {
   return Object.fromEntries(
     keys
       .filter(
-        (key) =>
-          value[key] === null ||
-          ["string", "number", "boolean"].includes(typeof value[key]),
+        (key) => value[key] === null || ["string", "number", "boolean"].includes(typeof value[key]),
       )
       .map((key) => [key, value[key]]),
   );
@@ -247,10 +229,7 @@ const estimateKeys = [
   "seasonPeakBytes",
   "globalPeakBytes",
 ] as const;
-function observation(
-  raw: RefreshResult,
-  args: RefreshArgs,
-): RefreshObservation {
+function observation(raw: RefreshResult, args: RefreshArgs): RefreshObservation {
   const result = record(raw);
   const estimate = record(result?.estimate);
   if (
@@ -266,8 +245,7 @@ function observation(
     result.playDetailRetained !== retainPlays(args.season, args.retention) ||
     !estimate ||
     estimateKeys.some(
-      (key) =>
-        !Number.isSafeInteger(estimate[key]) || (estimate[key] as number) < 0,
+      (key) => !Number.isSafeInteger(estimate[key]) || (estimate[key] as number) < 0,
     )
   )
     throw new OperatorError("INVALID_REFRESH_RESULT");
@@ -285,16 +263,11 @@ function observation(
 }
 
 /** One awaited refresh per season. Backend checkpoints, not local receipts, govern resume. */
-export async function runOperator(
-  options: OperatorOptions,
-  deps: OperatorDependencies,
-) {
+export async function runOperator(options: OperatorOptions, deps: OperatorDependencies) {
   validateOptions(options, new Date(deps.now()));
   if (options.progressFile && !deps.saveProgress)
     throw new OperatorError("PROGRESS_WRITER_REQUIRED");
-  const session = await remote("AUTHORIZATION_FAILED", () =>
-    deps.connect(options.deployment),
-  );
+  const session = await remote("AUTHORIZATION_FAILED", () => deps.connect(options.deployment));
   if (
     session.deployment !== options.deployment ||
     session.url !== `https://${options.deployment}.convex.cloud` ||
@@ -339,9 +312,7 @@ export async function runOperator(
     await save();
     try {
       if (options.mode === "status") {
-        const status = safeStatus(
-          await remote("STATUS_READ_FAILED", () => session.status(season)),
-        );
+        const status = safeStatus(await remote("STATUS_READ_FAILED", () => session.status(season)));
         entry.outcome = "read";
         deps.emit({ season, status });
       } else {
@@ -361,8 +332,7 @@ export async function runOperator(
       }
     } catch (error) {
       entry.outcome = "failed";
-      entry.error =
-        error instanceof OperatorError ? error.message : "SEASON_FAILED";
+      entry.error = error instanceof OperatorError ? error.message : "SEASON_FAILED";
       deps.emit({ season, outcome: "failed", error: entry.error });
     }
     await save();
@@ -379,14 +349,11 @@ export async function runOperator(
     succeeded: progress.seasons.length - failed.length,
     failed,
     unattempted: options.to - options.from + 1 - progress.seasons.length,
-    complete:
-      failed.length === 0 &&
-      progress.seasons.length === options.to - options.from + 1,
+    complete: failed.length === 0 && progress.seasons.length === options.to - options.from + 1,
   };
   progress.state = summary.complete ? "complete" : "failed";
   await save();
   deps.emit({ summary });
-  if (failed.length)
-    throw new OperatorError(`SEASONS_FAILED: ${failed.join(",")}`);
+  if (failed.length) throw new OperatorError(`SEASONS_FAILED: ${failed.join(",")}`);
   return summary;
 }

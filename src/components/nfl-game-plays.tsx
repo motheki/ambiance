@@ -3,21 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import type { GameProfile } from "@/lib/nfl-types";
 import { loadGamePlays, mergeGamePlays } from "./game-play-loader";
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-  CardContent,
-} from "@/components/ui/card";
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NoData } from "@/components/nfl-shared";
 
-type Props = Pick<
-  GameProfile,
-  "plays" | "playCount" | "playDetailAvailable" | "nextPlayCursor"
-> & {
+type Props = Pick<GameProfile, "plays" | "playCount" | "playDetailAvailable" | "nextPlayCursor"> & {
   id: string;
   completed?: boolean;
 };
@@ -71,8 +62,7 @@ export function NflGamePlays({ id, completed, ...initial }: Props) {
   const scoring = state.plays.filter((play) => play.scoringPlay);
   const partial =
     state.available &&
-    (state.cursor !== null ||
-      (state.count !== undefined && state.count > state.plays.length));
+    (state.cursor !== null || (state.count !== undefined && state.count > state.plays.length));
   const periods = new Map<number | null, GameProfile["plays"]>();
   for (const play of state.plays) {
     const rows = periods.get(play.period) ?? [];
@@ -104,10 +94,8 @@ export function NflGamePlays({ id, completed, ...initial }: Props) {
               {scoring.map((play) => (
                 <li key={play.id} className="flex flex-col gap-2">
                   <p className="text-xs font-medium text-muted-foreground">
-                    {play.period === null
-                      ? "Period unavailable"
-                      : `Period ${play.period}`}{" "}
-                    · {play.clock ?? "Clock unavailable"}
+                    {play.period === null ? "Period unavailable" : `Period ${play.period}`} ·{" "}
+                    {play.clock ?? "Clock unavailable"}
                   </p>
                   <p className="text-sm leading-relaxed">{play.text}</p>
                 </li>
@@ -149,10 +137,8 @@ export function NflGamePlays({ id, completed, ...initial }: Props) {
           {state.available && (
             <CardDescription>
               {state.plays.length} loaded
-              {state.count !== undefined
-                ? ` of ${state.count} observed plays`
-                : " plays"}{" "}
-              · In game order
+              {state.count !== undefined ? ` of ${state.count} observed plays` : " plays"} · In game
+              order
             </CardDescription>
           )}
         </CardHeader>
@@ -176,21 +162,14 @@ export function NflGamePlays({ id, completed, ...initial }: Props) {
                 </summary>
                 <ol className="flex flex-col divide-y">
                   {plays.map((play) => (
-                    <li
-                      key={play.id}
-                      className="flex flex-col gap-2 py-4 sm:flex-row sm:gap-5"
-                    >
+                    <li key={play.id} className="flex flex-col gap-2 py-4 sm:flex-row sm:gap-5">
                       <div className="flex shrink-0 items-start gap-2 sm:w-28 sm:flex-col">
                         <span className="text-sm font-medium tabular-nums">
                           {play.clock ?? "—"}
                         </span>
-                        {play.scoringPlay && (
-                          <Badge variant="secondary">Scoring play</Badge>
-                        )}
+                        {play.scoringPlay && <Badge variant="secondary">Scoring play</Badge>}
                       </div>
-                      <p className="min-w-0 text-sm leading-relaxed">
-                        {play.text}
-                      </p>
+                      <p className="min-w-0 text-sm leading-relaxed">{play.text}</p>
                     </li>
                   ))}
                 </ol>
@@ -199,15 +178,10 @@ export function NflGamePlays({ id, completed, ...initial }: Props) {
           ) : (
             <NoData title="Play-by-play unavailable" detail={unavailable} />
           )}
-          <p
-            role="status"
-            aria-live="polite"
-            className="text-sm text-muted-foreground"
-          >
+          <p role="status" aria-live="polite" className="text-sm text-muted-foreground">
             {pending
               ? "Loading more plays…"
-              : state.notice ||
-                (state.available ? `${state.plays.length} plays loaded.` : "")}
+              : state.notice || (state.available ? `${state.plays.length} plays loaded.` : "")}
           </p>
           {error && (
             <p role="alert" className="text-sm text-destructive">
@@ -222,11 +196,7 @@ export function NflGamePlays({ id, completed, ...initial }: Props) {
               disabled={pending}
               onClick={loadMore}
             >
-              {pending
-                ? "Loading…"
-                : error
-                  ? "Retry loading plays"
-                  : "Load more plays"}
+              {pending ? "Loading…" : error ? "Retry loading plays" : "Load more plays"}
             </Button>
           )}
         </CardContent>

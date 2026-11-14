@@ -5,8 +5,7 @@ import * as c from "../compact";
 export const SOURCE_VERSION = 2;
 // Retained at 2 for stored legacy bootstrap-certificate schema compatibility.
 export const REFRESH_WRITER_PROTOCOL = 2;
-export const SOURCE_BASE =
-  "https://github.com/nflverse/nflverse-data/releases/download/";
+export const SOURCE_BASE = "https://github.com/nflverse/nflverse-data/releases/download/";
 export const SOURCE_FILE_BYTES = 80 * 1024 ** 2;
 // Fixed, conservative accounting for bounded checkpoint/ledger/control writes.
 export const CHECKPOINT_STORAGE_BYTES = 64_000;
@@ -53,9 +52,7 @@ export const checkpointState = v.object({
 export type CheckpointState = Infer<typeof checkpointState>;
 
 export function strongEtag(value: string | null): value is string {
-  return (
-    value !== null && value.length <= 256 && /^"[\x21\x23-\x7e]+"$/.test(value)
-  );
+  return value !== null && value.length <= 256 && /^"[\x21\x23-\x7e]+"$/.test(value);
 }
 export function sourceUrls(season: number, includePlays: boolean): string[] {
   return [
@@ -73,10 +70,7 @@ export function sourceUrls(season: number, includePlays: boolean): string[] {
   ].map((path) => `${SOURCE_BASE}${path}.parquet`);
 }
 export function validateSourceRevision(source: SourceRevision) {
-  const urls = sourceUrls(
-    source.season,
-    c.retainPlays(source.season, source.retention),
-  );
+  const urls = sourceUrls(source.season, c.retainPlays(source.season, source.retention));
   if (
     !Number.isInteger(source.season) ||
     source.season < 1920 ||
@@ -90,9 +84,7 @@ export function validateSourceRevision(source: SourceRevision) {
         !strongEtag(a.etag) ||
         !(
           a.resource === a.url ||
-          /^https:\/\/release-assets\.githubusercontent\.com\/[^?#\s]{1,512}$/.test(
-            a.resource,
-          )
+          /^https:\/\/release-assets\.githubusercontent\.com\/[^?#\s]{1,512}$/.test(a.resource)
         ) ||
         !Number.isSafeInteger(a.size) ||
         a.size < 12 ||
@@ -101,10 +93,7 @@ export function validateSourceRevision(source: SourceRevision) {
   )
     throw new Error("INVALID_SOURCE_REVISION");
 }
-export function sameSource(
-  a: SourceRevision | null,
-  b: SourceRevision,
-): boolean {
+export function sameSource(a: SourceRevision | null, b: SourceRevision): boolean {
   return (
     a !== null &&
     a.version === b.version &&
@@ -122,27 +111,17 @@ export function sameSource(
     )
   );
 }
-export function usableCheckpoint(
-  state: CheckpointState,
-): SourceRevision | null {
+export function usableCheckpoint(state: CheckpointState): SourceRevision | null {
   const cp = state.checkpoint;
-  return cp &&
-    cp.generation === state.active &&
-    cp.fingerprint === state.fingerprint
+  return cp && cp.generation === state.active && cp.fingerprint === state.fingerprint
     ? cp.source
     : null;
 }
 export function assertFence(actual: Fence, expected: Fence) {
-  if (
-    actual.active !== expected.active ||
-    actual.revision !== expected.revision
-  )
+  if (actual.active !== expected.active || actual.revision !== expected.revision)
     throw new Error("STALE_CHECKPOINT");
 }
 export function assertTarget(deployment: string, cloudUrl: string | undefined) {
-  if (
-    !/^[a-z]+-[a-z]+-\d+$/.test(deployment) ||
-    cloudUrl !== `https://${deployment}.convex.cloud`
-  )
+  if (!/^[a-z]+-[a-z]+-\d+$/.test(deployment) || cloudUrl !== `https://${deployment}.convex.cloud`)
     throw new Error("REFRESH_TARGET_MISMATCH");
 }

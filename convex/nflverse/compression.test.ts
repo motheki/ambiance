@@ -95,12 +95,8 @@ test("production codec roundtrips and grouping improves measured native storage 
   const report = run();
   expect(report.rows.rosters).toBe(80);
   expect(report.grouped.objects).toBeLessThan(report.baseline.objects);
-  expect(report.grouped.nativeIndexBytes).toBeLessThan(
-    report.baseline.nativeIndexBytes,
-  );
-  expect(report.grouped.nativeIndexBytes).toBeLessThan(
-    report.compressedUngrouped.nativeIndexBytes,
-  );
+  expect(report.grouped.nativeIndexBytes).toBeLessThan(report.baseline.nativeIndexBytes);
+  expect(report.grouped.nativeIndexBytes).toBeLessThan(report.compressedUngrouped.nativeIndexBytes);
 });
 for (const season of [1920, 2023]) {
   test.skipIf(process.env.NFLVERSE_LIVE_COMPRESSION !== "1")(
@@ -110,9 +106,7 @@ for (const season of [1920, 2023]) {
       process.stdout.write(JSON.stringify(report, null, 2) + "\n");
       expect(report.rows.rosters).toBeGreaterThan(300);
       expect(report.rows.plays).toBe(0);
-      expect(report.grouped.nativeIndexBytes).toBeLessThan(
-        report.baseline.nativeIndexBytes,
-      );
+      expect(report.grouped.nativeIndexBytes).toBeLessThan(report.baseline.nativeIndexBytes);
       expect(report.grouped.nativeIndexBytes).toBeLessThan(
         report.compressedUngrouped.nativeIndexBytes,
       );

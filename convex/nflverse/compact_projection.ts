@@ -13,8 +13,7 @@ export async function compactProjection(
   releaseInput = false,
   hash: typeof digest = (value) => digest(c.canonical(value)),
 ) {
-  if (!p.players.length && !p.games.length)
-    throw new Error("EMPTY_SEASON_PROJECTION");
+  if (!p.players.length && !p.games.length) throw new Error("EMPTY_SEASON_PROJECTION");
   const objects: c.ContentObject[] = [];
   let jsonBytes = 0,
     nativeIndexBytes = 0;
@@ -54,8 +53,7 @@ export async function compactProjection(
       hash: await c.contentHash(key, data),
     };
     const size = bytes(object);
-    if (size + 512 > c.MAX_DOCUMENT_BYTES)
-      throw new Error(`NATIVE_DOCUMENT_TOO_LARGE:${key}`);
+    if (size + 512 > c.MAX_DOCUMENT_BYTES) throw new Error(`NATIVE_DOCUMENT_TOO_LARGE:${key}`);
     // Content is immutable after insertion; reuse the validation measurement
     // instead of serializing the entire plan again just to sum its byte count.
     jsonBytes += size;
@@ -73,26 +71,13 @@ export async function compactProjection(
     const hashes: string[] = [];
     for (let start = 0; start < items.length;) {
       let end = Math.min(start + max, items.length);
-      while (
-        end > start + 1 &&
-        bytes(make(items.slice(start, end), start)) > 48_000
-      )
-        end--;
-      hashes.push(
-        await add(
-          `${key}/${hashes.length}`,
-          make(items.slice(start, end), start),
-        ),
-      );
+      while (end > start + 1 && bytes(make(items.slice(start, end), start)) > 48_000) end--;
+      hashes.push(await add(`${key}/${hashes.length}`, make(items.slice(start, end), start)));
       start = end;
     }
     return hashes;
   }
-  async function list<T>(
-    key: string,
-    items: T[],
-    make: (items: T[]) => c.Content,
-  ) {
+  async function list<T>(key: string, items: T[], make: (items: T[]) => c.Content) {
     const hashes = await pages(key, items, make);
     await add(key, { kind: "list", pages: hashes, count: items.length });
   }
@@ -133,14 +118,8 @@ export async function compactProjection(
       throw new Error(`DETAIL_PARTITION_TOO_LARGE:${key}`);
     const pages: (string | null)[] = [];
     for (const bit of [0, 1]) {
-      const children = items.filter(
-        (row) => c.detailBranch(row.player.id, depth) === bit,
-      );
-      pages.push(
-        children.length
-          ? await detailPage(`${key}/${bit}`, children, depth + 1)
-          : null,
-      );
+      const children = items.filter((row) => c.detailBranch(row.player.id, depth) === bit);
+      pages.push(children.length ? await detailPage(`${key}/${bit}`, children, depth + 1) : null);
     }
     return add(key, { kind: "detailIndex", pages });
   }
@@ -160,11 +139,10 @@ export async function compactProjection(
       .filter((p) => c.shard(p.id) === bucket)
       .sort((a, b) => a.id.localeCompare(b.id));
     if (players.length)
-      await list(
-        `directory/players/${bucket}`,
-        players.map(packPlayer),
-        (items) => ({ kind: "players", items }),
-      );
+      await list(`directory/players/${bucket}`, players.map(packPlayer), (items) => ({
+        kind: "players",
+        items,
+      }));
   }
   await list(
     "directory/games",
@@ -197,16 +175,12 @@ export async function compactProjection(
       (items) => ({ kind: "appearances", items }),
     );
     const plays = playDetailRetained ? profile.plays : [];
-    const chunks = await pages(
-      `plays/${profile.game.id}`,
+    const chunks = await pages(`plays/${profile.game.id}`, plays, (plays, start) => ({
+      kind: "plays",
+      gameId: profile.game.id,
+      start,
       plays,
-      (plays, start) => ({
-        kind: "plays",
-        gameId: profile.game.id,
-        start,
-        plays,
-      }),
-    );
+    }));
     await add(`g/${profile.game.id}`, {
       kind: "game",
       game: profile.game,
@@ -244,18 +218,14 @@ export async function compactProjection(
             playerId: player.id,
             name: player.name,
             position: player.position,
-            team:
-              p.teams.find((t) => t.team.id === player.team)?.team
-                .abbreviation ?? null,
-            scopes: aggregates.map(
-              ({ seasonType, scopeTeam, games, metrics, completeKeys }) => ({
-                seasonType,
-                scopeTeam,
-                games,
-                metrics: facts(metrics),
-                completeKeys: completeKeys.map(c.completeCode),
-              }),
-            ),
+            team: p.teams.find((t) => t.team.id === player.team)?.team.abbreviation ?? null,
+            scopes: aggregates.map(({ seasonType, scopeTeam, games, metrics, completeKeys }) => ({
+              seasonType,
+              scopeTeam,
+              games,
+              metrics: facts(metrics),
+              completeKeys: completeKeys.map(c.completeCode),
+            })),
           },
         ]
       : [];
@@ -273,14 +243,9 @@ export async function compactProjection(
           other.seasonType === scope.seasonType &&
           other.games === scope.games &&
           JSON.stringify(other.metrics) === JSON.stringify(scope.metrics) &&
-          JSON.stringify(other.completeKeys) ===
-            JSON.stringify(scope.completeKeys),
+          JSON.stringify(other.completeKeys) === JSON.stringify(scope.completeKeys),
       );
-      unique.push(
-        sameAs < 0
-          ? scope
-          : { ...scope, metrics: [], completeKeys: [], sameAs },
-      );
+      unique.push(sameAs < 0 ? scope : { ...scope, metrics: [], completeKeys: [], sameAs });
     }
     row.scopes = unique;
   }
@@ -297,11 +262,8 @@ export async function compactProjection(
       }));
     const aliases = p.aliases
       .filter((a) => c.shard(`${a.kind}/${a.alias}`) === bucket)
-      .sort((a, b) =>
-        `${a.kind}/${a.alias}`.localeCompare(`${b.kind}/${b.alias}`),
-      );
-    if (aliases.length)
-      await add(`aliases/${bucket}`, { kind: "aliases", items: aliases });
+      .sort((a, b) => `${a.kind}/${a.alias}`.localeCompare(`${b.kind}/${b.alias}`));
+    if (aliases.length) await add(`aliases/${bucket}`, { kind: "aliases", items: aliases });
   }
   // Private observations retain dataset + ordinal identity, never public totals.
   // Player and team source arrays may contain the same ordinal; don't collide.
@@ -323,10 +285,7 @@ export async function compactProjection(
     const item: c.SearchItem = {
       id: player.id,
       name: player.name,
-      folded: player.name
-        .normalize("NFKD")
-        .replace(/\p{M}/gu, "")
-        .toLowerCase(),
+      folded: player.name.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase(),
       compact: compactName(player.name),
       team: player.team,
       position: player.position,
@@ -346,15 +305,12 @@ export async function compactProjection(
     // candidate cap instead of silently degrading substring semantics.
     for (const text of [item.compact, item.folded])
       for (let size = 1; size <= 3; size++)
-        for (let i = 0; i <= text.length - size; i++)
-          grams.add(text.slice(i, i + size));
+        for (let i = 0; i <= text.length - size; i++) grams.add(text.slice(i, i + size));
     for (const gram of grams) group(`match/${gram}`, item);
   }
   if (releaseInput) p.players = [];
   const matches: { gram: string; ids: string[]; count: number }[] = [];
-  for (const [key, rows] of [...groups].sort(([a], [b]) =>
-    a.localeCompare(b),
-  )) {
+  for (const [key, rows] of [...groups].sort(([a], [b]) => a.localeCompare(b))) {
     rows.sort(searchOrder);
     if (key.startsWith("match/"))
       matches.push({
@@ -372,8 +328,7 @@ export async function compactProjection(
   groups.clear();
   for (let bucket = 0; bucket < c.SHARDS; bucket++) {
     const groups = matches.filter((m) => c.shard(m.gram) === bucket);
-    if (groups.length)
-      await add(`matches/${bucket}`, { kind: "matches", groups });
+    if (groups.length) await add(`matches/${bucket}`, { kind: "matches", groups });
   }
   for (let bucket = 0; bucket < c.SHARDS; bucket++) {
     const items = searchItems.filter((p) => c.shard(p.id) === bucket);
@@ -395,9 +350,7 @@ export async function compactProjection(
       .filter((e) => c.shard(e.key) === bucket)
       .sort((a, b) => a.key.localeCompare(b.key));
     manifestPages.push(
-      rows.length
-        ? await add(`@index/${bucket}`, { kind: "index", entries: rows })
-        : null,
+      rows.length ? await add(`@index/${bucket}`, { kind: "index", entries: rows }) : null,
     );
   }
   const root = await add("@root", {

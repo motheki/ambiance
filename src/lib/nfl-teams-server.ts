@@ -4,10 +4,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { createConvexNflStore } from "./convex-store";
 import { validateNflSeason } from "./nflread";
 import { footballTeamId } from "./football/ids";
-import {
-  footballCachePolicy,
-  footballCacheTags,
-} from "./football/cache-policy";
+import { footballCachePolicy, footballCacheTags } from "./football/cache-policy";
 import { missingAs, requireFootballResult } from "./football/cache-result";
 
 const store = createConvexNflStore();
@@ -30,8 +27,5 @@ async function team(id: string, season: number) {
 }
 const requestTeam = cache(team);
 export async function getNflTeam(id: string, season: number) {
-  return missingAs(
-    requestTeam(footballTeamId(id), validateNflSeason(season)),
-    null,
-  );
+  return missingAs(requestTeam(footballTeamId(id), validateNflSeason(season)), null);
 }

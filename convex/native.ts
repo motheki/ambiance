@@ -43,9 +43,7 @@ export const unattributedRow = v.object({
   playerId: v.optional(v.union(v.string(), v.null())),
   sourceRowOrdinal: v.number(),
   sourcePlayerId: v.union(v.string(), v.null()),
-  sourceDataset: v.optional(
-    v.union(v.literal("playerStats"), v.literal("teamStats")),
-  ),
+  sourceDataset: v.optional(v.union(v.literal("playerStats"), v.literal("teamStats"))),
   reasons: v.optional(
     v.array(
       v.union(
@@ -202,11 +200,7 @@ export function rowKey(row: NativeRow): string {
         row.data.playerId,
       ]);
     case "aggregates":
-      return JSON.stringify([
-        row.data.playerId,
-        row.data.seasonType,
-        row.data.scopeTeam,
-      ]);
+      return JSON.stringify([row.data.playerId, row.data.seasonType, row.data.scopeTeam]);
     case "aliases":
       return JSON.stringify([row.data.kind, row.data.alias]);
   }
@@ -216,9 +210,7 @@ export async function digest(value: unknown): Promise<string> {
     "SHA-256",
     new TextEncoder().encode(JSON.stringify(value)),
   );
-  return Array.from(new Uint8Array(result), (n) =>
-    n.toString(16).padStart(2, "0"),
-  ).join("");
+  return Array.from(new Uint8Array(result), (n) => n.toString(16).padStart(2, "0")).join("");
 }
 export const tableFor = {
   players: "footballPlayers",

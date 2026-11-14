@@ -16,11 +16,7 @@ import { compactProjection } from "./nflverse/compact_projection";
 import { storedContentObject, nativeBytes } from "./content_codec";
 import { emptyCounts } from "./native";
 
-const modules = import.meta.glob([
-  "./**/*.ts",
-  "./_generated/*.js",
-  "!./**/*.test.ts",
-]);
+const modules = import.meta.glob(["./**/*.ts", "./_generated/*.js", "!./**/*.test.ts"]);
 const makeTest = () =>
   convexTest({
     schema,
@@ -38,12 +34,7 @@ function fixture(season: number, count = 320): SeasonInput {
     season: String(season),
     team: "NE",
     position: "WR",
-    full_name:
-      i < 80
-        ? `Tom Historical ${i}`
-        : i < 160
-          ? `Other Brady ${i}`
-          : `Other Player ${i}`,
+    full_name: i < 80 ? `Tom Historical ${i}` : i < 160 ? `Other Brady ${i}` : `Other Player ${i}`,
   }));
   if (season >= 2000 && season <= 2022)
     rosters.push({
@@ -142,17 +133,13 @@ async function seed(t: Test, input: SeasonInput) {
 // fixture table-scan overhead. Only DB transport is substituted: all public
 // handlers, manifests, Bloom checks, codecs, checksums, hashes and budgets run.
 function indexedHistory() {
-  const pointers = new Map<
-    number,
-    { season: number; active: string; pending: null }
-  >();
+  const pointers = new Map<number, { season: number; active: string; pending: null }>();
   const generations = new Map<string, Doc<"footballGenerations">>();
   const content = new Map<string, Doc<"footballContent">>();
   let sequence = 0;
   async function add(input: SeasonInput) {
     const plan = await compactProjection(buildSeason(input), true);
-    const generation =
-      `generation-${input.season}` as Id<"footballGenerations">;
+    const generation = `generation-${input.season}` as Id<"footballGenerations">;
     pointers.set(input.season, {
       season: input.season,
       active: generation,
@@ -199,9 +186,7 @@ function indexedHistory() {
         get: async (id: string) => charge(generations.get(id) ?? null),
         query: (table: string) => ({
           withIndex: (index: string, range?: (q: unknown) => void) => {
-            expect(index).toBe(
-              table === "footballSeasons" ? "by_season" : "by_season_and_hash",
-            );
+            expect(index).toBe(table === "footballSeasons" ? "by_season" : "by_season_and_hash");
             const fields = new Map<string, unknown>();
             const q = {
               eq: (key: string, value: unknown) => {
@@ -215,9 +200,7 @@ function indexedHistory() {
                 charge(
                   table === "footballSeasons"
                     ? (pointers.get(Number(fields.get("season"))) ?? null)
-                    : (content.get(
-                        `${fields.get("season")}/${fields.get("hash")}`,
-                      ) ?? null),
+                    : (content.get(`${fields.get("season")}/${fields.get("hash")}`) ?? null),
                 ),
               order: (direction: string) => {
                 expect(table).toBe("footballSeasons");
@@ -241,17 +224,10 @@ function indexedHistory() {
     if (typeof fn === "function") return fn(ctx);
     const handlers: Record<string, unknown> = {
       "questions:ask": ask,
-      ...Object.fromEntries(
-        Object.entries(football).map(([name, fn]) => [`football:${name}`, fn]),
-      ),
+      ...Object.fromEntries(Object.entries(football).map(([name, fn]) => [`football:${name}`, fn])),
     };
-    const handler = handlers[
-      getFunctionName(fn as FunctionReference<"query">)
-    ] as {
-      _handler: (
-        ctx: QueryCtx,
-        args: Record<string, unknown>,
-      ) => Promise<unknown>;
+    const handler = handlers[getFunctionName(fn as FunctionReference<"query">)] as {
+      _handler: (ctx: QueryCtx, args: Record<string, unknown>) => Promise<unknown>;
     };
     return handler._handler(ctx, args);
   }) as Test["query"];
@@ -259,15 +235,10 @@ function indexedHistory() {
 }
 
 // The prior selector, preserved as a test oracle and amplification measurement.
-async function prefixNames(
-  this: Snapshot,
-  query: string,
-): Promise<c.SearchItem[]> {
+async function prefixNames(this: Snapshot, query: string): Promise<c.SearchItem[]> {
   const compact = compactName(query);
   const ids = new Set<string>();
-  for (const gram of new Set(
-    [query.slice(0, 3), compact.slice(0, 3)].filter(Boolean),
-  )) {
+  for (const gram of new Set([query.slice(0, 3), compact.slice(0, 3)].filter(Boolean))) {
     const page = await this.get(`matches/${c.shard(gram)}`);
     if (!page) continue;
     if (page.kind !== "matches") throw new Error("INVALID_SEARCH_LIST");
@@ -284,18 +255,13 @@ async function prefixNames(
         ...page.items.filter(
           (p) =>
             ids.has(p.id) &&
-            (p.folded.includes(query) ||
-              (!!compact && p.compact.includes(compact))),
+            (p.folded.includes(query) || (!!compact && p.compact.includes(compact))),
         ),
       );
   }
   return result;
 }
-async function measured(
-  t: Pick<Test, "query">,
-  question: string,
-  legacy = false,
-) {
+async function measured(t: Pick<Test, "query">, question: string, legacy = false) {
   const counts = {
     contentReads: 0,
     decodedBytes: 0,
@@ -306,40 +272,33 @@ async function measured(
   };
   const hash = Snapshot.prototype.hash;
   const fetched = new WeakMap<Snapshot, Set<string>>();
-  const spy = vi
-    .spyOn(Snapshot.prototype, "hash")
-    .mockImplementation(async function (this: Snapshot, value) {
-      const seen = fetched.get(this) ?? new Set<string>();
-      fetched.set(this, seen);
-      const data = await hash.call(this, value);
-      if (!seen.has(value)) {
-        seen.add(value);
-        counts.contentReads++;
-        counts.decodedBytes += nativeBytes(data);
-        if (data.kind === "search") counts.namePages++;
-        if (data.kind === "details" || data.kind === "player")
-          counts.detailPages++;
-        if (data.kind === "team") counts.teamPages++;
-      }
-      return data;
-    });
-  const old = legacy
-    ? vi.spyOn(Snapshot.prototype, "names").mockImplementation(prefixNames)
-    : null;
+  const spy = vi.spyOn(Snapshot.prototype, "hash").mockImplementation(async function (
+    this: Snapshot,
+    value,
+  ) {
+    const seen = fetched.get(this) ?? new Set<string>();
+    fetched.set(this, seen);
+    const data = await hash.call(this, value);
+    if (!seen.has(value)) {
+      seen.add(value);
+      counts.contentReads++;
+      counts.decodedBytes += nativeBytes(data);
+      if (data.kind === "search") counts.namePages++;
+      if (data.kind === "details" || data.kind === "player") counts.detailPages++;
+      if (data.kind === "team") counts.teamPages++;
+    }
+    return data;
+  });
+  const old = legacy ? vi.spyOn(Snapshot.prototype, "names").mockImplementation(prefixNames) : null;
   const start = performance.now();
   try {
     const response = await t.query(async (ctx) => {
       const result = await (
         ask as unknown as {
-          _handler: (
-            ctx: QueryCtx,
-            args: { question: string },
-          ) => Promise<unknown>;
+          _handler: (ctx: QueryCtx, args: { question: string }) => Promise<unknown>;
         }
       )._handler(ctx, { question });
-      counts.storedBytes = (
-        await ctx.meta.getTransactionMetrics()
-      ).bytesRead.used;
+      counts.storedBytes = (await ctx.meta.getTransactionMetrics()).bytesRead.used;
       return result;
     });
     return {
@@ -363,8 +322,7 @@ async function measured(
 
 test("107 compressed seasons: career resolution avoids first-name fanout without changing recorded facts", async () => {
   const t = indexedHistory();
-  for (let season = 1920; season <= 2026; season++)
-    await t.add(fixture(season));
+  for (let season = 1920; season <= 2026; season++) await t.add(fixture(season));
   const before = await measured(t, "Tom Brady career passing yards", true);
   const after = await measured(t, "Tom Brady career passing yards");
   console.log(
@@ -403,9 +361,7 @@ test("107 compressed seasons: career resolution avoids first-name fanout without
     season: 2016,
   });
   expect(profile?.seasons).toHaveLength(23);
-  expect(
-    profile?.careerMetrics.find((m) => m.key === "passingYards")?.value,
-  ).toBe(4600);
+  expect(profile?.careerMetrics.find((m) => m.key === "passingYards")?.value).toBe(4600);
   const team = await t.query(api.football.teamProfile, {
     id: "NE",
     season: 2016,
@@ -479,9 +435,9 @@ test("suffix intersection preserves folded/compact substrings, short names, coll
     });
     expect(result.current, query).toEqual(result.prior);
   }
-  await expect(
-    t.query(api.football.search, { query: "common", season: 2026 }),
-  ).rejects.toThrow("1,000 candidates");
+  await expect(t.query(api.football.search, { query: "common", season: 2026 })).rejects.toThrow(
+    "1,000 candidates",
+  );
 });
 
 test("same-name identities across seasons still require disambiguation; exact-name precedence survives", async () => {
