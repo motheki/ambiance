@@ -1,13 +1,23 @@
-import Link from "next/link";
+import { IntentLink as Link } from "@/components/intent-link";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { comparePlayers, orderMetrics } from "@/components/nfl-order";
 import type { GameProfile } from "@/lib/nfl-types";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+} from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { EntityAvatar, NoData, Metrics } from "@/components/nfl-shared";
 import { GameComparison } from "@/components/nfl-game-comparison";
 import { NflGamePlays } from "@/components/nfl-game-plays";
-import { FOOTBALL_UNITS, footballUnit, relevantMetrics } from "@/lib/football/position-metrics";
+import {
+  FOOTBALL_UNITS,
+  footballUnit,
+  relevantMetrics,
+} from "@/lib/football/position-metrics";
 import {
   gameDate,
   gameStatus,
@@ -28,16 +38,26 @@ function GameRoster({
 }) {
   const groups = FOOTBALL_UNITS.map((unit) => ({
     unit,
-    players: rows.filter(({ player }) => footballUnit(player.position) === unit),
+    players: rows.filter(
+      ({ player }) => footballUnit(player.position) === unit,
+    ),
   })).filter(({ players }) => players.length > 0);
   return groups.map(({ unit, players }) => (
-    <section key={unit} aria-label={`${teamLabel} ${unit}`} className="flex flex-col gap-3">
+    <section
+      key={unit}
+      aria-label={`${teamLabel} ${unit}`}
+      className="flex flex-col gap-3"
+    >
       <h4 className="font-medium">{unit}</h4>
       {players.map(({ player, metrics }) => (
         <details key={player.id} className="rounded-lg border p-3">
           <summary className="min-h-11 cursor-pointer font-medium">
             <span className="ml-2 inline-flex max-w-[calc(100%-2rem)] items-center gap-3 align-middle">
-              <EntityAvatar decorative name={player.name} src={player.headshot} />
+              <EntityAvatar
+                decorative
+                name={player.name}
+                src={player.headshot}
+              />
               <span className="min-w-0">
                 <span className="block break-words">{player.name}</span>
                 <span className="text-sm text-muted-foreground">
@@ -52,10 +72,14 @@ function GameRoster({
               transitionTypes={["nav-forward"]}
               className="inline-flex min-h-11 w-fit items-center gap-2 text-sm underline underline-offset-4"
             >
-              View player profile <ArrowUpRight aria-hidden="true" className="size-4" />
+              View player profile{" "}
+              <ArrowUpRight aria-hidden="true" className="size-4" />
             </Link>
             <Metrics
-              metrics={orderMetrics(relevantMetrics(metrics, player.position), player.position)}
+              metrics={orderMetrics(
+                relevantMetrics(metrics, player.position),
+                player.position,
+              )}
               title="Game statistics"
               headingLevel={5}
               description={`Statistics for ${player.position || "this position"}`}
@@ -75,7 +99,9 @@ export function NflGameProfile({ profile: p }: { profile: GameProfile }) {
     { id: g.homeTeam, score: g.homeScore, side: "Home" },
   ];
   // Game projections carry the player's team at game time, including trades.
-  const playerStats = [...p.playerStats].sort((a, b) => comparePlayers(a.player, b.player));
+  const playerStats = [...p.playerStats].sort((a, b) =>
+    comparePlayers(a.player, b.player),
+  );
   const playerGroups = sides.map(({ id, side }) => ({
     id,
     side,
@@ -111,14 +137,20 @@ export function NflGameProfile({ profile: p }: { profile: GameProfile }) {
         <h1 className="text-2xl font-semibold tracking-tight sm:text-4xl">
           {teamName(g.awayTeam, p.teams)} at {teamName(g.homeTeam, p.teams)}
         </h1>
-        <p className="text-sm text-muted-foreground">{gameDate(g.date)} · UTC</p>
+        <p className="text-sm text-muted-foreground">
+          {gameDate(g.date)} · UTC
+        </p>
         <Badge variant="outline">{gameStatus(g)}</Badge>
       </header>
       <div className="grid grid-cols-2 gap-3 sm:gap-6">
         {sides.map(({ id, score, side }) => {
           const team = p.teams.find((t) => t.id === id);
           return (
-            <Card key={id} className="team-surface profile-card" style={teamStyle(team)}>
+            <Card
+              key={id}
+              className="team-surface profile-card"
+              style={teamStyle(team)}
+            >
               <CardHeader>
                 <CardDescription>{side}</CardDescription>
                 <CardTitle>
@@ -127,7 +159,11 @@ export function NflGameProfile({ profile: p }: { profile: GameProfile }) {
                     transitionTypes={["nav-forward"]}
                     className="flex min-h-11 flex-col items-start gap-4 hover:underline"
                   >
-                    <EntityAvatar decorative name={teamName(id, p.teams)} src={team?.logo} />
+                    <EntityAvatar
+                      decorative
+                      name={teamName(id, p.teams)}
+                      src={team?.logo}
+                    />
                     <h2>{teamName(id, p.teams)}</h2>
                   </Link>
                 </CardTitle>
@@ -173,12 +209,17 @@ export function NflGameProfile({ profile: p }: { profile: GameProfile }) {
           teamStats: p.teamStats,
         }}
       />
-      <section aria-label="Team box scores" className="grid gap-6 lg:grid-cols-2">
+      <section
+        aria-label="Team box scores"
+        className="grid gap-6 lg:grid-cols-2"
+      >
         {sides.map(({ id, side }) => (
           <Metrics
             key={id}
             title={teamName(id, p.teams)}
-            metrics={orderMetrics(p.teamStats.find((stats) => stats.teamId === id)?.metrics ?? [])}
+            metrics={orderMetrics(
+              p.teamStats.find((stats) => stats.teamId === id)?.metrics ?? [],
+            )}
             description={`${side} · Team box score`}
           />
         ))}

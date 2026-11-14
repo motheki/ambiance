@@ -207,7 +207,7 @@ export function NflQuestion({ season }: { season?: number }) {
               ))}
             </FilterSelect>
           </Field>
-          <div className="flex flex-wrap gap-2" aria-label="Example questions">
+          <section className="flex flex-wrap gap-2" aria-label="Example questions">
             {QUESTION_EXAMPLES.map((example) => (
               <Button
                 key={example}
@@ -221,7 +221,7 @@ export function NflQuestion({ season }: { season?: number }) {
                 <ArrowRight data-icon="inline-end" />
               </Button>
             ))}
-          </div>
+          </section>
           <div
             id="football-answer"
             aria-busy={pending}

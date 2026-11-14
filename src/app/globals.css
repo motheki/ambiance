@@ -104,6 +104,7 @@
     color: var(--primary-foreground);
   }
   html {
+    scroll-padding-top: 9rem;
     @apply font-sans;
   }
 }
@@ -124,6 +125,19 @@
     --border: #594b3d;
     --input: #96816a;
     --ring: #e2c49c;
+    --card-foreground: var(--foreground);
+    --popover: var(--card);
+    --popover-foreground: var(--foreground);
+    --secondary-foreground: var(--foreground);
+    --accent-foreground: var(--foreground);
+    --sidebar: var(--card);
+    --sidebar-foreground: var(--foreground);
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: var(--primary-foreground);
+    --sidebar-accent: var(--accent);
+    --sidebar-accent-foreground: var(--foreground);
+    --sidebar-border: var(--border);
+    --sidebar-ring: var(--ring);
     --chart-1: #dfb47e;
     --chart-2: #a9c5a8;
     --chart-3: #c9a6cd;
@@ -196,8 +210,8 @@
 ::view-transition-new(.nav-forward) {
   --slide-offset: 24px;
   animation:
-    180ms ease-out 80ms both page-fade,
-    260ms ease-out both page-slide;
+    140ms ease-out both page-fade,
+    180ms ease-out both page-slide;
 }
 ::view-transition-old(.nav-back) {
   --slide-offset: 24px;
@@ -208,8 +222,8 @@
 ::view-transition-new(.nav-back) {
   --slide-offset: -24px;
   animation:
-    180ms ease-out 80ms both page-fade,
-    260ms ease-out both page-slide;
+    140ms ease-out both page-fade,
+    180ms ease-out both page-slide;
 }
 ::view-transition-old(.page-fade),
 ::view-transition-old(.data-reveal) {
@@ -217,7 +231,7 @@
 }
 ::view-transition-new(.page-fade),
 ::view-transition-new(.data-reveal) {
-  animation: 160ms ease-out 60ms both page-fade;
+  animation: 120ms ease-out both page-fade;
 }
 ::view-transition-group(.entity-morph) {
   animation-duration: 240ms;

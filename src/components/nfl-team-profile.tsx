@@ -1,8 +1,15 @@
-import Link from "next/link";
+import { ProfileNavigation } from "@/components/profile-navigation";
+import { IntentLink as Link } from "@/components/intent-link";
 import { ArrowLeft } from "lucide-react";
 import { orderMetrics, orderPlayers } from "@/components/nfl-order";
 import type { NflTeam, TeamProfile } from "@/lib/nfl-types";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+} from "@/components/ui/card";
 import {
   EntityAvatar,
   Metrics,
@@ -56,14 +63,24 @@ export function NflTeamProfile({
       >
         <ArrowLeft aria-hidden="true" className="size-4" /> All teams
       </Link>
+      <ProfileNavigation
+        sections={[
+          { id: "overview", label: "Overview" },
+          { id: "trends", label: "Trends & history" },
+          { id: "games", label: "Schedule" },
+          { id: "roster", label: "Roster" },
+        ]}
+      />
       <SeasonFallback value={p.seasonFallback} />
-      <Card className="profile-card">
+      <Card id="overview" className="profile-card">
         <CardHeader>
           <CardDescription>TEAM PROFILE / {p.season}</CardDescription>
           <CardTitle>
             <div className="flex flex-wrap items-center gap-6 py-6">
               <EntityAvatar large name={p.team.name} src={p.team.logo} />
-              <h1 className="text-4xl font-semibold tracking-tight sm:text-6xl">{p.team.name}</h1>
+              <h1 className="text-4xl font-semibold tracking-tight sm:text-6xl">
+                {p.team.name}
+              </h1>
             </div>
           </CardTitle>
         </CardHeader>
@@ -86,7 +103,7 @@ export function NflTeamProfile({
         title={`${p.season} season metrics`}
         description="Regular-season results"
       />
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div id="trends" className="grid gap-6 lg:grid-cols-2">
         <NflTrends
           title="Game by game"
           description="Completed regular-season games · Available scores"
@@ -102,14 +119,17 @@ export function NflTeamProfile({
           )}
         />
       </div>
-      <Schedule games={p.games} teams={teams} asOfDate={asOfDate} />
-      <Card>
+      <section id="games">
+        <Schedule games={p.games} teams={teams} asOfDate={asOfDate} />
+      </section>
+      <Card id="roster">
         <CardHeader>
           <CardTitle>
             <h2>Roster</h2>
           </CardTitle>
           <CardDescription>
-            {p.players.length} players · Grouped by position and season involvement
+            {p.players.length} players · Grouped by position and season
+            involvement
           </CardDescription>
         </CardHeader>
         <CardContent>

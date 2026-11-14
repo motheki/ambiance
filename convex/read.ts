@@ -15,13 +15,29 @@ export type ActiveSeason = Doc<"footballGenerations"> & {
   metadata: NonNullable<Doc<"footballGenerations">["metadata"]>;
   root: string;
 };
+// Limit in-flight reads while preserving input order and the shared read budget.
+export async function readMany<T, R>(
+  items: readonly T[],
+  read: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const result: R[] = [];
+  for (let offset = 0; offset < items.length; offset += 8)
+    result.push(
+      ...(await Promise.all(items.slice(offset, offset + 8).map(read))),
+    );
+  return result;
+}
 export class ReadBudget {
   private size = 0;
   private rows = 0;
   private decodedSize = 0;
   decoded(data: StoredContent) {
     const size = decodedContentBytes(data);
-    if (!Number.isSafeInteger(size) || size < 0 || (this.decodedSize += size) > 8 * 1024 ** 2)
+    if (
+      !Number.isSafeInteger(size) ||
+      size < 0 ||
+      (this.decodedSize += size) > 8 * 1024 ** 2
+    )
       throw new NflQuestionError(
         "QUERY_TOO_BROAD",
         "This request exceeds the decoded read budget.",
@@ -50,11 +66,22 @@ export async function seasonCatalog(ctx: QueryCtx): Promise<SeasonPointer[]> {
     .order("desc")
     .take(MAX_SEASONS + 1);
   if (pointers.length > MAX_SEASONS) throw new Error("SEASON_LIMIT");
-  return pointers.flatMap(({ season, active }) => (active ? [{ season, active }] : []));
+  return pointers.flatMap(({ season, active }) =>
+    active ? [{ season, active }] : [],
+  );
 }
-async function loadSeason(ctx: QueryCtx, pointer: SeasonPointer): Promise<ActiveSeason> {
+async function loadSeason(
+  ctx: QueryCtx,
+  pointer: SeasonPointer,
+): Promise<ActiveSeason> {
   const run = await ctx.db.get(pointer.active);
-  if (!run || run.state !== "active" || !run.metadata || !run.root || run.season !== pointer.season)
+  if (
+    !run ||
+    run.state !== "active" ||
+    !run.metadata ||
+    !run.root ||
+    run.season !== pointer.season
+  )
     throw new Error("UNSUPPORTED_ACTIVE_SNAPSHOT");
   return { ...run, metadata: run.metadata, root: run.root };
 }
@@ -76,12 +103,12 @@ export async function activeSeason(
 }
 // Only callers whose response genuinely needs every season should hydrate all.
 export async function activeSeasons(ctx: QueryCtx): Promise<ActiveSeason[]> {
-  const result: ActiveSeason[] = [];
-  for (const pointer of await seasonCatalog(ctx)) result.push(await loadSeason(ctx, pointer));
-  return result;
+  return readMany(await seasonCatalog(ctx), (pointer) =>
+    loadSeason(ctx, pointer),
+  );
 }
 export class Snapshot {
-  private cache = new Map<string, c.Content>();
+  private cache = new Map<string, Promise<c.Content>>();
   private playerFilter?: ReturnType<typeof parsePlayerBloom>;
   constructor(
     readonly ctx: QueryCtx,
@@ -91,17 +118,22 @@ export class Snapshot {
   async hash(hash: string): Promise<c.Content> {
     const cached = this.cache.get(hash);
     if (cached) return cached;
+    const pending = this.loadHash(hash);
+    this.cache.set(hash, pending);
+    return pending;
+  }
+  private async loadHash(hash: string): Promise<c.Content> {
     const row = await this.ctx.db
       .query("footballContent")
-      .withIndex("by_season_and_hash", (q) => q.eq("season", this.ref.season).eq("hash", hash))
+      .withIndex("by_season_and_hash", (q) =>
+        q.eq("season", this.ref.season).eq("hash", hash),
+      )
       .unique();
     if (!row) throw new Error("BROKEN_MANIFEST");
     this.budget.check([row], 1);
     this.budget.decoded(row.data);
     if (row.hash !== hash) throw new Error("CONTENT_HASH_MISMATCH");
-    const data = await unpackStoredContent(row.data, row);
-    this.cache.set(hash, data);
-    return data;
+    return unpackStoredContent(row.data, row);
   }
   private async manifest() {
     const root = await this.hash(this.ref.root);
@@ -113,7 +145,10 @@ export class Snapshot {
       throw new Error("UNSUPPORTED_PROJECTION");
     return root;
   }
-  private mayHavePlayer(root: Extract<c.Content, { kind: "manifest" }>, id: string) {
+  private mayHavePlayer(
+    root: Extract<c.Content, { kind: "manifest" }>,
+    id: string,
+  ) {
     if (root.version !== 3 || root.playerBloom === undefined) return true;
     // Parse once per snapshot, only after hash() verified the manifest identity.
     // Malformed filters throw: never turn corrupt metadata into a missing player.
@@ -147,10 +182,9 @@ export class Snapshot {
   async pages(key: string): Promise<c.Content[]> {
     const list = await this.get(key);
     if (!list) return [];
-    if (list.kind !== "list" || list.pages.length > 100) throw new Error("INVALID_LIST");
-    const result: c.Content[] = [];
-    for (const hash of list.pages) result.push(await this.hash(hash));
-    return result;
+    if (list.kind !== "list" || list.pages.length > 100)
+      throw new Error("INVALID_LIST");
+    return readMany(list.pages, (hash) => this.hash(hash));
   }
   async player(id: string) {
     const data = await this.get(`p/${id}`);
@@ -166,14 +200,16 @@ export class Snapshot {
   }
   async teams() {
     const root = await this.hash(this.ref.root);
-    if (root.kind !== "manifest" || !c.readableProjection(root.version) || root.teamIds.length > 64)
+    if (
+      root.kind !== "manifest" ||
+      !c.readableProjection(root.version) ||
+      root.teamIds.length > 64
+    )
       throw new Error("BROKEN_MANIFEST");
-    const result: Extract<c.Content, { kind: "team" }>[] = [];
-    for (const id of root.teamIds) {
-      const row = await this.team(id);
-      if (row) result.push(row);
-    }
-    return result.sort((a, b) => a.team.id.localeCompare(b.team.id));
+    const rows = await readMany(root.teamIds, (id) => this.team(id));
+    return rows
+      .filter((row) => row !== null)
+      .sort((a, b) => a.team.id.localeCompare(b.team.id));
   }
   async games() {
     const pages = await this.pages("directory/games");
@@ -185,13 +221,18 @@ export class Snapshot {
     const result = [];
     for (let i = 0; i < c.SHARDS; i++)
       for (const page of await this.pages(`directory/players/${i}`))
-        if (page.kind === "players") result.push(...page.items.map(c.unpackPlayer));
-    return result.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+        if (page.kind === "players")
+          result.push(...page.items.map(c.unpackPlayer));
+    return result.sort(
+      (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
+    );
   }
   async totals(id?: string): Promise<c.Total[]> {
     if (id && !this.mayHavePlayer(await this.manifest(), id)) return [];
     const result: c.Total[] = [];
-    const buckets = id ? [c.shard(id)] : Array.from({ length: c.SHARDS }, (_, i) => i);
+    const buckets = id
+      ? [c.shard(id)]
+      : Array.from({ length: c.SHARDS }, (_, i) => i);
     for (const bucket of buckets)
       for (const page of await this.pages(`totals/${bucket}`))
         if (page.kind === "totals")
@@ -200,7 +241,9 @@ export class Snapshot {
   }
   async scope(id: string, type: number, team: string) {
     const total = (await this.totals(id))[0];
-    const scope = total?.scopes.find((s) => s.seasonType === type && s.scopeTeam === team);
+    const scope = total?.scopes.find(
+      (s) => s.seasonType === type && s.scopeTeam === team,
+    );
     const row = total && scope ? c.resolveScope(total, scope) : null;
     return row
       ? {
@@ -213,7 +256,8 @@ export class Snapshot {
   async alias(kind: "player" | "game", alias: string) {
     const page = await this.get(`aliases/${c.shard(`${kind}/${alias}`)}`);
     return page?.kind === "aliases"
-      ? (page.items.find((a) => a.kind === kind && a.alias === alias)?.target ?? null)
+      ? (page.items.find((a) => a.kind === kind && a.alias === alias)?.target ??
+          null)
       : null;
   }
   async postingSlice(key: string, offset: number, limit: number) {
@@ -240,7 +284,9 @@ export class Snapshot {
   }
   async names(query: string): Promise<c.SearchItem[]> {
     const compact = compactName(query);
-    const grams = [...new Set([query.slice(0, 3), compact.slice(0, 3)].filter(Boolean))];
+    const grams = [
+      ...new Set([query.slice(0, 3), compact.slice(0, 3)].filter(Boolean)),
+    ];
     if (!grams.length)
       throw new NflQuestionError(
         "QUERY_TOO_BROAD",
@@ -250,7 +296,8 @@ export class Snapshot {
     const groupFor = async (gram: string) => {
       if (groups.has(gram)) return groups.get(gram);
       const page = await this.get(`matches/${c.shard(gram)}`);
-      if (page && page.kind !== "matches") throw new Error("INVALID_SEARCH_LIST");
+      if (page && page.kind !== "matches")
+        throw new Error("INVALID_SEARCH_LIST");
       const group = page?.groups.find((g) => g.gram === gram) ?? null;
       groups.set(gram, group);
       return group;
@@ -276,7 +323,9 @@ export class Snapshot {
     // Keep the original prefix/union caps. A saturated suffix omits its IDs, so
     // it cannot safely narrow candidates; fall back to the bounded prefix set.
     if (ids.size && (query.length > 3 || compact.length > 3)) {
-      const suffixes = new Set([query.slice(-3), compact.slice(-3)].filter(Boolean));
+      const suffixes = new Set(
+        [query.slice(-3), compact.slice(-3)].filter(Boolean),
+      );
       const suffixIds = new Set<string>();
       let complete = true;
       for (const gram of suffixes) {
@@ -287,7 +336,8 @@ export class Snapshot {
         }
         for (const id of group?.ids ?? []) suffixIds.add(id);
       }
-      if (complete) for (const id of ids) if (!suffixIds.has(id)) ids.delete(id);
+      if (complete)
+        for (const id of ids) if (!suffixIds.has(id)) ids.delete(id);
     }
     const result: c.SearchItem[] = [];
     for (const bucket of new Set([...ids].map(c.shard))) {
@@ -297,17 +347,26 @@ export class Snapshot {
           ...page.items.filter(
             (p) =>
               ids.has(p.id) &&
-              (p.folded.includes(query) || (!!compact && p.compact.includes(compact))),
+              (p.folded.includes(query) ||
+                (!!compact && p.compact.includes(compact))),
           ),
         );
     }
     return result;
   }
 }
-export function snapshots(ctx: QueryCtx, refs: ActiveSeason[], budget = new ReadBudget()) {
+export function snapshots(
+  ctx: QueryCtx,
+  refs: ActiveSeason[],
+  budget = new ReadBudget(),
+) {
   return refs.map((ref) => new Snapshot(ctx, ref, budget));
 }
-export async function resolveId(readers: Snapshot[], kind: "player" | "game", alias: string) {
+export async function resolveId(
+  readers: Snapshot[],
+  kind: "player" | "game",
+  alias: string,
+) {
   const targets = new Set<string>();
   for (const reader of readers) {
     const target = await reader.alias(kind, alias);

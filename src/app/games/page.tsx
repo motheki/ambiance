@@ -11,7 +11,7 @@ export default function GamesPage({ searchParams }: NflPageProps) {
       <div data-testid="games-shell">
         <DataReveal fallback={<NflLoading title="Scores & schedule" />}>
           <NflDataBoundary searchParams={searchParams} title="Games" contentTestId="games-content">
-            {(d) => {
+            {(d, asOfDate) => {
               const refreshedAt = d.sources.find(
                 (source) => source.name === "nflverse schedules",
               )?.retrievedAt;
@@ -28,7 +28,7 @@ export default function GamesPage({ searchParams }: NflPageProps) {
                     key={d.season}
                     games={d.games}
                     teams={d.teams}
-                    asOfDate={new Date().toISOString().slice(0, 10)}
+                    asOfDate={asOfDate}
                   />
                 </div>
               );

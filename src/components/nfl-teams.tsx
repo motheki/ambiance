@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import Link from "next/link";
+import { IntentLink as Link } from "@/components/intent-link";
 import { ArrowUpRight } from "lucide-react";
 import type { NflTeam } from "@/lib/nfl-types";
 import {

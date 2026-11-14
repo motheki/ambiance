@@ -48,15 +48,16 @@ async function ExplorerData({ searchParams }: NflPageProps) {
 export default function NflPage({ searchParams }: NflPageProps) {
   return (
     <PageTransition>
-      <div data-testid="nfl-shell" className="flex flex-col gap-8">
-        <header className="flex flex-col items-start gap-5 border-b border-border pb-10 pt-4 sm:pb-12 sm:pt-8">
+      <div data-testid="nfl-shell" className="flex flex-col gap-6">
+        <header className="flex flex-col items-start gap-3 border-b border-border pb-6">
           <Badge variant="outline">FOOTBALL, IN FOCUS</Badge>
-          <h1 className="max-w-4xl text-5xl leading-[1.05] font-semibold tracking-tight text-balance sm:text-6xl lg:text-7xl">
-            Ask a question.
-            <br />
-            <span className="text-muted-foreground">Follow the numbers.</span>
+          <h1 className="max-w-4xl text-3xl leading-tight font-semibold tracking-tight text-balance sm:text-4xl lg:text-5xl">
+            Football, at a glance.
+            <span className="block text-muted-foreground">
+              Find your next insight.
+            </span>
           </h1>
-          <p className="max-w-lg text-base text-muted-foreground sm:text-lg">
+          <p className="max-w-2xl text-sm text-muted-foreground sm:text-base">
             Explore NFL history through player statistics, season leaders, and
             the games behind them.
           </p>

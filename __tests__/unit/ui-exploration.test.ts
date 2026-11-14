@@ -246,7 +246,7 @@ describe("relevant, complete football exploration", () => {
       ),
     );
     expect(html.indexOf("Advanced statistics")).toBeLessThan(
-      html.indexOf("Recent games"),
+      html.lastIndexOf("Recent games"),
     );
     expect(html).toContain("Rushing yards after contact");
     expect(html).toContain("Receiving yards after catch");
