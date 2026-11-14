@@ -28,11 +28,7 @@ const source: Extract<c.Content, { kind: "source" }> = {
     license: "CC-BY-4.0",
   },
 };
-const object = async (
-  key: string,
-  data: c.Content,
-  version = 3,
-): Promise<c.ContentObject> => ({
+const object = async (key: string, data: c.Content, version = 3): Promise<c.ContentObject> => ({
   key,
   data,
   hash: await c.contentHash(key, data, version),
@@ -92,11 +88,7 @@ async function indexed(items: c.ContentObject[], version: number) {
     if (page) objects.push(page);
     pages.push(page?.hash ?? null);
   }
-  const root = await object(
-    "@root",
-    { kind: "manifest", version, teamIds: [], pages },
-    version,
-  );
+  const root = await object("@root", { kind: "manifest", version, teamIds: [], pages }, version);
   return { objects: [...objects, root], root: root.hash };
 }
 function fixture(count = 100): SeasonInput {
@@ -156,28 +148,15 @@ test("native bytes roundtrip Unicode, source fields, null, signed zero, fraction
     expect(nativeBytes({ payload: packed.payload })).toBe(
       bytes({ payload: null }) - 4 + packed.payload.byteLength,
     );
-    expect(estimatedStoredContentBytes(row)).toBe(
-      nativeBytes(storedContentObject(row)) * 5 + 1024,
-    );
+    expect(estimatedStoredContentBytes(row)).toBe(nativeBytes(storedContentObject(row)) * 5 + 1024);
   }
-  expect(await c.contentHash("a", values[1])).not.toBe(
-    await c.contentHash("b", values[1]),
-  );
-  expect(await c.contentHash("a", values[1])).not.toBe(
-    await c.contentHash("a", values[1], 2),
-  );
+  expect(await c.contentHash("a", values[1])).not.toBe(await c.contentHash("b", values[1]));
+  expect(await c.contentHash("a", values[1])).not.toBe(await c.contentHash("a", values[1], 2));
   expect(logicalJSON({ updatedAt: "kept" })).toBe('{"updatedAt":"kept"}');
 });
 
 test("native byte counting matches UTF-8 JSON for nonbinary Unicode and surrogate values", () => {
-  for (const value of [
-    "ascii",
-    "é",
-    "😀",
-    "\ud800",
-    "\udc00",
-    { "😀": ["é", "\ud800", null, -0] },
-  ])
+  for (const value of ["ascii", "é", "😀", "\ud800", "\udc00", { "😀": ["é", "\ud800", null, -0] }])
     expect(nativeBytes(value)).toBe(bytes(value));
   const payload = new ArrayBuffer(17);
   expect(nativeBytes({ text: "😀", nested: [payload] })).toBe(
@@ -202,20 +181,18 @@ test("adaptive insertion never expands small records and keeps representation-in
       data: { kind: "list", pages: [], count: NaN },
     }),
   ).toThrow("NONFINITE_CONTENT");
-  expect(
-    await unpackStoredContent(storedContentObject(small).data, small),
-  ).toStrictEqual(small.data);
+  expect(await unpackStoredContent(storedContentObject(small).data, small)).toStrictEqual(
+    small.data,
+  );
   const large = await object("large", {
     kind: "postings",
     ids: Array(100).fill("repeated-player-id"),
   });
   expect(storedContentObject(large).data.kind).toBe("packed");
-  expect(nativeBytes(storedContentObject(large))).toBeLessThan(
-    nativeBytes(large),
+  expect(nativeBytes(storedContentObject(large))).toBeLessThan(nativeBytes(large));
+  expect(await unpackStoredContent(storedContentObject(large).data, large)).toStrictEqual(
+    large.data,
   );
-  expect(
-    await unpackStoredContent(storedContentObject(large).data, large),
-  ).toStrictEqual(large.data);
 });
 
 test("bounded encode accepts exact limit, rejects overflow, deep graphs and non-JSON values", async () => {
@@ -229,17 +206,15 @@ test("bounded encode accepts exact limit, rejects overflow, deep graphs and non-
     packed = packStoredContent(data);
   expect(packed.decodedBytes).toBe(MAX_DECODED_BYTES);
   expect(await unpackStoredContent(packed, row)).toStrictEqual(data);
-  expect(() =>
-    packStoredContent({ kind: "postings", ids: [data.ids[0] + "a"] }),
-  ).toThrow("CONTENT_DECODE_LIMIT");
+  expect(() => packStoredContent({ kind: "postings", ids: [data.ids[0] + "a"] })).toThrow(
+    "CONTENT_DECODE_LIMIT",
+  );
   for (const value of [undefined, Infinity, NaN, 1n, new ArrayBuffer(1)])
     expect(() => logicalJSON({ value })).toThrow();
   let deep: unknown = null;
   for (let i = 0; i < 34; i++) deep = [deep];
   expect(() => logicalJSON(deep)).toThrow("CONTENT_STRUCTURE_LIMIT");
-  expect(() => logicalJSON(new Array(8193).fill(0))).toThrow(
-    "CONTENT_STRUCTURE_LIMIT",
-  );
+  expect(() => logicalJSON(new Array(8193).fill(0))).toThrow("CONTENT_STRUCTURE_LIMIT");
 });
 
 test("rejects corruption, wrong identity, unsupported codecs, lengths, trailing bytes and bombs", async () => {
@@ -247,35 +222,24 @@ test("rejects corruption, wrong identity, unsupported codecs, lengths, trailing 
     packed = packStoredContent(source);
   const corrupt = packed.payload.slice(0);
   new Uint8Array(corrupt)[0] ^= 1;
+  await expect(unpackStoredContent({ ...packed, payload: corrupt }, row)).rejects.toThrow(
+    "CHECKSUM",
+  );
+  await expect(unpackStoredContent(packed, { ...row, key: "wrong" })).rejects.toThrow("HASH");
   await expect(
-    unpackStoredContent({ ...packed, payload: corrupt }, row),
-  ).rejects.toThrow("CHECKSUM");
-  await expect(
-    unpackStoredContent(packed, { ...row, key: "wrong" }),
-  ).rejects.toThrow("HASH");
-  await expect(
-    unpackStoredContent(
-      { ...packed, version: 9 } as unknown as StoredContent,
-      row,
-    ),
+    unpackStoredContent({ ...packed, version: 9 } as unknown as StoredContent, row),
   ).rejects.toThrow("INVALID_PACKED");
   for (const decodedBytes of [-1, 0, 1.1, 59_001, Infinity])
-    await expect(
-      unpackStoredContent({ ...packed, decodedBytes }, row),
-    ).rejects.toThrow("INVALID_PACKED");
-  for (const decodedBytes of [
-    1,
-    packed.decodedBytes - 1,
-    packed.decodedBytes + 1,
-  ])
-    await expect(
-      unpackStoredContent({ ...packed, decodedBytes }, row),
-    ).rejects.toThrow("CORRUPT");
+    await expect(unpackStoredContent({ ...packed, decodedBytes }, row)).rejects.toThrow(
+      "INVALID_PACKED",
+    );
+  for (const decodedBytes of [1, packed.decodedBytes - 1, packed.decodedBytes + 1])
+    await expect(unpackStoredContent({ ...packed, decodedBytes }, row)).rejects.toThrow("CORRUPT");
   const trailing = new Uint8Array(packed.payload.byteLength + 1);
   trailing.set(new Uint8Array(packed.payload));
-  await expect(
-    unpackStoredContent({ ...packed, payload: trailing.buffer }, row),
-  ).rejects.toThrow("CHECKSUM");
+  await expect(unpackStoredContent({ ...packed, payload: trailing.buffer }, row)).rejects.toThrow(
+    "CHECKSUM",
+  );
   const bomb = deflateSync(new Uint8Array(2_000_000), { level: 9 });
   await expect(
     unpackStoredContent(
@@ -306,11 +270,7 @@ test("rejects corruption, wrong identity, unsupported codecs, lengths, trailing 
 test("generic hash/get/pages and missing keys read plain projection 2 and packed projection 3", async () => {
   for (const version of [2, 3]) {
     const page = await object("pages/0", source, version);
-    const list = await object(
-      "sources",
-      { kind: "list", pages: [page.hash], count: 1 },
-      version,
-    );
+    const list = await object("sources", { kind: "list", pages: [page.hash], count: 1 }, version);
     const plan = await indexed([page, list], version);
     const { snapshot } = reader(
       plan.objects.map((o) => (version === 2 ? o : storedContentObject(o))),
@@ -328,18 +288,14 @@ test("grouped projection preserves every player; legacy 2026 details and generic
     projection = buildSeason(input);
   const plan = await compactProjection(projection, false);
   const root = plan.objects.find((o) => o.hash === plan.root)!.data;
-  if (root.kind !== "manifest" || !root.playerBloom)
-    throw new Error("MISSING_BLOOM");
+  if (root.kind !== "manifest" || !root.playerBloom) throw new Error("MISSING_BLOOM");
   const contains = parsePlayerBloom(root.playerBloom);
-  for (const player of projection.players)
-    expect(contains(player.id)).toBe(true);
+  for (const player of projection.players) expect(contains(player.id)).toBe(true);
   const packed = reader(plan.objects.map(storedContentObject), plan.root);
   expect(plan.nativeIndexBytes).toBe(
     plan.objects.reduce((sum, o) => sum + estimatedStoredContentBytes(o), 0),
   );
-  const details = plan.objects.flatMap((o) =>
-    o.data.kind === "details" ? o.data.items : [],
-  );
+  const details = plan.objects.flatMap((o) => (o.data.kind === "details" ? o.data.items : []));
   expect(details).toHaveLength(projection.players.length);
   const legacy = await indexed(
     await Promise.all(details.map((d) => object(`p/${d.player.id}`, d, 2))),
@@ -371,9 +327,7 @@ test("deterministic detail partitions split decoded size and reuse unrelated lea
   function largeDetails(count: number) {
     const projection = buildSeason(fixture(count));
     for (const row of projection.details)
-      row.detail.metrics = c.expand(
-        Array.from({ length: 150 }, (_, v) => ({ c: 0, k: 0, v })),
-      );
+      row.detail.metrics = c.expand(Array.from({ length: 150 }, (_, v) => ({ c: 0, k: 0, v })));
     return projection;
   }
   const plan = await compactProjection(largeDetails(1000), false);
@@ -396,43 +350,35 @@ test("deterministic detail partitions split decoded size and reuse unrelated lea
     expect((await r.snapshot.player(id))?.player.id).toBe(id);
   for (const row of plan.objects) {
     expect(bytes(row) + 512).toBeLessThanOrEqual(60_000);
-    expect(packStoredContent(row.data).decodedBytes).toBeLessThanOrEqual(
-      MAX_DECODED_BYTES,
-    );
+    expect(packStoredContent(row.data).decodedBytes).toBeLessThanOrEqual(MAX_DECODED_BYTES);
   }
 }, 30_000);
 
 test("unattributed player/team ordinals cannot collide and all source evidence survives", async () => {
   const projection = buildSeason(fixture(1));
-  projection.unattributed = (["playerStats", "teamStats"] as const).map(
-    (sourceDataset) => ({
-      sourceDataset,
-      sourceRowOrdinal: 0,
-      sourcePlayerId: null,
-      playerId: null,
-      gameId: "source-game",
-      teamId: null,
-      reasons: ["missing-player-id", "missing-team"],
-      sourceIdentity: {
-        player_id: "",
-        team: "",
-        updatedAt: "semantic-evidence",
-        source_record_id: "local-0",
-      },
-      metrics: c.expand([
-        { c: 0, k: 0, v: null },
-        { c: 0, k: 1, v: 0 },
-      ]),
-    }),
-  );
+  projection.unattributed = (["playerStats", "teamStats"] as const).map((sourceDataset) => ({
+    sourceDataset,
+    sourceRowOrdinal: 0,
+    sourcePlayerId: null,
+    playerId: null,
+    gameId: "source-game",
+    teamId: null,
+    reasons: ["missing-player-id", "missing-team"],
+    sourceIdentity: {
+      player_id: "",
+      team: "",
+      updatedAt: "semantic-evidence",
+      source_record_id: "local-0",
+    },
+    metrics: c.expand([
+      { c: 0, k: 0, v: null },
+      { c: 0, k: 1, v: 0 },
+    ]),
+  }));
   const plan = await compactProjection(projection, false);
   for (const row of projection.unattributed) {
-    const item = plan.objects.find(
-      (o) => o.key === `unattributed/${row.sourceDataset}/0`,
-    )!;
-    expect(
-      await unpackStoredContent(packStoredContent(item.data), item),
-    ).toStrictEqual({
+    const item = plan.objects.find((o) => o.key === `unattributed/${row.sourceDataset}/0`)!;
+    expect(await unpackStoredContent(packStoredContent(item.data), item)).toStrictEqual({
       ...row,
       kind: "unattributed",
       metrics: c.facts(row.metrics),
@@ -456,8 +402,7 @@ test("Bloom negatives read only each root across 107 snapshots, including generi
   const plan = await compactProjection(projection, false, true);
   expect(projection.players).toEqual([]); // releaseInput must not empty the filter
   const root = plan.objects.find((o) => o.key === "@root")!;
-  if (root.data.kind !== "manifest" || !root.data.playerBloom)
-    throw new Error("MISSING_BLOOM");
+  if (root.data.kind !== "manifest" || !root.data.playerBloom) throw new Error("MISSING_BLOOM");
   const contains = parsePlayerBloom(root.data.playerBloom);
   for (const id of ids) expect(contains(id)).toBe(true);
   expect(bytes(root) + 512).toBeLessThanOrEqual(c.MAX_DOCUMENT_BYTES);
@@ -489,9 +434,7 @@ test("v3 without Bloom and false positives use normal routing; v2 ignores Bloom 
   ]) {
     const replacement = await object("@root", data);
     const r = reader(
-      [...plan.objects.filter((o) => o !== root), replacement].map(
-        storedContentObject,
-      ),
+      [...plan.objects.filter((o) => o !== root), replacement].map(storedContentObject),
       replacement.hash,
     );
     expect((await r.snapshot.get(`p/${id}`))?.kind).toBe("player");
@@ -510,18 +453,14 @@ test("v3 without Bloom and false positives use normal routing; v2 ignores Bloom 
     { ...oldRoot.data, playerBloom: createPlayerBloom([]) },
     2,
   );
-  const r = reader(
-    [...legacy.objects.filter((o) => o !== oldRoot), replacement],
-    replacement.hash,
-  );
+  const r = reader([...legacy.objects.filter((o) => o !== oldRoot), replacement], replacement.hash);
   expect(await r.snapshot.player(id)).toEqual(detail);
 });
 
 test("malformed Bloom filters throw and valid-looking tampering fails manifest integrity", async () => {
   const plan = await compactProjection(buildSeason(fixture(1)), false);
   const root = plan.objects.find((o) => o.key === "@root")!;
-  if (root.data.kind !== "manifest" || !root.data.playerBloom)
-    throw new Error("test shape");
+  if (root.data.kind !== "manifest" || !root.data.playerBloom) throw new Error("test shape");
   const empty = createPlayerBloom([]);
   for (const playerBloom of [
     "",
@@ -531,32 +470,27 @@ test("malformed Bloom filters throw and valid-looking tampering fails manifest i
   ]) {
     const invalid = await object("@root", { ...root.data, playerBloom });
     const r = reader([storedContentObject(invalid)], invalid.hash);
-    await expect(r.snapshot.player("00-0000001")).rejects.toThrow(
-      "INVALID_PLAYER_BLOOM",
-    );
-    await expect(r.snapshot.totals("00-0000001")).rejects.toThrow(
-      "INVALID_PLAYER_BLOOM",
-    );
+    await expect(r.snapshot.player("00-0000001")).rejects.toThrow("INVALID_PLAYER_BLOOM");
+    await expect(r.snapshot.totals("00-0000001")).rejects.toThrow("INVALID_PLAYER_BLOOM");
     expect(r.reads()).toBe(1);
   }
   const tampered = storedContentObject({
     ...root,
     data: { ...root.data, playerBloom: empty },
   });
-  await expect(
-    reader([tampered], root.hash).snapshot.player("00-0000001"),
-  ).rejects.toThrow("CONTENT_HASH_MISMATCH");
+  await expect(reader([tampered], root.hash).snapshot.player("00-0000001")).rejects.toThrow(
+    "CONTENT_HASH_MISMATCH",
+  );
 });
 
 test("read budgets charge actual binary bytes and decoded cache size separately", () => {
   const budget = new ReadBudget();
-  expect(() =>
-    budget.check([{ data: new ArrayBuffer(8 * 1024 ** 2 + 1) }], 1),
-  ).toThrow("read budget");
+  expect(() => budget.check([{ data: new ArrayBuffer(8 * 1024 ** 2 + 1) }], 1)).toThrow(
+    "read budget",
+  );
   const decoded = new ReadBudget(),
     packed = packStoredContent(source);
   expect(() => {
-    for (let i = 0; i < 150; i++)
-      decoded.decoded({ ...packed, decodedBytes: 59_000 });
+    for (let i = 0; i < 150; i++) decoded.decoded({ ...packed, decodedBytes: 59_000 });
   }).toThrow("decoded read budget");
 });

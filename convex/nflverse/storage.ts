@@ -14,18 +14,12 @@ import { storedContentObject, unpackStoredContent } from "../content_codec";
 
 const token = { generation: v.id("footballGenerations") };
 
-async function scheduleCleanup(
-  ctx: MutationCtx,
-  generation: Id<"footballGenerations">,
-  delay = 0,
-) {
+async function scheduleCleanup(ctx: MutationCtx, generation: Id<"footballGenerations">, delay = 0) {
   const run = await ctx.db.get(generation);
   if (!run || run.cleanupJob) return;
-  const cleanupJob = await ctx.scheduler.runAfter(
-    delay,
-    internal.nflverse.storage.cleanup,
-    { generation },
-  );
+  const cleanupJob = await ctx.scheduler.runAfter(delay, internal.nflverse.storage.cleanup, {
+    generation,
+  });
   await ctx.db.patch(generation, { cleanupJob });
 }
 
@@ -39,10 +33,7 @@ async function consumeJob(ctx: MutationCtx, id: Id<"_scheduled_functions">) {
     throw new Error("CLEANUP_JOB_DRAINAGE_UNPROVEN");
 }
 
-async function finishWatchdog(
-  ctx: MutationCtx,
-  run: Doc<"footballGenerations">,
-) {
+async function finishWatchdog(ctx: MutationCtx, run: Doc<"footballGenerations">) {
   if (!run.watchdogJob) return;
   // Scheduled mutations and cancellation serialize atomically. A manual terminal
   // transition cancels the pending watchdog; its own execution just consumes it.
@@ -66,18 +57,12 @@ export async function objectFor(
   ctx: QueryCtx,
   season: number,
   hash: string,
-): Promise<
-  (Omit<Doc<"footballContent">, "data"> & { data: c.Content }) | null
-> {
+): Promise<(Omit<Doc<"footballContent">, "data"> & { data: c.Content }) | null> {
   const row = await ctx.db
     .query("footballContent")
-    .withIndex("by_season_and_hash", (q) =>
-      q.eq("season", season).eq("hash", hash),
-    )
+    .withIndex("by_season_and_hash", (q) => q.eq("season", season).eq("hash", hash))
     .unique();
-  return row
-    ? { ...row, data: await unpackStoredContent(row.data, row) }
-    : null;
+  return row ? { ...row, data: await unpackStoredContent(row.data, row) } : null;
 }
 async function accounting(ctx: QueryCtx) {
   const rows = await ctx.db
@@ -138,14 +123,11 @@ export const inventory = internalQuery({
   handler: async (ctx, args) => {
     if (!Number.isInteger(args.page) || args.page < 0 || args.page >= c.SHARDS)
       throw new Error("INVALID_INVENTORY_PAGE");
-    if ((await pointerFor(ctx, args.season))?.active !== args.active)
-      throw new Error("STALE_BASE");
+    if ((await pointerFor(ctx, args.season))?.active !== args.active) throw new Error("STALE_BASE");
     const run = await ctx.db.get(args.active);
     const root = run?.root ? await objectFor(ctx, args.season, run.root) : null;
-    if (root?.data.kind !== "manifest")
-      throw new Error("UNSUPPORTED_LEGACY_SNAPSHOT");
-    const entries: c.Entry[] =
-      args.page === 0 ? [{ key: "@root", hash: root.hash }] : [];
+    if (root?.data.kind !== "manifest") throw new Error("UNSUPPORTED_LEGACY_SNAPSHOT");
+    const entries: c.Entry[] = args.page === 0 ? [{ key: "@root", hash: root.hash }] : [];
     const end = Math.min(args.page + 8, c.SHARDS);
     for (let i = args.page; i < end; i++) {
       const hash = root.data.pages[i];
@@ -157,17 +139,9 @@ export const inventory = internalQuery({
     return { entries, nextPage: end === c.SHARDS ? null : end };
   },
 });
-async function writable(
-  ctx: MutationCtx,
-  generation: Id<"footballGenerations">,
-) {
+async function writable(ctx: MutationCtx, generation: Id<"footballGenerations">) {
   const run = await ctx.db.get(generation);
-  if (
-    !run ||
-    run.state !== "running" ||
-    !run.leaseUntil ||
-    run.leaseUntil <= Date.now()
-  )
+  if (!run || run.state !== "running" || !run.leaseUntil || run.leaseUntil <= Date.now())
     throw new Error("GENERATION_NOT_WRITABLE");
   const pointer = await pointerFor(ctx, run.season);
   if (pointer?.pending !== generation) throw new Error("SUPERSEDED_GENERATION");
@@ -209,16 +183,11 @@ export const begin = internalMutation({
       }) +
         32_768 >
         c.CONTROL_BYTES ||
-      ![args.root, args.fingerprint, args.cursorSecret].every((s) =>
-        /^[a-f0-9]{64}$/.test(s),
-      ) ||
-      Object.values(args.estimate).some(
-        (v) => !Number.isSafeInteger(v) || v < 0,
-      ) ||
+      ![args.root, args.fingerprint, args.cursorSecret].every((s) => /^[a-f0-9]{64}$/.test(s)) ||
+      Object.values(args.estimate).some((v) => !Number.isSafeInteger(v) || v < 0) ||
       args.estimate.changedObjects < 1 ||
       args.estimate.changedObjects > args.estimate.objects ||
-      args.estimate.reusedObjects !==
-        args.estimate.objects - args.estimate.changedObjects ||
+      args.estimate.reusedObjects !== args.estimate.objects - args.estimate.changedObjects ||
       args.estimate.writeBytes < c.CONTROL_BYTES
     )
       throw new Error("INVALID_PLAN");
@@ -226,8 +195,7 @@ export const begin = internalMutation({
     if (pointer?.pending) throw new Error("REFRESH_BUSY");
     if ((pointer?.active ?? null) !== args.base) throw new Error("STALE_BASE");
     const old = pointer?.active ? await ctx.db.get(pointer.active) : null;
-    if (old?.sourceFingerprint === args.fingerprint)
-      throw new Error("ALREADY_CURRENT");
+    if (old?.sourceFingerprint === args.fingerprint) throw new Error("ALREADY_CURRENT");
     if (old?.metadata && old.metadata.updatedAt > args.metadata.updatedAt)
       throw new Error("STALE_SOURCE");
     const { globalBytes } = await accounting(ctx);
@@ -278,16 +246,11 @@ export const begin = internalMutation({
         storedBytes: c.CONTROL_BYTES,
         reservedBytes: estimate.writeBytes - c.CONTROL_BYTES,
       });
-    if (previous?.estimate && previous.state === "failed")
-      await scheduleCleanup(ctx, previous._id);
-    const watchdogJob = await ctx.scheduler.runAfter(
-      15 * 60_000,
-      internal.nflverse.storage.fail,
-      {
-        generation,
-        error: "Refresh lease expired",
-      },
-    );
+    if (previous?.estimate && previous.state === "failed") await scheduleCleanup(ctx, previous._id);
+    const watchdogJob = await ctx.scheduler.runAfter(15 * 60_000, internal.nflverse.storage.fail, {
+      generation,
+      error: "Refresh lease expired",
+    });
     await ctx.db.patch(generation, { watchdogJob });
     return generation;
   },
@@ -311,15 +274,10 @@ export const put = internalMutation({
       n.bytes([args.objects, args.retired]) > c.MAX_BATCH_BYTES
     )
       throw new Error("INVALID_BATCH");
-    if (
-      args.objects.reduce((n, o) => n + c.children(o.data).length, 0) >
-      c.MAX_BATCH_REFERENCES
-    )
+    if (args.objects.reduce((n, o) => n + c.children(o.data).length, 0) > c.MAX_BATCH_REFERENCES)
       throw new Error("BATCH_REFERENCE_LIMIT");
     if (
-      args.retired.some(
-        (e) => e.key.length > 256 || !/^[a-f0-9]{64}$/.test(e.hash),
-      ) ||
+      args.retired.some((e) => e.key.length > 256 || !/^[a-f0-9]{64}$/.test(e.hash)) ||
       new Set(args.retired.map((e) => e.key)).size !== args.retired.length
     )
       throw new Error("INVALID_RETIREMENT_BATCH");
@@ -357,12 +315,10 @@ export const put = internalMutation({
       if (sameKey) throw new Error("DUPLICATE_CONTENT_KEY");
       // Child references are validated before insertion (topological batches).
       const refs = c.children(object.data);
-      if (new Set(refs).size !== refs.length)
-        throw new Error("DUPLICATE_REFERENCE");
+      if (new Set(refs).size !== refs.length) throw new Error("DUPLICATE_REFERENCE");
       if (object.data.kind !== "index" && object.data.kind !== "manifest")
         for (const ref of refs)
-          if (!(await objectFor(ctx, run.season, ref)))
-            throw new Error("MISSING_CONTENT_CHILD");
+          if (!(await objectFor(ctx, run.season, ref))) throw new Error("MISSING_CONTENT_CHILD");
       if (
         object.data.kind === "manifest" &&
         (object.data.pages.length !== c.SHARDS ||
@@ -386,9 +342,7 @@ export const put = internalMutation({
           !Number.isInteger(bucket) ||
           bucket < 0 ||
           bucket >= c.SHARDS ||
-          entries.some(
-            (e) => c.shard(e.key) !== bucket || e.key.startsWith("@"),
-          ) ||
+          entries.some((e) => c.shard(e.key) !== bucket || e.key.startsWith("@")) ||
           new Set(entries.map((e) => e.key)).size !== entries.length
         )
           throw new Error("INVALID_INDEX_PAGE");
@@ -436,8 +390,7 @@ export const put = internalMutation({
       writtenBytes > run.estimate.writeBytes
     )
       throw new Error("PLAN_EXCEEDED");
-    if (n.bytes(receipt) + 512 > c.MAX_DOCUMENT_BYTES)
-      throw new Error("JOURNAL_TOO_LARGE");
+    if (n.bytes(receipt) + 512 > c.MAX_DOCUMENT_BYTES) throw new Error("JOURNAL_TOO_LARGE");
     await ctx.db.insert("footballBatches", receipt);
     stored += c.estimatedBytes(receipt);
     await ctx.db.patch(args.generation, {
@@ -527,10 +480,7 @@ export const cleanup = internalMutation({
       await ctx.db.delete(generation);
       if (pointer && run?.controlBytes)
         await ctx.db.patch(pointer._id, {
-          storedBytes: Math.max(
-            0,
-            (pointer.storedBytes ?? 0) - run.controlBytes,
-          ),
+          storedBytes: Math.max(0, (pointer.storedBytes ?? 0) - run.controlBytes),
         });
     }
     if (run.gcDone) {
@@ -543,10 +493,7 @@ export const cleanup = internalMutation({
               .order("desc")
               .first()
           : null;
-      if (
-        run.state === "retired" ||
-        (run.state === "failed" && latest?._id !== generation)
-      )
+      if (run.state === "retired" || (run.state === "failed" && latest?._id !== generation))
         await removeControl();
       return true;
     }
@@ -557,32 +504,25 @@ export const cleanup = internalMutation({
       return false;
     }
     const active = pointer?.active ? await ctx.db.get(pointer.active) : null;
-    const root = active?.root
-      ? await objectFor(ctx, run.season, active.root)
-      : null;
-    if (active && root?.data.kind !== "manifest")
-      throw new Error("UNSUPPORTED_LEGACY_SNAPSHOT");
+    const root = active?.root ? await objectFor(ctx, run.season, active.root) : null;
+    if (active && root?.data.kind !== "manifest") throw new Error("UNSUPPORTED_LEGACY_SNAPSHOT");
     const pages = new Map<number, c.Entry[]>();
     async function live(key: string, hash: string) {
       if (root?.data.kind !== "manifest") return false;
       if (key === "@root") return root.hash === hash;
-      if (key.startsWith("@index/"))
-        return root.data.pages[Number(key.slice(7))] === hash;
+      if (key.startsWith("@index/")) return root.data.pages[Number(key.slice(7))] === hash;
       const bucket = c.shard(key);
       if (!pages.has(bucket)) {
         const h = root.data.pages[bucket];
         const page = h ? await objectFor(ctx, run!.season, h) : null;
-        if (h && page?.data.kind !== "index")
-          throw new Error("BROKEN_MANIFEST");
+        if (h && page?.data.kind !== "index") throw new Error("BROKEN_MANIFEST");
         pages.set(bucket, page?.data.kind === "index" ? page.data.entries : []);
       }
       return pages.get(bucket)!.some((e) => e.key === key && e.hash === hash);
     }
     const batch = await ctx.db
       .query("footballBatches")
-      .withIndex("by_generation_and_batch", (q) =>
-        q.eq("generation", generation),
-      )
+      .withIndex("by_generation_and_batch", (q) => q.eq("generation", generation))
       .first();
     if (!batch) {
       finishCleanup(run);
@@ -591,16 +531,12 @@ export const cleanup = internalMutation({
         .withIndex("by_season", (q) => q.eq("season", run.season))
         .order("desc")
         .first();
-      if (
-        run.state === "retired" ||
-        (run.state === "failed" && latest?._id !== generation)
-      )
+      if (run.state === "retired" || (run.state === "failed" && latest?._id !== generation))
         await removeControl();
       else await ctx.db.patch(generation, { gcDone: true });
       return true;
     }
-    const candidates =
-      run.state === "failed" ? (batch.created ?? []) : (batch.retired ?? []);
+    const candidates = run.state === "failed" ? (batch.created ?? []) : (batch.retired ?? []);
     const offset = run.gcOffset ?? 0;
     let removedBytes = 0;
     // <=16 * 60KB payload reads/deletes, plus <=16 small manifest pages.
@@ -621,10 +557,7 @@ export const cleanup = internalMutation({
     } else await ctx.db.patch(generation, { gcOffset: offset + 16 });
     if (pointer && removedBytes)
       await ctx.db.patch(pointer._id, {
-        storedBytes: Math.max(
-          64_000,
-          (pointer.storedBytes ?? 0) - removedBytes,
-        ),
+        storedBytes: Math.max(64_000, (pointer.storedBytes ?? 0) - removedBytes),
       });
     await scheduleCleanup(ctx, generation);
     return false;

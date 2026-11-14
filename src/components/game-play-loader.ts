@@ -43,10 +43,7 @@ export async function loadGamePlays(
     }
     if (!response.ok) throw new GamePlayLoadError(restarted);
     const page: unknown = await response.json();
-    if (
-      !isGamePlaysPage(page) ||
-      (cursor !== null && !restarted && page.nextCursor === cursor)
-    )
+    if (!isGamePlaysPage(page) || (cursor !== null && !restarted && page.nextCursor === cursor))
       throw new GamePlayLoadError(restarted);
     return { page, restarted };
   } catch {

@@ -27,10 +27,8 @@ export function createOperatorSession({
     deployment,
     url,
     type,
-    refresh: (args) =>
-      client.action(internal.nflverse.refresh.refreshSeason, args),
-    status: (season) =>
-      client.query(internal.nflverse.storage.status, { season }),
+    refresh: (args) => client.action(internal.nflverse.refresh.refreshSeason, args),
+    status: (season) => client.query(internal.nflverse.storage.status, { season }),
   };
 }
 
@@ -54,10 +52,8 @@ export async function main(
   args = process.argv.slice(2),
   deps: OperatorDependencies = {
     now: Date.now,
-    emit: (value) =>
-      console.log(typeof value === "string" ? value : JSON.stringify(value)),
-    connect: async (deployment) =>
-      createOperatorSession(await adminClient(deployment)),
+    emit: (value) => console.log(typeof value === "string" ? value : JSON.stringify(value)),
+    connect: async (deployment) => createOperatorSession(await adminClient(deployment)),
     saveProgress,
   },
 ) {
@@ -68,10 +64,7 @@ export async function main(
   }
   return runOperator(options, deps);
 }
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(process.argv[1]).href
-) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main().catch((error: unknown) => {
     console.error(
       error instanceof OperatorError

@@ -1,10 +1,5 @@
 import { v } from "convex/values";
-import {
-  env,
-  internalMutation,
-  internalQuery,
-  type QueryCtx,
-} from "../_generated/server";
+import { env, internalMutation, internalQuery, type QueryCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import * as c from "../compact";
@@ -51,10 +46,7 @@ function stateFor(
     estimate: active?.estimate ?? null,
   };
 }
-async function readState(
-  ctx: QueryCtx,
-  season: number,
-): Promise<CheckpointState> {
+async function readState(ctx: QueryCtx, season: number): Promise<CheckpointState> {
   // Exactly two bounded control documents; no inventory or global ledger scan.
   const pointer = await pointerFor(ctx, season);
   const active = pointer?.active ? await ctx.db.get(pointer.active) : null;
@@ -63,8 +55,7 @@ async function readState(
 export const read = internalQuery({
   args: { season: v.number() },
   returns: checkpointState,
-  handler: (ctx, { season }): Promise<CheckpointState> =>
-    readState(ctx, season),
+  handler: (ctx, { season }): Promise<CheckpointState> => readState(ctx, season),
 });
 export const controlStatus = internalQuery({
   args: { season: v.number() },
@@ -124,13 +115,11 @@ export const begin = internalMutation({
     if (p.base !== state.active) throw new Error("STALE_BASE");
     if (!Number.isSafeInteger(args.batches) || args.batches < 1)
       throw new Error("INVALID_CHECKPOINT_BATCHES");
-    const controlWrites =
-      CHECKPOINT_WRITE_BYTES + args.batches * CHECKPOINT_BATCH_BYTES;
+    const controlWrites = CHECKPOINT_WRITE_BYTES + args.batches * CHECKPOINT_BATCH_BYTES;
     if (p.estimate.writeBytes < c.CONTROL_BYTES + controlWrites)
       throw new Error("CHECKPOINT_ACCOUNTING_REQUIRED");
     validateSourceRevision(args.source);
-    if (args.source.season !== p.season)
-      throw new Error("SOURCE_REVISION_MISMATCH");
+    if (args.source.season !== p.season) throw new Error("SOURCE_REVISION_MISMATCH");
     // Pointer fencing, generation staging and source metadata commit atomically.
     const generation: Id<"footballGenerations"> = await ctx.runMutation(
       internal.nflverse.storage.begin,
@@ -139,14 +128,12 @@ export const begin = internalMutation({
     const pointer = (await pointerFor(ctx, p.season))!;
     const run = (await ctx.db.get(generation))!;
     const extra =
-      CHECKPOINT_STORAGE_BYTES +
-      (pointer.checkpointBytes ? 0 : CHECKPOINT_STORAGE_BYTES);
+      CHECKPOINT_STORAGE_BYTES + (pointer.checkpointBytes ? 0 : CHECKPOINT_STORAGE_BYTES);
     await ctx.db.patch(generation, {
       sourceBaseRevision: state.revision,
       sourceBatchCount: args.batches,
       pendingSource: args.source,
-      controlBytes:
-        (run.controlBytes ?? c.CONTROL_BYTES) + CHECKPOINT_STORAGE_BYTES,
+      controlBytes: (run.controlBytes ?? c.CONTROL_BYTES) + CHECKPOINT_STORAGE_BYTES,
       writtenBytes: (run.writtenBytes ?? c.CONTROL_BYTES) + controlWrites,
     });
     await ctx.db.patch(pointer._id, {
@@ -171,8 +158,7 @@ export const activate = internalMutation({
       (pointer.checkpointRevision ?? 0) !== run.sourceBaseRevision
     )
       throw new Error("STALE_CHECKPOINT");
-    if (run.nextBatch !== run.sourceBatchCount)
-      throw new Error("CHECKPOINT_BATCH_COUNT_MISMATCH");
+    if (run.nextBatch !== run.sourceBatchCount) throw new Error("CHECKPOINT_BATCH_COUNT_MISMATCH");
     if (!run.pendingSource) throw new Error("SOURCE_REVISION_REQUIRED");
     validateSourceRevision(run.pendingSource);
     await ctx.runMutation(internal.nflverse.storage.activate, { generation });
@@ -208,8 +194,7 @@ export const acknowledge = internalMutation({
     const active = pointer?.active ? await ctx.db.get(pointer.active) : null;
     const state = stateFor(pointer, active);
     assertFence(state, args.expected);
-    if (!state.active || !pointer || state.pending)
-      throw new Error("REFRESH_BUSY");
+    if (!state.active || !pointer || state.pending) throw new Error("REFRESH_BUSY");
     if (active?.state !== "active" || !active.root || !active.sourceFingerprint)
       throw new Error("UNSUPPORTED_LEGACY_SNAPSHOT");
     if (
@@ -220,8 +205,7 @@ export const acknowledge = internalMutation({
       args.plan.estimate.writeBytes !== 0 ||
       args.plan.estimate.changedObjects !== 0 ||
       args.plan.estimate.removedObjects !== 0 ||
-      args.plan.playDetailRetained !==
-        c.retainPlays(season, args.source.retention)
+      args.plan.playDetailRetained !== c.retainPlays(season, args.source.retention)
     )
       throw new Error("INVALID_CHECKPOINT_PLAN");
     if (sameSource(usableCheckpoint(state), args.source)) return null;
@@ -234,8 +218,7 @@ export const acknowledge = internalMutation({
       checkpointRevision: state.revision + 1,
       checkpointBytes: CHECKPOINT_STORAGE_BYTES,
       storedBytes:
-        (pointer.storedBytes ?? 0) +
-        (pointer.checkpointBytes ? 0 : CHECKPOINT_STORAGE_BYTES),
+        (pointer.storedBytes ?? 0) + (pointer.checkpointBytes ? 0 : CHECKPOINT_STORAGE_BYTES),
     };
     if (c.estimatedBytes({ ...pointer, ...fields }) > CHECKPOINT_STORAGE_BYTES)
       throw new Error("CHECKPOINT_CONTROL_WRITE_LIMIT");

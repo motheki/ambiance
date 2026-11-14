@@ -3,17 +3,10 @@ import { query, type QueryCtx } from "./_generated/server";
 import { activeSeason, seasonCatalog, Snapshot, ReadBudget } from "./read";
 import { observation, unpackPlayer } from "./compact";
 import { valueOf } from "./nflverse/model_metrics";
-import {
-  metricFor,
-  parseNflQuestion,
-  NflQuestionError,
-} from "../src/lib/nfl-question-parser";
+import { metricFor, parseNflQuestion, NflQuestionError } from "../src/lib/nfl-question-parser";
 import { compactName, type StatisticRow } from "../src/lib/convex-model";
 import type { NflPlayer, NflTeam } from "../src/lib/nfl-types";
-import type {
-  NflQuestionResult,
-  QuestionPlayerMatch,
-} from "../src/lib/nfl-question-types";
+import type { NflQuestionResult, QuestionPlayerMatch } from "../src/lib/nfl-question-types";
 import { source } from "./validators";
 
 const matchValidator = v.object({
@@ -47,9 +40,7 @@ async function answer(
   requested?: number,
 ): Promise<NflQuestionResult> {
   const parsed = parseNflQuestion(question, requested);
-  const seasons = parsed.explicitSeason
-    ? [{ season: parsed.season! }]
-    : await seasonCatalog(ctx);
+  const seasons = parsed.explicitSeason ? [{ season: parsed.season! }] : await seasonCatalog(ctx);
   const teamCache = new Map<number, NflTeam[]>();
   const budget = new ReadBudget();
   // Load metadata only when this question actually visits a season. Cache the
@@ -58,26 +49,18 @@ async function answer(
   function readerFor(year: number) {
     let reader = readers.get(year);
     if (!reader) {
-      reader = activeSeason(ctx, year).then((ref) =>
-        ref ? new Snapshot(ctx, ref, budget) : null,
-      );
+      reader = activeSeason(ctx, year).then((ref) => (ref ? new Snapshot(ctx, ref, budget) : null));
       readers.set(year, reader);
     }
     return reader;
   }
-  type Candidate = Pick<
-    NflPlayer,
-    "id" | "name" | "position" | "team" | "season" | "games"
-  >;
+  type Candidate = Pick<NflPlayer, "id" | "name" | "position" | "team" | "season" | "games">;
   async function teamName(p: Candidate) {
     if (!p.team) return p.team;
     const reader = await readerFor(p.season);
     return (await reader?.team(p.team))?.team.abbreviation ?? p.team;
   }
-  async function find(
-    name: string | null,
-    season?: number,
-  ): Promise<QuestionPlayerMatch[]> {
+  async function find(name: string | null, season?: number): Promise<QuestionPlayerMatch[]> {
     const candidates: Candidate[] = [];
     const scopedSeasons =
       season !== undefined || !name
@@ -97,11 +80,7 @@ async function answer(
           })),
         );
       } else {
-        const page = await reader.postingSlice(
-          `browse//${parsed.position ?? ""}`,
-          0,
-          1001,
-        );
+        const page = await reader.postingSlice(`browse//${parsed.position ?? ""}`, 0, 1001);
         if (page.total > 1000)
           throw new NflQuestionError(
             "QUERY_TOO_BROAD",
@@ -149,10 +128,7 @@ async function answer(
         let membership = false;
         for (const hash of teamRow?.roster ?? []) {
           const page = await reader.hash(hash);
-          if (
-            page.kind === "players" &&
-            page.items.some((row) => row.id === p.id)
-          )
+          if (page.kind === "players" && page.items.some((row) => row.id === p.id))
             membership = true;
         }
         if (!membership) continue;
@@ -167,46 +143,34 @@ async function answer(
         team,
       });
     }
-    const exact = name
-      ? matches.filter((p) => compactName(p.name) === compactName(name))
-      : [];
+    const exact = name ? matches.filter((p) => compactName(p.name) === compactName(name)) : [];
     let scoped = exact.length ? exact : matches;
     // Preserve exact-name precedence and only infer positions when needed to
     // disambiguate. Do this before the result limit can discard the right player.
     if (!parsed.discovery && scoped.length > 1) {
       const category = metricFor(parsed).category;
-      const positions = ["passing", "ngs_passing", "pfr_passing"].includes(
-        category,
-      )
+      const positions = ["passing", "ngs_passing", "pfr_passing"].includes(category)
         ? ["QB"]
         : category === "kicking"
           ? ["K", "PK"]
           : category === "punting"
             ? ["P"]
             : [];
-      if (positions.length)
-        scoped = scoped.filter((p) => positions.includes(p.position));
+      if (positions.length) scoped = scoped.filter((p) => positions.includes(p.position));
     }
     return scoped.slice(0, 12);
   }
-  const names =
-    parsed.playerNames ?? (parsed.playerName ? [parsed.playerName] : []);
+  const names = parsed.playerNames ?? (parsed.playerName ? [parsed.playerName] : []);
   const matches: QuestionPlayerMatch[] = [];
   let ambiguous = false;
   for (const name of names.length ? names : parsed.discovery ? [null] : []) {
     let found = await find(name, parsed.season);
     // The UI season is a preference. Retired players still fall back to their
     // historical records; an explicitly named year never falls back silently.
-    if (
-      name &&
-      !found.length &&
-      !parsed.explicitSeason &&
-      parsed.season !== undefined
-    )
+    if (name && !found.length && !parsed.explicitSeason && parsed.season !== undefined)
       found = await find(name);
     if (!parsed.discovery && found.length !== 1) ambiguous = true;
-    for (const p of found)
-      if (!matches.some((m) => m.playerId === p.playerId)) matches.push(p);
+    for (const p of found) if (!matches.some((m) => m.playerId === p.playerId)) matches.push(p);
   }
   if (parsed.discovery || ambiguous)
     return {
@@ -223,16 +187,9 @@ async function answer(
           : "No matching player found. Try a surname, a full name, or another season."
         : "Open a player to explore season, game, and advanced statistics.",
     };
-  if (
-    parsed.ambiguousInterceptions &&
-    matches.length &&
-    matches.every((p) => p.position === "QB")
-  )
+  if (parsed.ambiguousInterceptions && matches.length && matches.every((p) => p.position === "QB"))
     parsed.metric = { key: "interceptions", label: "Interceptions thrown" };
-  else if (
-    parsed.ambiguousInterceptions &&
-    matches.some((p) => p.position === "QB")
-  )
+  else if (parsed.ambiguousInterceptions && matches.some((p) => p.position === "QB"))
     throw new NflQuestionError(
       "AMBIGUOUS_STATISTIC",
       "Specify interceptions thrown or defensive interceptions when comparing different positions.",
@@ -266,11 +223,7 @@ async function answer(
         complete = true;
       for (const { season } of seasons) {
         const reader = await readerFor(season);
-        const row = await reader?.scope(
-          match.playerId,
-          type,
-          parsed.team ?? "",
-        );
+        const row = await reader?.scope(match.playerId, type, parsed.team ?? "");
         if (!row) continue;
         budget.check([row], 1);
         games += row.games;
@@ -281,13 +234,9 @@ async function answer(
         if (n !== null) numerator = (numerator ?? 0) + n;
         if (d !== null) denominator = (denominator ?? 0) + d;
         complete &&=
-          row.completeKeys.includes(
-            `${metric.category}/${metric.observedKey}`,
-          ) &&
+          row.completeKeys.includes(`${metric.category}/${metric.observedKey}`) &&
           (!metric.denominator ||
-            row.completeKeys.includes(
-              `${metric.category}/${metric.denominator}`,
-            ));
+            row.completeKeys.includes(`${metric.category}/${metric.denominator}`));
       }
       if (
         (numerator !== null && !Number.isFinite(numerator)) ||
@@ -296,21 +245,18 @@ async function answer(
         throw new Error("NONFINITE_CAREER_STATISTIC");
       if (
         numerator === null ||
-        (metric.denominator &&
-          (!complete || denominator === null || denominator <= 0))
+        (metric.denominator && (!complete || denominator === null || denominator <= 0))
       )
         continue;
       const value = metric.denominator
         ? (numerator / denominator!) * (metric.multiplier ?? 1)
         : numerator;
-      if (!Number.isFinite(value))
-        throw new Error("NONFINITE_CAREER_STATISTIC");
+      if (!Number.isFinite(value)) throw new Error("NONFINITE_CAREER_STATISTIC");
       result.push({
         ...match,
         value,
         perGame: games ? value / games : null,
-        qualified:
-          !metric.denominator || denominator! >= (metric.minimumSamples ?? 1),
+        qualified: !metric.denominator || denominator! >= (metric.minimumSamples ?? 1),
       });
     }
     return result;
@@ -329,24 +275,18 @@ async function answer(
       const reader = await readerFor(year);
       if (
         !reader ||
-        (year !== preferred &&
-          !reader.ref.availableMetrics.includes(`${metric.key}/${type}`))
+        (year !== preferred && !reader.ref.availableMetrics.includes(`${metric.key}/${type}`))
       )
         continue;
       const present = matches.length
         ? await Promise.all(
             matches.map(async (m) => {
               const row = (await reader.totals(m.playerId))[0];
-              return row
-                ? observation(row, metric, type, parsed.team ?? "", year)
-                : null;
+              return row ? observation(row, metric, type, parsed.team ?? "", year) : null;
             }),
           )
         : await observations(year);
-      if (
-        present.length &&
-        (parsed.career ? present.some(Boolean) : present.every(Boolean))
-      ) {
+      if (present.length && (parsed.career ? present.some(Boolean) : present.every(Boolean))) {
         season = year;
         break;
       }
@@ -359,14 +299,10 @@ async function answer(
     );
   let values = (await (parsed.career ? career() : observations(season)))
     .filter(
-      (r) =>
-        (!parsed.position || r.position === parsed.position) &&
-        (names.length || r.qualified),
+      (r) => (!parsed.position || r.position === parsed.position) && (names.length || r.qualified),
     )
     .map((r) => ({ ...r, value: parsed.perGame ? r.perGame : r.value }))
-    .filter(
-      (r): r is StatisticRow => r.value !== null && Number.isFinite(r.value),
-    );
+    .filter((r): r is StatisticRow => r.value !== null && Number.isFinite(r.value));
   const direction = parsed.direction === "asc" ? 1 : -1;
   values = values.sort(
     (a, b) =>
@@ -390,9 +326,7 @@ async function answer(
     };
   });
   const rows = ranked
-    .filter(
-      (r) => !matches.length || matches.some((m) => m.playerId === r.playerId),
-    )
+    .filter((r) => !matches.length || matches.some((m) => m.playerId === r.playerId))
     .slice(0, parsed.limit ?? 10);
   const scope = parsed.career
     ? "Recorded career"
@@ -417,10 +351,7 @@ async function answer(
           ...new Map(
             (
               await Promise.all(
-                seasons.map(
-                  async (s) =>
-                    (await readerFor(s.season))?.ref.metadata.sources ?? [],
-                ),
+                seasons.map(async (s) => (await readerFor(s.season))?.ref.metadata.sources ?? []),
               )
             )
               .flat()

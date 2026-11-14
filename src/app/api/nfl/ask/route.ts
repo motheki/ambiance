@@ -9,9 +9,7 @@ export async function GET(request: Request): Promise<Response> {
     const params = new URL(request.url).searchParams;
     if (
       [...params.keys()].some(
-        (key) =>
-          !["question", "season"].includes(key) ||
-          params.getAll(key).length !== 1,
+        (key) => !["question", "season"].includes(key) || params.getAll(key).length !== 1,
       )
     )
       throw new NflQuestionError();
@@ -27,9 +25,7 @@ export async function GET(request: Request): Promise<Response> {
         "Cache-Control":
           result.rows.length || result.matches?.length
             ? footballCacheControl(
-                input.crossSeason || input.season === undefined
-                  ? undefined
-                  : result.season,
+                input.crossSeason || input.season === undefined ? undefined : result.season,
               )
             : "no-store",
         "X-Content-Type-Options": "nosniff",

@@ -3,11 +3,7 @@ import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { ConvexHttpClient } from "convex/browser";
 import { OperatorError, type UsageSnapshot } from "./usage";
-import type {
-  FunctionReference,
-  FunctionArgs,
-  FunctionReturnType,
-} from "convex/server";
+import type { FunctionReference, FunctionArgs, FunctionReturnType } from "convex/server";
 // Convex's CLI uses these admin methods; they are omitted from browser declarations.
 interface AdminClient {
   setAdminAuth(token: string): void;
@@ -28,9 +24,7 @@ export interface AuthDependencies {
 }
 
 async function readSavedAccessToken(): Promise<string> {
-  const { accessToken } = JSON.parse(
-    await readFile(`${homedir()}/.convex/config.json`, "utf8"),
-  );
+  const { accessToken } = JSON.parse(await readFile(`${homedir()}/.convex/config.json`, "utf8"));
   return accessToken;
 }
 
@@ -43,8 +37,7 @@ export async function adminClient(
     fetch,
   },
 ) {
-  if (!/^[a-z]+-[a-z]+-\d+$/.test(deployment))
-    throw new Error("Explicit deployment name required");
+  if (!/^[a-z]+-[a-z]+-\d+$/.test(deployment)) throw new Error("Explicit deployment name required");
   const url = `https://${deployment}.convex.cloud`;
   let key = auth.deployKey;
   let type: string;
@@ -64,25 +57,22 @@ export async function adminClient(
     if (typeof accessToken !== "string" || !accessToken.trim())
       throw new Error("Saved access token unavailable");
     const response = await auth
-      .fetch(
-        "https://api.convex.dev/api/deployment/authorize_within_current_project",
-        {
-          method: "POST",
-          redirect: "error",
-          signal: AbortSignal.timeout(15_000),
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            selectedDeploymentName: deployment,
-            projectSelection: {
-              kind: "deploymentName",
-              deploymentName: deployment,
-            },
-          }),
+      .fetch("https://api.convex.dev/api/deployment/authorize_within_current_project", {
+        method: "POST",
+        redirect: "error",
+        signal: AbortSignal.timeout(15_000),
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
         },
-      )
+        body: JSON.stringify({
+          selectedDeploymentName: deployment,
+          projectSelection: {
+            kind: "deploymentName",
+            deploymentName: deployment,
+          },
+        }),
+      })
       .catch(() => {
         throw new Error("Convex authorization unavailable");
       });
@@ -122,9 +112,7 @@ export async function adminClient(
           },
         });
         if (!response.ok || response.redirected)
-          throw new OperatorError(
-            `Convex usage read failed (${response.status})`,
-          );
+          throw new OperatorError(`Convex usage read failed (${response.status})`);
         return (await response.json()) as unknown;
       } catch (error) {
         // Network/JSON errors can contain URLs, request headers or response text.

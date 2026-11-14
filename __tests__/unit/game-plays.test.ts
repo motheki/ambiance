@@ -2,20 +2,12 @@ import { describe, expect, mock, test } from "bun:test";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { isGamePlaysPage } from "../../src/lib/nfl-contracts";
-import {
-  normalizeGamePlays,
-  parseGamePlays,
-} from "../../src/lib/football/plays";
-import {
-  loadGamePlays,
-  mergeGamePlays,
-} from "../../src/components/game-play-loader";
+import { normalizeGamePlays, parseGamePlays } from "../../src/lib/football/plays";
+import { loadGamePlays, mergeGamePlays } from "../../src/components/game-play-loader";
 import { NflGamePlays } from "../../src/components/nfl-game-plays";
 import type { GamePlaysPage } from "../../src/lib/nfl-types";
 
-const cursor = btoa(
-  JSON.stringify(["snapshot", "2025_01_KC_BUF", 50, "signed"]),
-);
+const cursor = btoa(JSON.stringify(["snapshot", "2025_01_KC_BUF", 50, "signed"]));
 const play = {
   id: "1",
   text: "Test <play>",
@@ -53,9 +45,7 @@ describe("bounded game play contract", () => {
       expect(() => parseGamePlays("123", new URLSearchParams(query))).toThrow();
     expect(() => normalizeGamePlays({ id: "../../bad" })).toThrow();
     expect(isGamePlaysPage(page)).toBe(true);
-    expect(
-      isGamePlaysPage({ plays: [], nextCursor: null, available: false }),
-    ).toBe(true);
+    expect(isGamePlaysPage({ plays: [], nextCursor: null, available: false })).toBe(true);
   });
   test("rejects malformed, oversized, duplicate or contradictory DTOs", () => {
     for (const value of [
@@ -82,13 +72,8 @@ describe("on-demand loading and recovery", () => {
       fetcher as unknown as typeof fetch,
     );
     expect(result).toEqual({ page, restarted: false });
-    const [url, options] = fetcher.mock.calls[0] as unknown as [
-      string,
-      RequestInit,
-    ];
-    expect(new URL(url, "http://localhost").searchParams.get("cursor")).toBe(
-      cursor,
-    );
+    const [url, options] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
+    expect(new URL(url, "http://localhost").searchParams.get("cursor")).toBe(cursor);
     expect(url).toContain("limit=50");
     expect(options.cache).toBe("no-store");
     expect(options.signal).toBeDefined();
@@ -99,20 +84,11 @@ describe("on-demand loading and recovery", () => {
     fetcher.mockResolvedValueOnce(
       Response.json({ code: "INVALID_OR_STALE_PLAY_CURSOR" }, { status: 400 }),
     );
-    const result = await loadGamePlays(
-      "123",
-      cursor,
-      signal(),
-      fetcher as unknown as typeof fetch,
-    );
+    const result = await loadGamePlays("123", cursor, signal(), fetcher as unknown as typeof fetch);
     expect(result.restarted).toBe(true);
     expect(fetcher).toHaveBeenCalledTimes(2);
-    expect(String((fetcher.mock.calls[1] as unknown[])[0])).not.toContain(
-      "cursor=",
-    );
-    expect(mergeGamePlays([{ ...play, id: "old" }], result.page, true)).toEqual(
-      [play],
-    );
+    expect(String((fetcher.mock.calls[1] as unknown[])[0])).not.toContain("cursor=");
+    expect(mergeGamePlays([{ ...play, id: "old" }], result.page, true)).toEqual([play]);
   });
   test("network failures, malformed pages and unrelated 400s fail without retry loops", async () => {
     for (const response of [
@@ -123,12 +99,7 @@ describe("on-demand loading and recovery", () => {
     ]) {
       const fetcher = mock(async () => response);
       await expect(
-        loadGamePlays(
-          "123",
-          cursor,
-          signal(),
-          fetcher as unknown as typeof fetch,
-        ),
+        loadGamePlays("123", cursor, signal(), fetcher as unknown as typeof fetch),
       ).rejects.toThrow("More plays could not be loaded");
       expect(fetcher).toHaveBeenCalledTimes(1);
     }
@@ -149,20 +120,11 @@ describe("on-demand loading and recovery", () => {
       Response.json({ code: "INVALID_OR_STALE_PLAY_CURSOR" }, { status: 400 }),
     );
     await expect(
-      loadGamePlays(
-        "123",
-        cursor,
-        signal(),
-        fetcher as unknown as typeof fetch,
-      ),
+      loadGamePlays("123", cursor, signal(), fetcher as unknown as typeof fetch),
     ).rejects.toThrow("Game data changed");
     expect(fetcher).toHaveBeenCalledTimes(2);
     expect(
-      mergeGamePlays(
-        [play],
-        { plays: [], available: false, nextCursor: null },
-        false,
-      ),
+      mergeGamePlays([play], { plays: [], available: false, nextCursor: null }, false),
     ).toEqual([]);
   });
 });
@@ -209,18 +171,12 @@ describe("honest scoring and accessible play detail", () => {
           }),
         );
         expect(html).toContain("Scoring detail unavailable");
-        expect(html).toContain(
-          "Detailed plays are unavailable in this snapshot",
-        );
+        expect(html).toContain("Detailed plays are unavailable in this snapshot");
         expect(html).toContain("may not have been retained or included");
-        expect(html).toContain(
-          "missing detail does not mean no plays occurred",
-        );
+        expect(html).toContain("missing detail does not mean no plays occurred");
         expect(html).not.toContain("not published yet");
         expect(html).not.toContain("Detailed plays are not retained");
-        expect(html).not.toContain(
-          "Scores and summary statistics remain available",
-        );
+        expect(html).not.toContain("Scores and summary statistics remain available");
         expect(html).not.toContain("observed plays");
         expect(html).not.toContain("0 loaded");
         expect(html).not.toContain("0 plays loaded");
@@ -241,13 +197,9 @@ describe("honest scoring and accessible play detail", () => {
       }),
     );
     expect(html).toContain("Scoring detail unavailable");
-    expect(
-      html.match(/Play-by-play is not published yet for this game\./g),
-    ).toHaveLength(2);
+    expect(html.match(/Play-by-play is not published yet for this game\./g)).toHaveLength(2);
     expect(html).not.toContain("retained");
-    expect(html).not.toContain(
-      "Scores and summary statistics remain available",
-    );
+    expect(html).not.toContain("Scores and summary statistics remain available");
     expect(html).not.toContain("observed plays");
     expect(html).not.toContain("0 loaded");
     expect(html).not.toContain("0 plays loaded");

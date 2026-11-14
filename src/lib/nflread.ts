@@ -10,9 +10,7 @@ export class NflError extends Error {
     public readonly status = 503,
   ) {
     super(
-      status === 400
-        ? "Invalid football request."
-        : "Football data is temporarily unavailable.",
+      status === 400 ? "Invalid football request." : "Football data is temporarily unavailable.",
     );
     this.name = "NflError";
     // Preserve only a public code/status through production `use cache` error redaction.
@@ -30,10 +28,7 @@ export function validateNflSeason(season: unknown): number {
   return season;
 }
 export function parseNflSeason(params: URLSearchParams): number | undefined {
-  if (
-    [...params.keys()].some((key) => key !== "season") ||
-    params.getAll("season").length > 1
-  )
+  if ([...params.keys()].some((key) => key !== "season") || params.getAll("season").length > 1)
     throw new NflError("INVALID_SEASON", 400);
   const value = params.get("season");
   if (value === null) return undefined;
@@ -42,10 +37,7 @@ export function parseNflSeason(params: URLSearchParams): number | undefined {
 }
 export function nflErrorResponse(error: unknown): Response {
   const digest =
-    error &&
-    typeof error === "object" &&
-    "digest" in error &&
-    typeof error.digest === "string"
+    error && typeof error === "object" && "digest" in error && typeof error.digest === "string"
       ? /^FOOTBALL_ERROR:(400|404|503):([A-Z_]{1,64})$/.exec(error.digest)
       : null;
   const safe =

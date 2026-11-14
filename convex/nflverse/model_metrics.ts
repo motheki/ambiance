@@ -50,10 +50,7 @@ const metricColumns = COLUMNS.map(([category, key, ...columns]) => ({
   columns,
 }));
 const labels = new Map(
-  QUESTION_METRICS.filter((m) => m.source === "core").map((m) => [
-    m.observedKey,
-    m.label,
-  ]),
+  QUESTION_METRICS.filter((m) => m.source === "core").map((m) => [m.observedKey, m.label]),
 );
 export function metric(
   category: string,
@@ -61,8 +58,7 @@ export function metric(
   value: number | null,
   label?: string,
 ): FootballMetric {
-  if (value !== null && !Number.isFinite(value))
-    throw new Error(`Non-finite aggregate: ${key}`);
+  if (value !== null && !Number.isFinite(value)) throw new Error(`Non-finite aggregate: ${key}`);
   return {
     category,
     key,
@@ -106,8 +102,7 @@ export function cachedMetric(): typeof metric {
     let entry = categoryCache.get(key);
     if (!entry) {
       entry = {
-        defaultLabel:
-          labels.get(key) ?? key.replace(/([a-z])([A-Z])/g, "$1 $2"),
+        defaultLabel: labels.get(key) ?? key.replace(/([a-z])([A-Z])/g, "$1 $2"),
         labels: new Map(),
       };
       categoryCache.set(key, entry);
@@ -130,10 +125,7 @@ export function sumMetrics(
   // Accumulate scalars, then format each total once. Constructing a complete DTO
   // (including display strings) on every addition created millions of temporary
   // objects during a season refresh. Never mutate the caller's weekly metrics.
-  const sums = new Map<
-    string,
-    Pick<FootballMetric, "category" | "key" | "label" | "value">
-  >();
+  const sums = new Map<string, Pick<FootballMetric, "category" | "key" | "label" | "value">>();
   for (const metrics of rows)
     for (const m of metrics) {
       const id = `${m.category}/${m.key}`;
@@ -159,19 +151,11 @@ export function sumMetrics(
     }
   return [...sums.values()]
     .map((m) => make(m.category, m.key, m.value, m.label))
-    .sort(
-      (a, b) =>
-        a.category.localeCompare(b.category) || a.key.localeCompare(b.key),
-    );
+    .sort((a, b) => a.category.localeCompare(b.category) || a.key.localeCompare(b.key));
 }
-export function valueOf(
-  metrics: FootballMetric[],
-  key: string,
-  category?: string,
-): number | null {
+export function valueOf(metrics: FootballMetric[], key: string, category?: string): number | null {
   return (
-    metrics.find((m) => m.key === key && (!category || m.category === category))
-      ?.value ?? null
+    metrics.find((m) => m.key === key && (!category || m.category === category))?.value ?? null
   );
 }
 const PLAYER_FIELDS = {
@@ -199,16 +183,10 @@ export function playerTotals(
   return result;
 }
 /** Derived observations require aligned inputs for every recorded appearance. */
-export function hasInputs(
-  rows: FootballMetric[][],
-  category: string,
-  keys: string[],
-): boolean {
+export function hasInputs(rows: FootballMetric[][], category: string, keys: string[]): boolean {
   return (
     rows.length > 0 &&
-    rows.every((row) =>
-      keys.every((key) => valueOf(row, key, category) !== null),
-    )
+    rows.every((row) => keys.every((key) => valueOf(row, key, category) !== null))
   );
 }
 export function passingRating(rows: FootballMetric[][]): FootballMetric[] {
@@ -221,8 +199,8 @@ export function passingRating(rows: FootballMetric[][]): FootballMetric[] {
   ];
   if (!hasInputs(rows, "passing", keys)) return [];
   const totals = sumMetrics(rows);
-  const [completions, attempts, yards, touchdowns, interceptions] = keys.map(
-    (k) => valueOf(totals, k)!,
+  const [completions, attempts, yards, touchdowns, interceptions] = keys.map((k) =>
+    valueOf(totals, k)!,
   );
   if (
     attempts <= 0 ||
@@ -242,12 +220,7 @@ export function passingRating(rows: FootballMetric[][]): FootballMetric[] {
     100;
   return [
     {
-      ...metric(
-        "derived",
-        "passerRating",
-        rating,
-        "Passer rating (observed REG games)",
-      ),
+      ...metric("derived", "passerRating", rating, "Passer rating (observed REG games)"),
       displayValue: rating.toFixed(1),
     },
   ];

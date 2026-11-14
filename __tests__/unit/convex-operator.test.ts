@@ -19,15 +19,10 @@ const writeFlags = ["--write", "--confirm-deployment", deployment];
 function options(...args: string[]): OperatorOptions {
   return parseOperatorArgs([...baseArgs, ...args], new Date(now))!;
 }
-function result(
-  args: RefreshArgs,
-  overrides: Partial<RefreshResult> = {},
-): RefreshResult {
+function result(args: RefreshArgs, overrides: Partial<RefreshResult> = {}): RefreshResult {
   return {
     season: args.season,
-    generation: args.dryRun
-      ? null
-      : (`generation-${args.season}` as RefreshResult["generation"]),
+    generation: args.dryRun ? null : (`generation-${args.season}` as RefreshResult["generation"]),
     outcome: args.dryRun ? "planned" : "published",
     fingerprint: `fingerprint-${args.season}`,
     admitted: true,
@@ -68,9 +63,7 @@ function harness(overrides: Partial<OperatorSession> = {}) {
     connect: mock(async () => session),
     now: () => now,
     emit: mock<(value: unknown) => void>(() => {}),
-    saveProgress: mock<
-      (path: string, progress: OperatorProgress) => Promise<void>
-    >(async () => {}),
+    saveProgress: mock<(path: string, progress: OperatorProgress) => Promise<void>>(async () => {}),
   };
   return { session, deps, events };
 }
@@ -90,20 +83,17 @@ test("defaults to a single dry run with backend all-history retention", () => {
   expect(o.progressFile).toBeUndefined();
   for (const month of [0, 1, 2, 11]) {
     const date = new Date(Date.UTC(2026, month, 1));
-    expect(parseOperatorArgs(baseArgs, date)?.retention).toEqual(
-      defaultRetention(date),
-    );
+    expect(parseOperatorArgs(baseArgs, date)?.retention).toEqual(defaultRetention(date));
   }
   expect(parseOperatorArgs(["--help"])).toBeNull();
 });
 
 test("explicit full range and retention have no five-season or financial caps", () => {
-  expect(
-    options("--from", "1920", "--to", "2026", ...writeFlags),
-  ).toMatchObject({ from: 1920, to: 2026 });
-  expect(
-    options("--retention-completed-seasons", "1000").retention.completedSeasons,
-  ).toBe(1000);
+  expect(options("--from", "1920", "--to", "2026", ...writeFlags)).toMatchObject({
+    from: 1920,
+    to: 2026,
+  });
+  expect(options("--retention-completed-seasons", "1000").retention.completedSeasons).toBe(1000);
   expect(options("--retention-current-season", "2020").retention).toEqual({
     currentSeason: 2020,
     completedSeasons: 100,
@@ -161,12 +151,7 @@ test.each(
 });
 
 test("both deployment and starting year are required", () => {
-  for (const args of [
-    [],
-    ["--deployment", deployment],
-    ["--from", "1920"],
-    ["--to", "2026"],
-  ])
+  for (const args of [[], ["--deployment", deployment], ["--from", "1920"], ["--to", "2026"]])
     expect(() => parseOperatorArgs(args, new Date(now))).toThrow();
 });
 
@@ -181,16 +166,13 @@ test.each([
   { mode: "false" },
   { continueOnError: "false" },
   { retention: { currentSeason: 2026, completedSeasons: -1 } },
-])(
-  "direct callers cannot bypass target/range validation: %j",
-  async (change) => {
-    const h = harness();
-    await expect(
-      runOperator({ ...options(), ...change } as OperatorOptions, h.deps),
-    ).rejects.toThrow();
-    expect(h.deps.connect).not.toHaveBeenCalled();
-  },
-);
+])("direct callers cannot bypass target/range validation: %j", async (change) => {
+  const h = harness();
+  await expect(
+    runOperator({ ...options(), ...change } as OperatorOptions, h.deps),
+  ).rejects.toThrow();
+  expect(h.deps.connect).not.toHaveBeenCalled();
+});
 
 test("dry run passes dryRun:true once; confirmations alone cannot turn it into a write", async () => {
   const h = harness({ type: "prod" });
@@ -237,14 +219,11 @@ test("writes pass dryRun:false once without preplan, budget, admission, ledger o
 
 test("write confirmation precedes auth and production confirmation precedes every query/action/local write", async () => {
   const h = harness({ type: "prod" });
-  await expect(
-    runOperator({ ...options(), mode: "write" }, h.deps),
-  ).rejects.toThrow("WRITE_REQUIRES");
+  await expect(runOperator({ ...options(), mode: "write" }, h.deps)).rejects.toThrow(
+    "WRITE_REQUIRES",
+  );
   expect(h.deps.connect).not.toHaveBeenCalled();
-  for (const flags of [
-    [],
-    ["--confirm-production-write", "synthetic-other-123"],
-  ]) {
+  for (const flags of [[], ["--confirm-production-write", "synthetic-other-123"]]) {
     await expect(
       runOperator(
         options(
@@ -261,10 +240,7 @@ test("write confirmation precedes auth and production confirmation precedes ever
   expect(h.session.refresh).not.toHaveBeenCalled();
   expect(h.session.status).not.toHaveBeenCalled();
   expect(h.deps.saveProgress).not.toHaveBeenCalled();
-  await runOperator(
-    options(...writeFlags, "--confirm-production-write", deployment),
-    h.deps,
-  );
+  await runOperator(options(...writeFlags, "--confirm-production-write", deployment), h.deps);
   expect(h.events).toEqual(["write:2025"]);
 });
 
@@ -273,24 +249,21 @@ test.each([
   { url: `https://${deployment}.convex.cloud/` },
   { url: "https://example.invalid" },
   { type: "preview" },
-])(
-  "target mismatch is fatal even with continue-on-error: %j",
-  async (change) => {
-    const h = harness(change);
-    await expect(
-      runOperator(options(...writeFlags, "--continue-on-error"), h.deps),
-    ).rejects.toThrow("TARGET_MISMATCH");
-    expect(h.session.refresh).not.toHaveBeenCalled();
-    expect(h.session.status).not.toHaveBeenCalled();
-  },
-);
+])("target mismatch is fatal even with continue-on-error: %j", async (change) => {
+  const h = harness(change);
+  await expect(runOperator(options(...writeFlags, "--continue-on-error"), h.deps)).rejects.toThrow(
+    "TARGET_MISMATCH",
+  );
+  expect(h.session.refresh).not.toHaveBeenCalled();
+  expect(h.session.status).not.toHaveBeenCalled();
+});
 
 test("authorization errors are sanitized and never retried", async () => {
   const h = harness();
   h.deps.connect.mockRejectedValue(new Error("Bearer synthetic-secret"));
-  await expect(
-    runOperator(options("--continue-on-error"), h.deps),
-  ).rejects.toThrow(/^AUTHORIZATION_FAILED$/);
+  await expect(runOperator(options("--continue-on-error"), h.deps)).rejects.toThrow(
+    /^AUTHORIZATION_FAILED$/,
+  );
   expect(h.deps.connect).toHaveBeenCalledTimes(1);
   expect(h.deps.emit).not.toHaveBeenCalled();
 });
@@ -338,9 +311,7 @@ test("status is read-only and allowlists latest fields without cursorSecret or r
       },
     },
   });
-  expect(JSON.stringify(h.deps.emit.mock.calls)).not.toContain(
-    "synthetic-secret",
-  );
+  expect(JSON.stringify(h.deps.emit.mock.calls)).not.toContain("synthetic-secret");
 });
 
 test.each(["dry-run", "status", "write"] as const)(
@@ -366,13 +337,7 @@ test.each(["dry-run", "status", "write"] as const)(
       }),
     });
     const summary = await runOperator(
-      options(
-        "--from",
-        "1920",
-        "--to",
-        "2026",
-        ...(mode === "write" ? writeFlags : [`--${mode}`]),
-      ),
+      options("--from", "1920", "--to", "2026", ...(mode === "write" ? writeFlags : [`--${mode}`])),
       h.deps,
     );
     expect(summary).toMatchObject({
@@ -383,14 +348,9 @@ test.each(["dry-run", "status", "write"] as const)(
       complete: true,
     });
     expect(order).toEqual(
-      Array.from({ length: 107 }, (_, i) => [
-        `start:${1920 + i}`,
-        `end:${1920 + i}`,
-      ]).flat(),
+      Array.from({ length: 107 }, (_, i) => [`start:${1920 + i}`, `end:${1920 + i}`]).flat(),
     );
-    expect(
-      mode === "status" ? h.session.status : h.session.refresh,
-    ).toHaveBeenCalledTimes(107);
+    expect(mode === "status" ? h.session.status : h.session.refresh).toHaveBeenCalledTimes(107);
   },
 );
 
@@ -419,18 +379,9 @@ test("resume rechecks every season through backend checkpoint fastpath, never a 
     published.add(args.season);
     return result(args);
   });
-  const opts = options(
-    ...writeFlags,
-    "--from",
-    "1920",
-    "--to",
-    "1922",
-    "--continue-on-error",
-  );
+  const opts = options(...writeFlags, "--from", "1920", "--to", "1922", "--continue-on-error");
   const first = harness({ refresh });
-  await expect(runOperator(opts, first.deps)).rejects.toThrow(
-    "SEASONS_FAILED: 1921",
-  );
+  await expect(runOperator(opts, first.deps)).rejects.toThrow("SEASONS_FAILED: 1921");
   expect(downloaded).toEqual([1920, 1922]);
   fail = false;
   const resumed = harness({ refresh }); // New process, no local progress required.
@@ -452,8 +403,7 @@ test.each(["dry-run", "status", "write"] as const)(
     const attempted: number[] = [];
     const step = (season: number) => {
       attempted.push(season);
-      if (season === 1920 || season === 1922)
-        throw new Error("Bearer synthetic-secret");
+      if (season === 1920 || season === 1922) throw new Error("Bearer synthetic-secret");
     };
     const h = harness({
       refresh: mock(async (args) => {
@@ -495,12 +445,10 @@ test.each(["dry-run", "status", "write"] as const)(
     });
     const saved = h.deps.saveProgress.mock.calls.at(-1)![1];
     expect(saved.state).toBe("failed");
-    expect(
-      saved.seasons.filter((s) => s.outcome === "failed").map((s) => s.season),
-    ).toEqual([1920, 1922]);
-    expect(JSON.stringify([saved, h.deps.emit.mock.calls])).not.toContain(
-      "synthetic-secret",
-    );
+    expect(saved.seasons.filter((s) => s.outcome === "failed").map((s) => s.season)).toEqual([
+      1920, 1922,
+    ]);
+    expect(JSON.stringify([saved, h.deps.emit.mock.calls])).not.toContain("synthetic-secret");
   },
 );
 
@@ -511,10 +459,7 @@ test("default failure stops without retry and reports unattempted seasons, never
     }),
   });
   await expect(
-    runOperator(
-      options(...writeFlags, "--from", "1920", "--to", "2026"),
-      h.deps,
-    ),
+    runOperator(options(...writeFlags, "--from", "1920", "--to", "2026"), h.deps),
   ).rejects.toThrow("SEASONS_FAILED: 1920");
   expect(h.session.refresh).toHaveBeenCalledTimes(1);
   expect(h.deps.emit).toHaveBeenLastCalledWith({
@@ -539,32 +484,23 @@ test.each([
   { fingerprint: "" },
   { playDetailRetained: false },
   { estimate: {} },
-])(
-  "wrong or incomplete write result cannot claim success: %j",
-  async (change) => {
-    const h = harness({
-      refresh: mock(
-        async (args) => ({ ...result(args), ...change }) as RefreshResult,
-      ),
-    });
-    await expect(runOperator(options(...writeFlags), h.deps)).rejects.toThrow(
-      "SEASONS_FAILED",
-    );
-    expect(h.deps.emit).toHaveBeenCalledWith({
-      season: 2025,
-      outcome: "failed",
-      error: "INVALID_REFRESH_RESULT",
-    });
-  },
-);
+])("wrong or incomplete write result cannot claim success: %j", async (change) => {
+  const h = harness({
+    refresh: mock(async (args) => ({ ...result(args), ...change }) as RefreshResult),
+  });
+  await expect(runOperator(options(...writeFlags), h.deps)).rejects.toThrow("SEASONS_FAILED");
+  expect(h.deps.emit).toHaveBeenCalledWith({
+    season: 2025,
+    outcome: "failed",
+    error: "INVALID_REFRESH_RESULT",
+  });
+});
 
 test("dry run does not accept a published result", async () => {
   const h = harness({
     refresh: mock(async (args) => result(args, { outcome: "published" })),
   });
-  await expect(runOperator(options(), h.deps)).rejects.toThrow(
-    "SEASONS_FAILED",
-  );
+  await expect(runOperator(options(), h.deps)).rejects.toThrow("SEASONS_FAILED");
 });
 
 test("upstream-unchanged noop is success in both dry-run and write modes", async () => {
@@ -591,26 +527,16 @@ test("progress is opt-in, data-only, persisted before/after work, with a truthfu
       estimate: { ...result(args).estimate, secret: "synthetic-secret" },
     })),
   });
-  await runOperator(
-    options(...writeFlags, "--progress-file", ".tmp/progress.json"),
-    h.deps,
-  );
+  await runOperator(options(...writeFlags, "--progress-file", ".tmp/progress.json"), h.deps);
   const snapshots = h.deps.saveProgress.mock.calls.map(([, p]) => p);
-  expect(snapshots.map((p) => p.state)).toEqual([
-    "running",
-    "running",
-    "running",
-    "complete",
-  ]);
+  expect(snapshots.map((p) => p.state)).toEqual(["running", "running", "running", "complete"]);
   expect(snapshots[0].seasons).toEqual([]);
   expect(snapshots.slice(1).map((p) => p.seasons[0].outcome)).toEqual([
     "running",
     "published",
     "published",
   ]);
-  expect(JSON.stringify([snapshots, h.deps.emit.mock.calls])).not.toContain(
-    "synthetic-secret",
-  );
+  expect(JSON.stringify([snapshots, h.deps.emit.mock.calls])).not.toContain("synthetic-secret");
   expect(snapshots[0]).toEqual({
     version: 1,
     deployment,
@@ -648,9 +574,7 @@ test.each(["before", "after"])(
       ),
     ).rejects.toThrow(/^PROGRESS_WRITE_FAILED$/);
     expect(h.session.refresh).toHaveBeenCalledTimes(when === "before" ? 0 : 1);
-    expect(JSON.stringify(h.deps.emit.mock.calls)).not.toContain(
-      '"complete":true',
-    );
+    expect(JSON.stringify(h.deps.emit.mock.calls)).not.toContain('"complete":true');
   },
 );
 
@@ -669,9 +593,7 @@ test("entry point help and removed flags require neither auth nor remote access"
   const h = harness();
   await main(["--help"], h.deps);
   expect(h.deps.emit).toHaveBeenCalledWith(HELP);
-  await expect(main([...baseArgs, "--budget-check"], h.deps)).rejects.toThrow(
-    "INVALID_ARGUMENTS",
-  );
+  await expect(main([...baseArgs, "--budget-check"], h.deps)).rejects.toThrow("INVALID_ARGUMENTS");
   expect(h.deps.connect).not.toHaveBeenCalled();
 });
 
@@ -682,10 +604,7 @@ test("entry point propagates partial failure instead of silently succeeding", as
     }),
   });
   await expect(
-    main(
-      [...baseArgs, "--to", "2026", ...writeFlags, "--continue-on-error"],
-      h.deps,
-    ),
+    main([...baseArgs, "--to", "2026", ...writeFlags, "--continue-on-error"], h.deps),
   ).rejects.toThrow("SEASONS_FAILED: 2025,2026");
   expect(h.session.refresh).toHaveBeenCalledTimes(2);
 });

@@ -97,24 +97,17 @@ describe("season player array boundary", () => {
     }));
   }
 
-  test.each([4001, 8192])(
-    "retains all %i roster observations without name merging",
-    (count) => {
-      expect(MAX_PLAYERS).toBe(8192);
-      const rosters = roster(count);
-      const result = buildSeason(input(1987, { rosters }));
-      expect(result.players).toHaveLength(count);
-      expect(result.details).toHaveLength(count);
-      expect(result.teams[0].players).toHaveLength(count);
-      expect(result.players.map((p) => p.id)).toEqual(
-        rosters.map((r) => r.source_record_id),
-      );
-      expect(
-        result.players.every((p) => p.name === "Same Name" && p.games === null),
-      ).toBe(true);
-      expect(rosters).toHaveLength(count);
-    },
-  );
+  test.each([4001, 8192])("retains all %i roster observations without name merging", (count) => {
+    expect(MAX_PLAYERS).toBe(8192);
+    const rosters = roster(count);
+    const result = buildSeason(input(1987, { rosters }));
+    expect(result.players).toHaveLength(count);
+    expect(result.details).toHaveLength(count);
+    expect(result.teams[0].players).toHaveLength(count);
+    expect(result.players.map((p) => p.id)).toEqual(rosters.map((r) => r.source_record_id));
+    expect(result.players.every((p) => p.name === "Same Name" && p.games === null)).toBe(true);
+    expect(rosters).toHaveLength(count);
+  });
 
   test("1987-sized roster and last-season directory identities remain separate", () => {
     const rosters = roster(2901);
@@ -127,18 +120,13 @@ describe("season player array boundary", () => {
     const result = buildSeason(input(1987, { rosters, players }));
     expect(result.players).toHaveLength(4426);
     expect(new Set(result.players.map((p) => p.id))).toEqual(
-      new Set([
-        ...rosters.map((r) => r.source_record_id),
-        ...players.map((r) => r.gsis_id),
-      ]),
+      new Set([...rosters.map((r) => r.source_record_id), ...players.map((r) => r.gsis_id)]),
     );
   });
 
   test("rejects 8193 players instead of truncating the Convex array", () => {
     const rosters = roster(8193);
-    expect(() => buildSeason(input(1987, { rosters }))).toThrow(
-      "Season exceeds 8192 players",
-    );
+    expect(() => buildSeason(input(1987, { rosters }))).toThrow("Season exceeds 8192 players");
     expect(rosters).toHaveLength(8193);
   });
 });
@@ -206,11 +194,10 @@ describe("lossless historical observations", () => {
       unattributedPlayerStats: 1,
       unattributedTeamStats: 1,
     });
-    expect(
-      [...documents(result)]
-        .filter((r) => r.kind === "unattributed")
-        .map(rowKey),
-    ).toEqual(["0", "teamStats/0"]);
+    expect([...documents(result)].filter((r) => r.kind === "unattributed").map(rowKey)).toEqual([
+      "0",
+      "teamStats/0",
+    ]);
   });
 
   test("2010 Team rows and zero/null placeholders stay private and distinct by source ordinal", () => {
@@ -239,9 +226,7 @@ describe("lossless historical observations", () => {
         ],
       }),
     );
-    expect(result.unattributed.map((r) => r.sourceRowOrdinal)).toEqual([
-      0, 1, 2, 3, 4,
-    ]);
+    expect(result.unattributed.map((r) => r.sourceRowOrdinal)).toEqual([0, 1, 2, 3, 4]);
     expect(result.unattributed.map((r) => r.reasons)).toEqual([
       ["team-player"],
       ["team-player"],
@@ -250,11 +235,7 @@ describe("lossless historical observations", () => {
       ["team-player"],
     ]);
     expect(result.unattributed.every((r) => r.playerId === null)).toBe(true);
-    expect(result.unattributed[0].metrics.map((m) => m.value)).toEqual([
-      3,
-      0,
-      null,
-    ]);
+    expect(result.unattributed[0].metrics.map((m) => m.value)).toEqual([3, 0, null]);
     expect(result.players).toEqual([]);
     expect(result.aliases).toEqual([]);
     expect(result.games[0].playerStats).toEqual([]);
@@ -301,9 +282,7 @@ describe("lossless historical observations", () => {
   );
 
   test("1970 LA and STL remain separate source teams; old rosters do not imply game or metric coverage", async () => {
-    const asset = seasonAssets(1970, false).find(
-      (a) => a.dataset === "rosters",
-    )!;
+    const asset = seasonAssets(1970, false).find((a) => a.dataset === "rosters")!;
     const rows = ["LA", "STL", "BAL", "C-P"].map((team) => ({
       season: "1970",
       team,
@@ -342,17 +321,12 @@ describe("lossless historical observations", () => {
     expect(
       result.teams.every(
         (t) =>
-          isFootballId(t.team.id) &&
-          t.team.logo === null &&
-          t.team.name.endsWith("(source team)"),
+          isFootballId(t.team.id) && t.team.logo === null && t.team.name.endsWith("(source team)"),
       ),
     ).toBe(true);
     expect(
       result.players.every(
-        (p) =>
-          p.id.startsWith("roster-") &&
-          p.games === null &&
-          p.passingYards === null,
+        (p) => p.id.startsWith("roster-") && p.games === null && p.passingYards === null,
       ),
     ).toBe(true);
     expect(result.aliases).toEqual([]);

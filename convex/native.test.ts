@@ -3,11 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { convexTest } from "convex-test";
 import schema from "./schema";
 import { api, internal } from "./_generated/api";
-import {
-  buildSeason,
-  type SeasonInput,
-  type SourceRow,
-} from "./nflverse/model";
+import { buildSeason, type SeasonInput, type SourceRow } from "./nflverse/model";
 import { compactProjection } from "./nflverse/compact_projection";
 import * as c from "./compact";
 import { unpackStoredContent } from "./content_codec";
@@ -15,11 +11,7 @@ import { getFunctionName } from "convex/server";
 import { bytes } from "./native";
 import type { Id } from "./_generated/dataModel";
 import { runRefresh, REFRESH_BUDGET_MS } from "./nflverse/refresh_runner";
-const modules = import.meta.glob([
-  "./**/*.ts",
-  "./_generated/*.js",
-  "!./**/*.test.ts",
-]);
+const modules = import.meta.glob(["./**/*.ts", "./_generated/*.js", "!./**/*.test.ts"]);
 const A = "00-0000001",
   B = "00-0000002",
   C = "00-0000003";
@@ -30,9 +22,7 @@ function input(year = 2024, extra: Partial<SeasonInput> = {}): SeasonInput {
     season: String(year),
     team: "KC",
     position: "QB",
-    full_name: ["Test Quarterback", "Other Quarterback", "Unobserved Player"][
-      i
-    ],
+    full_name: ["Test Quarterback", "Other Quarterback", "Unobserved Player"][i],
     ...(i === 0 ? { espn_id: "99" } : {}),
   }));
   const schedules = [1, 2].map((week) => ({
@@ -120,18 +110,12 @@ function testContext(t: Test): Parameters<typeof runRefresh>[0] {
 }
 const options = { retention: { currentSeason: 2026, completedSeasons: 2 } };
 async function publish(t: Test, source = input()) {
-  const result = await runRefresh(
-    testContext(t),
-    source.season,
-    async () => source,
-    options,
-  );
+  const result = await runRefresh(testContext(t), source.season, async () => source, options);
   return { ...result, generation: result.generation!, p: buildSeason(source) };
 }
 async function gc(t: Test, generation: Id<"footballGenerations">) {
   for (let i = 0; i < 3000; i++)
-    if (await t.mutation(internal.nflverse.storage.cleanup, { generation }))
-      return;
+    if (await t.mutation(internal.nflverse.storage.cleanup, { generation })) return;
   throw new Error("GC_DID_NOT_TERMINATE");
 }
 async function content(t: Test) {
@@ -185,9 +169,7 @@ test("historical observation-local rosters remain browsable without cross-season
     expect(profile?.games).toEqual([]);
     expect(profile?.careerMetrics).toEqual([]);
   }
-  expect(
-    (await t.query(api.football.playerProfile, { id: later }))?.seasons,
-  ).toEqual([1921]);
+  expect((await t.query(api.football.playerProfile, { id: later }))?.seasons).toEqual([1921]);
 });
 
 test("aliases, native game IDs, historical fallback, nulls, zeros and source receipts", async () => {
@@ -221,8 +203,7 @@ test("aliases, native game IDs, historical fallback, nulls, zeros and source rec
   expect(game?.game.id).toBe("2024_01_KC_BUF");
   expect(game?.playerStats).toHaveLength(2);
   expect(
-    (await t.query(api.football.teamProfile, { id: "KC", season: 2025 }))
-      ?.seasonFallback,
+    (await t.query(api.football.teamProfile, { id: "KC", season: 2025 }))?.seasonFallback,
   ).toEqual({ requested: 2025, selected: 2024 });
 });
 test("aliases ambiguous across active seasons fail closed", async () => {
@@ -236,9 +217,7 @@ test("aliases ambiguous across active seasons fail closed", async () => {
   other.rosters = other.players;
   await publish(t, other);
   expect(await t.query(api.football.playerProfile, { id: "99" })).toBeNull();
-  expect(
-    (await t.query(api.football.playerProfile, { id: A }))?.seasons,
-  ).toEqual([2024, 2023]);
+  expect((await t.query(api.football.playerProfile, { id: A }))?.seasons).toEqual([2024, 2023]);
 });
 test("question rankings preserve ties, null exclusion and recorded-appearance denominators", async () => {
   const t = convexTest(schema, modules);
@@ -283,9 +262,7 @@ test("REG and POST remain separate in both observations and career aggregates", 
     passing_yards: "999",
   });
   await publish(t, source);
-  expect(
-    (await t.query(api.football.playerProfile, { id: A }))?.player.passingYards,
-  ).toBe(400);
+  expect((await t.query(api.football.playerProfile, { id: A }))?.player.passingYards).toBe(400);
   expect(
     (
       await t.query(api.questions.ask, {
@@ -321,9 +298,7 @@ test("career rates use aligned summed inputs, not summed or averaged season rate
   expect(result.rows[0].value).toBeCloseTo((100 / 120) * 100);
   const incomplete = input(2022);
   incomplete.schedules = incomplete.schedules.slice(0, 1);
-  incomplete.playerStats = [
-    { ...incomplete.playerStats[0], completions: "", attempts: "10" },
-  ];
+  incomplete.playerStats = [{ ...incomplete.playerStats[0], completions: "", attempts: "10" }];
   await publish(t, incomplete);
   expect(
     (
@@ -359,9 +334,7 @@ test("career denominator overflow is rejected instead of fabricating zero", asyn
   for (const year of [2023, 2024]) {
     const source = input(year);
     source.schedules = source.schedules.slice(0, 1);
-    source.playerStats = [
-      { ...source.playerStats[0], completions: "1", attempts: "1e308" },
-    ];
+    source.playerStats = [{ ...source.playerStats[0], completions: "1", attempts: "1e308" }];
     await publish(t, source);
   }
   await expect(
@@ -394,9 +367,7 @@ test("team production includes only the traded player's team appearances", async
 async function surnameFixture(currentNoise = false) {
   const t = convexTest(schema, modules),
     source = input();
-  source.players = source.players
-    .slice(0, 1)
-    .map((p) => ({ ...p, full_name: "Zach Smith" }));
+  source.players = source.players.slice(0, 1).map((p) => ({ ...p, full_name: "Zach Smith" }));
   source.rosters = source.players;
   source.playerStats = source.playerStats.filter((r) => r.player_id === A);
   const noise: SourceRow[] = Array.from({ length: 60 }, (_, i) => ({
@@ -409,11 +380,7 @@ async function surnameFixture(currentNoise = false) {
   if (currentNoise) {
     source.players = [...source.players, ...noise];
     source.rosters = source.players;
-  } else
-    await publish(
-      t,
-      input(1980, { players: noise, rosters: noise, playerStats: [] }),
-    );
+  } else await publish(t, input(1980, { players: noise, rosters: noise, playerStats: [] }));
   await publish(t, source);
   return t;
 }
@@ -425,9 +392,7 @@ test("season, team and position scope precede historical surname result limits",
     "Find quarterback Smith",
   ])
     expect(
-      (await t.query(api.questions.ask, { question })).matches?.map(
-        (p) => p.playerId,
-      ),
+      (await t.query(api.questions.ask, { question })).matches?.map((p) => p.playerId),
     ).toEqual([A]);
 });
 test("passing disambiguation precedes common-surname limits and preserves UI fallback", async () => {
@@ -539,15 +504,9 @@ test("one changed play publishes only changed chunks/game/manifest; all other en
   expect(added.filter((o) => o.data.kind === "game")).toHaveLength(1);
   expect(
     added.filter((o) =>
-      [
-        "player",
-        "team",
-        "totals",
-        "appearances",
-        "source",
-        "search",
-        "postings",
-      ].includes(o.data.kind),
+      ["player", "team", "totals", "appearances", "source", "search", "postings"].includes(
+        o.data.kind,
+      ),
     ),
   ).toEqual([]);
   expect(result.estimate.changedObjects).toBe(added.length);
@@ -557,8 +516,7 @@ test("one changed play publishes only changed chunks/game/manifest; all other en
   );
   await gc(t, result.generation);
   const remaining = await content(t);
-  for (const row of unchanged)
-    expect(remaining.find((r) => r.hash === row.hash)).toEqual(row);
+  for (const row of unchanged) expect(remaining.find((r) => r.hash === row.hash)).toEqual(row);
   expect(remaining).toHaveLength(result.estimate.objects);
   expect(
     await t.mutation(internal.nflverse.storage.cleanup, {
@@ -611,27 +569,16 @@ test("canonical totals reproduce every pure-model statistic including qualificat
   const p = buildSeason(source),
     plan = await compactProjection(p, true);
   const { QUESTION_METRICS } = await import("../src/lib/nfl-question-catalog");
-  const totals = plan.objects.flatMap((o) =>
-    o.data.kind === "totals" ? o.data.items : [],
-  );
+  const totals = plan.objects.flatMap((o) => (o.data.kind === "totals" ? o.data.items : []));
   for (const [key, rows] of Object.entries(p.statistics)) {
     const [, metric, type, , team] = key.split("/");
     const descriptor = QUESTION_METRICS.find((m) => m.key === metric)!;
     const actual = totals
       .flatMap((r) => {
-        const o = c.observation(
-          r,
-          descriptor,
-          +type,
-          team === "all" ? "" : team,
-          source.season,
-        );
+        const o = c.observation(r, descriptor, +type, team === "all" ? "" : team, source.season);
         return o ? [o] : [];
       })
-      .sort(
-        (a, b) =>
-          a.name.localeCompare(b.name) || a.playerId.localeCompare(b.playerId),
-      );
+      .sort((a, b) => a.name.localeCompare(b.name) || a.playerId.localeCompare(b.playerId));
     expect(actual, key).toEqual(rows);
   }
 });
@@ -651,15 +598,10 @@ test("private sentinel observations are compact and never leak into public aggre
   const before = await publicViews();
   await publish(t, source);
   expect(await publicViews()).toEqual(before);
-  const stored = (await content(t)).filter(
-    (o) => o.data.kind === "unattributed",
-  );
+  const stored = (await content(t)).filter((o) => o.data.kind === "unattributed");
   expect(stored).toHaveLength(2);
   expect(stored.map((o) => o.key)).toEqual(
-    expect.arrayContaining([
-      "unattributed/playerStats/4",
-      "unattributed/playerStats/5",
-    ]),
+    expect.arrayContaining(["unattributed/playerStats/4", "unattributed/playerStats/5"]),
   );
   expect(await t.query(api.football.playerProfile, { id: "0" })).toBeNull();
 });
@@ -681,9 +623,7 @@ test("dry-run returns observational estimates without ANY writes or financial ad
   expect(plan.estimate.writeBytes).toBeGreaterThan(0);
   expect(mutation).not.toHaveBeenCalled();
   expect(await content(t)).toEqual([]);
-  expect(
-    (await t.query(internal.nflverse.storage.status, { season: 2024 })).latest,
-  ).toBeNull();
+  expect((await t.query(internal.nflverse.storage.status, { season: 2024 })).latest).toBeNull();
 });
 
 test("mutation rechecks stale base before writing control rows", async () => {
@@ -693,14 +633,11 @@ test("mutation rechecks stale base before writing control rows", async () => {
     generation,
     error: "test",
   });
-  expect(
-    (await t.query(internal.nflverse.storage.status, { season: 2024 })).latest
-      ?._id,
-  ).toBe(generation);
+  expect((await t.query(internal.nflverse.storage.status, { season: 2024 })).latest?._id).toBe(
+    generation,
+  );
   await publish(t);
-  await expect(
-    t.mutation(internal.nflverse.storage.begin, args),
-  ).rejects.toThrow("STALE_BASE");
+  await expect(t.mutation(internal.nflverse.storage.begin, args)).rejects.toThrow("STALE_BASE");
 });
 
 test("staged batches are idempotent, reject gaps/duplicate keys, and rollback invalid sibling writes", async () => {
@@ -722,10 +659,7 @@ test("staged batches are idempotent, reject gaps/duplicate keys, and rollback in
   await expect(
     t.mutation(internal.nflverse.storage.put, {
       ...first,
-      objects: [
-        first.objects[0],
-        { ...first.objects[1], hash: "0".repeat(64) },
-      ],
+      objects: [first.objects[0], { ...first.objects[1], hash: "0".repeat(64) }],
     }),
   ).rejects.toThrow("INVALID_CONTENT");
   expect(await content(t)).toEqual([]);
@@ -739,15 +673,15 @@ test("staged batches are idempotent, reject gaps/duplicate keys, and rollback in
       objects: [...first.objects].reverse(),
     }),
   ).rejects.toThrow("BATCH_CHANGED");
-  await expect(
-    t.mutation(internal.nflverse.storage.put, { ...first, batch: 10 }),
-  ).rejects.toThrow("BATCH_OUT_OF_ORDER");
-  await expect(
-    t.mutation(internal.nflverse.storage.put, { ...first, batch: 1 }),
-  ).rejects.toThrow("DUPLICATE_CONTENT_KEY");
-  await expect(
-    t.mutation(internal.nflverse.storage.activate, { generation }),
-  ).rejects.toThrow("INCOMPLETE_GENERATION");
+  await expect(t.mutation(internal.nflverse.storage.put, { ...first, batch: 10 })).rejects.toThrow(
+    "BATCH_OUT_OF_ORDER",
+  );
+  await expect(t.mutation(internal.nflverse.storage.put, { ...first, batch: 1 })).rejects.toThrow(
+    "DUPLICATE_CONTENT_KEY",
+  );
+  await expect(t.mutation(internal.nflverse.storage.activate, { generation })).rejects.toThrow(
+    "INCOMPLETE_GENERATION",
+  );
   expect(await t.query(api.football.seasons, {})).toEqual([]);
   await t.mutation(internal.nflverse.storage.fail, {
     generation,
@@ -777,8 +711,7 @@ test.each(["fetch", "projection", "put", "activate"])(
         }
         if (name.endsWith(":activate")) {
           expect(await t.query(api.football.dataset, {})).toEqual(before);
-          if (boundary === "activate" || boundary === "put")
-            throw new Error(`${boundary} failure`);
+          if (boundary === "activate" || boundary === "put") throw new Error(`${boundary} failure`);
         }
         return testContext(t).runMutation(ref, args);
       },
@@ -789,8 +722,7 @@ test.each(["fetch", "projection", "put", "activate"])(
         2024,
         async () => {
           if (boundary === "fetch") throw new Error("fetch failure");
-          if (boundary === "projection")
-            source.playerStats.push(source.playerStats[0]);
+          if (boundary === "projection") source.playerStats.push(source.playerStats[0]);
           return source;
         },
         options,
@@ -812,12 +744,10 @@ test("lease fences parallel refreshes and expired writers; watchdog cleanup pres
     source = input();
   source.playerStats = [];
   const { generation, args, plan } = await beginPlan(t, source);
-  await expect(
-    t.mutation(internal.nflverse.storage.begin, args),
-  ).rejects.toThrow("REFRESH_BUSY");
-  await expect(
-    t.mutation(internal.nflverse.storage.cleanup, { generation }),
-  ).rejects.toThrow("CANNOT_CLEAN_PENDING");
+  await expect(t.mutation(internal.nflverse.storage.begin, args)).rejects.toThrow("REFRESH_BUSY");
+  await expect(t.mutation(internal.nflverse.storage.cleanup, { generation })).rejects.toThrow(
+    "CANNOT_CLEAN_PENDING",
+  );
   await t.run((ctx) => ctx.db.patch(generation, { leaseUntil: 1 }));
   await expect(
     t.mutation(internal.nflverse.storage.put, {
@@ -832,9 +762,9 @@ test("lease fences parallel refreshes and expired writers; watchdog cleanup pres
     error: "Refresh lease expired",
   });
   await gc(t, generation);
-  expect(
-    (await t.query(internal.nflverse.storage.status, { season: 2024 })).active,
-  ).toBe(old.generation);
+  expect((await t.query(internal.nflverse.storage.status, { season: 2024 })).active).toBe(
+    old.generation,
+  );
 });
 
 test("GC checks current references after later snapshots reuse retired hashes; deletion is bounded", async () => {
@@ -855,10 +785,9 @@ test("GC checks current references after later snapshots reuse retired hashes; d
   await gc(t, second.generation);
   await gc(t, third.generation);
   expect(await content(t)).toHaveLength(third.estimate.objects);
-  expect(
-    (await t.query(api.football.gameProfile, { id: "2024_01_KC_BUF" }))
-      ?.plays[0].text,
-  ).toBe("Play 1");
+  expect((await t.query(api.football.gameProfile, { id: "2024_01_KC_BUF" }))?.plays[0].text).toBe(
+    "Play 1",
+  );
 });
 
 test("play API paginates first <=50 native plays, binds signed cursor to game AND snapshot", async () => {
@@ -884,9 +813,9 @@ test("play API paginates first <=50 native plays, binds signed cursor to game AN
   });
   expect(third.plays).toHaveLength(21);
   expect(third.nextCursor).toBeNull();
-  await expect(
-    t.query(api.football.gamePlays, { id: "2024_02_KC_BUF", cursor }),
-  ).rejects.toThrow("INVALID_OR_STALE_PLAY_CURSOR");
+  await expect(t.query(api.football.gamePlays, { id: "2024_02_KC_BUF", cursor })).rejects.toThrow(
+    "INVALID_OR_STALE_PLAY_CURSOR",
+  );
   const forged = JSON.parse(atob(cursor));
   forged[2] = 60;
   await expect(
@@ -898,13 +827,13 @@ test("play API paginates first <=50 native plays, binds signed cursor to game AN
   const changed = structuredClone(source);
   changed.plays![0].desc = "correction";
   await publish(t, changed);
-  await expect(
-    t.query(api.football.gamePlays, { id: "2024_01_KC_BUF", cursor }),
-  ).rejects.toThrow("INVALID_OR_STALE_PLAY_CURSOR");
+  await expect(t.query(api.football.gamePlays, { id: "2024_01_KC_BUF", cursor })).rejects.toThrow(
+    "INVALID_OR_STALE_PLAY_CURSOR",
+  );
   for (const limit of [0, 51, 1.5])
-    await expect(
-      t.query(api.football.gamePlays, { id: "2024_01_KC_BUF", limit }),
-    ).rejects.toThrow("INVALID_PLAY_LIMIT");
+    await expect(t.query(api.football.gamePlays, { id: "2024_01_KC_BUF", limit })).rejects.toThrow(
+      "INVALID_PLAY_LIMIT",
+    );
 });
 
 test("historical summary retention excludes PBP upstream, exposes unavailable detail and coverage", async () => {
@@ -925,20 +854,16 @@ test("historical summary retention excludes PBP upstream, exposes unavailable de
   });
   expect(game?.playerStats).toHaveLength(2);
   expect(
-    (
-      await t.query(api.football.directory, { season: 2023, kind: "games" })
-    )?.coverage.every(
+    (await t.query(api.football.directory, { season: 2023, kind: "games" }))?.coverage.every(
       (c) => c.playDetailAvailable === false && c.gamesWithPlays === 0,
     ),
   ).toBe(true);
   const { seasonAssets } = await import("./nflverse/source");
-  expect(seasonAssets(2023, false).some((a) => a.dataset === "plays")).toBe(
-    false,
-  );
+  expect(seasonAssets(2023, false).some((a) => a.dataset === "plays")).toBe(false);
   for (const completedSeasons of [-1, 1.5, Infinity])
-    expect(() =>
-      c.retainPlays(2023, { currentSeason: 2026, completedSeasons }),
-    ).toThrow("INVALID_RETENTION");
+    expect(() => c.retainPlays(2023, { currentSeason: 2026, completedSeasons })).toThrow(
+      "INVALID_RETENTION",
+    );
 });
 
 test("retention reduction removes only retired play chunks and stales old cursors", async () => {
@@ -963,12 +888,8 @@ test("native chunk byte bounds split large text and reject a single oversized pl
   const source = playInput(2024, 100);
   source.plays = source.plays!.map((p) => ({ ...p, desc: "é".repeat(2000) }));
   const plan = await compactProjection(buildSeason(source), true);
-  expect(
-    plan.objects.filter((o) => o.data.kind === "plays").length,
-  ).toBeGreaterThan(2);
-  expect(
-    plan.objects.every((o) => bytes(o) + 512 <= c.MAX_DOCUMENT_BYTES),
-  ).toBe(true);
+  expect(plan.objects.filter((o) => o.data.kind === "plays").length).toBeGreaterThan(2);
+  expect(plan.objects.every((o) => bytes(o) + 512 <= c.MAX_DOCUMENT_BYTES)).toBe(true);
   source.plays![0].desc = "é".repeat(40_000);
   const t = makeTest();
   await expect(publish(t, source)).rejects.toThrow(
@@ -1044,9 +965,9 @@ test("refresh deadline and malformed input stop before writes", async () => {
   } finally {
     clock.mockRestore();
   }
-  await expect(
-    runRefresh(testContext(t), 2024, async () => input(2023), options),
-  ).rejects.toThrow("SOURCE_SEASON_MISMATCH");
+  await expect(runRefresh(testContext(t), 2024, async () => input(2023), options)).rejects.toThrow(
+    "SOURCE_SEASON_MISMATCH",
+  );
   expect(await content(t)).toEqual([]);
 });
 
@@ -1057,15 +978,9 @@ test("provenance content changes only source objects, not player/game facts", as
   const changed = structuredClone(source);
   changed.sources[0].license = "Corrected license";
   const next = await publish(t, changed);
-  const added = (await content(t)).filter(
-    (o) => o.generation === next.generation,
-  );
-  expect(
-    added.filter((o) => !["source", "index", "manifest"].includes(o.data.kind)),
-  ).toEqual([]);
-  expect((await t.query(api.football.sources, {})).sources[0].license).toBe(
-    "Corrected license",
-  );
+  const added = (await content(t)).filter((o) => o.generation === next.generation);
+  expect(added.filter((o) => !["source", "index", "manifest"].includes(o.data.kind))).toEqual([]);
+  expect((await t.query(api.football.sources, {})).sources[0].license).toBe("Corrected license");
 });
 
 test("one corrected score does not rewrite another game's facts or players", async () => {
@@ -1075,16 +990,12 @@ test("one corrected score does not rewrite another game's facts or players", asy
   const changed = structuredClone(source);
   changed.schedules[0].home_score = "21";
   const next = await publish(t, changed);
-  const added = (await content(t)).filter(
-    (o) => o.generation === next.generation,
-  );
-  expect(added.filter((o) => o.data.kind === "game").map((o) => o.key)).toEqual(
-    ["g/2024_01_KC_BUF"],
-  );
+  const added = (await content(t)).filter((o) => o.generation === next.generation);
+  expect(added.filter((o) => o.data.kind === "game").map((o) => o.key)).toEqual([
+    "g/2024_01_KC_BUF",
+  ]);
   expect(
-    added.filter((o) =>
-      ["player", "appearances", "totals", "plays"].includes(o.data.kind),
-    ),
+    added.filter((o) => ["player", "appearances", "totals", "plays"].includes(o.data.kind)),
   ).toEqual([]);
 });
 
@@ -1095,9 +1006,9 @@ test("older changed source receipts cannot replace current content; identical ol
   expect((await publish(t, source)).outcome).toBe("noop");
   source.playerStats[0].passing_yards = "201";
   await expect(publish(t, source)).rejects.toThrow("STALE_SOURCE");
-  expect(
-    (await t.query(internal.nflverse.storage.status, { season: 2024 })).active,
-  ).toBe(old.generation);
+  expect((await t.query(internal.nflverse.storage.status, { season: 2024 })).active).toBe(
+    old.generation,
+  );
 });
 
 test("deleted games and players are absent after swap; GC retains every other season", async () => {
@@ -1114,21 +1025,13 @@ test("deleted games and players are absent after swap; GC retains every other se
   const next = await publish(t, changed);
   await gc(t, next.generation);
   expect(
-    (await t.query(api.football.dataset, { season: 2024 }))?.players.some(
-      (p) => p.id === C,
-    ),
+    (await t.query(api.football.dataset, { season: 2024 }))?.players.some((p) => p.id === C),
   ).toBe(false);
-  expect(
-    await t.query(api.football.gameProfile, { id: "2024_02_KC_BUF" }),
-  ).toBeNull();
-  expect(await t.query(api.football.dataset, { season: 2023 })).toEqual(
-    priorSeason,
+  expect(await t.query(api.football.gameProfile, { id: "2024_02_KC_BUF" })).toBeNull();
+  expect(await t.query(api.football.dataset, { season: 2023 })).toEqual(priorSeason);
+  expect((await content(t)).some((o) => o.season === 2024 && o.key === "g/2024_02_KC_BUF")).toBe(
+    false,
   );
-  expect(
-    (await content(t)).some(
-      (o) => o.season === 2024 && o.key === "g/2024_02_KC_BUF",
-    ),
-  ).toBe(false);
 });
 
 test("search hydrates only requested players and passes offsets into native posting retrieval", async () => {
@@ -1177,9 +1080,9 @@ test("broad substring candidates fail explicitly while blank indexed browse stil
   source.rosters = roster;
   source.playerStats = [];
   await publish(t, source);
-  await expect(
-    t.query(api.football.search, { season: 2024, query: "common" }),
-  ).rejects.toThrow("over 1,000 candidates");
+  await expect(t.query(api.football.search, { season: 2024, query: "common" })).rejects.toThrow(
+    "over 1,000 candidates",
+  );
   const page = await t.query(api.football.search, {
     season: 2024,
     query: "",
@@ -1237,9 +1140,7 @@ test("bounded reference reads, missing children, and non-finite facts reject who
   ).rejects.toThrow("MISSING_CONTENT_CHILD");
   const excessive = await make("list/test", {
     kind: "list",
-    pages: Array.from({ length: c.MAX_BATCH_REFERENCES + 1 }, () =>
-      "a".repeat(64),
-    ),
+    pages: Array.from({ length: c.MAX_BATCH_REFERENCES + 1 }, () => "a".repeat(64)),
     count: 129,
   });
   await expect(
@@ -1288,9 +1189,7 @@ test("bounded reference reads, missing children, and non-finite facts reject who
 
 test("one-team scopes share canonical facts rather than duplicating all/team totals", async () => {
   const plan = await compactProjection(buildSeason(input()), true);
-  const totals = plan.objects.flatMap((o) =>
-    o.data.kind === "totals" ? o.data.items : [],
-  );
+  const totals = plan.objects.flatMap((o) => (o.data.kind === "totals" ? o.data.items : []));
   for (const row of totals) {
     expect(row.scopes).toHaveLength(2);
     expect(row.scopes[1]).toMatchObject({
@@ -1298,9 +1197,7 @@ test("one-team scopes share canonical facts rather than duplicating all/team tot
       metrics: [],
       completeKeys: [],
     });
-    expect(c.resolveScope(row, row.scopes[1]).metrics).toEqual(
-      row.scopes[0].metrics,
-    );
+    expect(c.resolveScope(row, row.scopes[1]).metrics).toEqual(row.scopes[0].metrics);
   }
 });
 
@@ -1330,11 +1227,7 @@ test("production omits transient metric-row expansion without changing content o
   expect(b).toEqual(a);
   expect(c.metricAvailability(b.objects, 2024)).toEqual(
     [
-      ...new Set(
-        Object.keys(full.statistics).map((k) =>
-          k.split("/").slice(1, 3).join("/"),
-        ),
-      ),
+      ...new Set(Object.keys(full.statistics).map((k) => k.split("/").slice(1, 3).join("/"))),
     ].sort(),
   );
 });
@@ -1351,17 +1244,12 @@ test("an empty source projection fails before writes and cannot erase last-known
   });
   const mutation = vi.fn(testContext(t).runMutation);
   await expect(
-    runRefresh(
-      { ...testContext(t), runMutation: mutation },
-      2024,
-      async () => empty,
-      options,
-    ),
+    runRefresh({ ...testContext(t), runMutation: mutation }, 2024, async () => empty, options),
   ).rejects.toThrow("EMPTY_SEASON_PROJECTION");
   expect(mutation).not.toHaveBeenCalled();
-  expect(
-    (await t.query(internal.nflverse.storage.status, { season: 2024 })).active,
-  ).toBe(old.generation);
+  expect((await t.query(internal.nflverse.storage.status, { season: 2024 })).active).toBe(
+    old.generation,
+  );
 });
 
 test("storage accounting includes journals and retained controls; GC releases exact reservations", async () => {
@@ -1371,9 +1259,7 @@ test("storage accounting includes journals and retained controls; GC releases ex
   const before = await t.query(internal.nflverse.storage.status, {
     season: 2024,
   });
-  expect(before.storedBytes).toBeGreaterThan(
-    first.estimate.nativeIndexBytes + c.CONTROL_BYTES,
-  );
+  expect(before.storedBytes).toBeGreaterThan(first.estimate.nativeIndexBytes + c.CONTROL_BYTES);
   source.playerStats[0].passing_yards = "201";
   const next = await publish(t, source);
   await gc(t, first.generation);
@@ -1382,8 +1268,7 @@ test("storage accounting includes journals and retained controls; GC releases ex
     season: 2024,
   });
   expect(status.storedBytes).toBe(
-    (await content(t)).reduce((sum, row) => sum + row.estimatedBytes, 0) +
-      c.CONTROL_BYTES,
+    (await content(t)).reduce((sum, row) => sum + row.estimatedBytes, 0) + c.CONTROL_BYTES,
   );
   expect(status.globalBytes).toBe(status.storedBytes);
   expect(status.pending).toBeNull();
@@ -1393,10 +1278,7 @@ function permutations<T>(values: T[]): T[][] {
   return values.length === 0
     ? [[]]
     : values.flatMap((value, i) =>
-        permutations(values.filter((_, j) => j !== i)).map((rest) => [
-          value,
-          ...rest,
-        ]),
+        permutations(values.filter((_, j) => j !== i)).map((rest) => [value, ...rest]),
       );
 }
 async function failBeforeActivation(t: Test, source: SeasonInput) {
@@ -1408,17 +1290,13 @@ async function failBeforeActivation(t: Test, source: SeasonInput) {
       return testContext(t).runMutation(ref, args);
     },
   };
-  await expect(
-    runRefresh(context, source.season, async () => source, options),
-  ).rejects.toThrow("injected activation failure");
-  return (
-    await t.query(internal.nflverse.storage.status, { season: source.season })
-  ).latest!._id;
+  await expect(runRefresh(context, source.season, async () => source, options)).rejects.toThrow(
+    "injected activation failure",
+  );
+  return (await t.query(internal.nflverse.storage.status, { season: source.season })).latest!._id;
 }
 
-test.each(
-  permutations([0, 1, 2, 3]).map((order) => [order.join(""), order] as const),
-)(
+test.each(permutations([0, 1, 2, 3]).map((order) => [order.join(""), order] as const))(
   "GC order %s preserves hashes shared by failed, retired and current generations",
   async (_, order) => {
     const t = makeTest(),
@@ -1433,8 +1311,7 @@ test.each(
     for (const i of order) {
       await gc(t, ids[i]);
       expect(
-        (await t.query(api.football.gameProfile, { id: "2024_01_KC_BUF" }))
-          ?.plays[0].text,
+        (await t.query(api.football.gameProfile, { id: "2024_01_KC_BUF" }))?.plays[0].text,
       ).toBe("Play 1");
     }
     const rows = await content(t);
@@ -1448,18 +1325,13 @@ test.each(
     expect(status.globalBytes).toBe(status.storedBytes);
     expect(
       await t.run((ctx) =>
-        ctx.db
-          .query("footballBatches")
-          .withIndex("by_generation_and_batch")
-          .take(1),
+        ctx.db.query("footballBatches").withIndex("by_generation_and_batch").take(1),
       ),
     ).toEqual([]);
   },
 );
 
-test.each(
-  permutations([0, 1, 2]).map((order) => [order.join(""), order] as const),
-)(
+test.each(permutations([0, 1, 2]).map((order) => [order.join(""), order] as const))(
   "failed-run reuse GC order %s never leaks objects or removes the active snapshot",
   async (_, order) => {
     const t = makeTest(),
@@ -1504,38 +1376,35 @@ test("every staged batch boundary rolls back visibility, and lost activation rep
         return testContext(t).runMutation(ref, args);
       },
     };
-    await expect(
-      runRefresh(context, 2024, async () => source, options),
-    ).rejects.toThrow("injected boundary");
+    await expect(runRefresh(context, 2024, async () => source, options)).rejects.toThrow(
+      "injected boundary",
+    );
     const status = await t.query(internal.nflverse.storage.status, {
       season: 2024,
     });
     expect(status.active).toBeNull();
     await gc(t, status.latest!._id);
     expect(await content(t)).toEqual([]);
-    expect(
-      (await t.query(internal.nflverse.storage.status, { season: 2024 }))
-        .storedBytes,
-    ).toBe(c.CONTROL_BYTES);
+    expect((await t.query(internal.nflverse.storage.status, { season: 2024 })).storedBytes).toBe(
+      c.CONTROL_BYTES,
+    );
   }
   const t = makeTest();
   const context: Parameters<typeof runRefresh>[0] = {
     ...testContext(t),
     runMutation: async (ref, args) => {
       const result = await testContext(t).runMutation(ref, args);
-      if (getFunctionName(ref).endsWith(":activate"))
-        throw new Error("lost reply");
+      if (getFunctionName(ref).endsWith(":activate")) throw new Error("lost reply");
       return result;
     },
   };
-  await expect(
-    runRefresh(context, 2024, async () => source, options),
-  ).rejects.toThrow("lost reply");
+  await expect(runRefresh(context, 2024, async () => source, options)).rejects.toThrow(
+    "lost reply",
+  );
   expect(await t.query(api.football.seasons, {})).toEqual([2024]);
-  expect(
-    (await runRefresh(testContext(t), 2024, async () => source, options))
-      .outcome,
-  ).toBe("noop");
+  expect((await runRefresh(testContext(t), 2024, async () => source, options)).outcome).toBe(
+    "noop",
+  );
 });
 
 test("signed cursors survive noops and failed refreshes but never revive after hash resurrection or GC", async () => {
@@ -1565,9 +1434,9 @@ test("signed cursors survive noops and failed refreshes but never revive after h
   await gc(t, first.generation);
   await gc(t, second.generation);
   await gc(t, third.generation);
-  await expect(
-    t.query(api.football.gamePlays, { id: "2024_01_KC_BUF", cursor }),
-  ).rejects.toThrow("INVALID_OR_STALE_PLAY_CURSOR");
+  await expect(t.query(api.football.gamePlays, { id: "2024_01_KC_BUF", cursor })).rejects.toThrow(
+    "INVALID_OR_STALE_PLAY_CURSOR",
+  );
   const fresh = await t.query(api.football.gamePlays, { id: "2024_01_KC_BUF" });
   const forged = JSON.parse(atob(cursor));
   forged[0] = JSON.parse(atob(fresh.nextCursor!))[0];
@@ -1592,9 +1461,7 @@ test("a correctly hashed manifest cannot misaddress an index shard or reference 
     const key = `@index/${bucket}`;
     const index = { key, data, hash: await c.contentHash(key, data) };
     const pages: (string | null)[] = Array(c.SHARDS).fill(null);
-    pages[wrongKind ? bucket : (bucket + 1) % c.SHARDS] = wrongKind
-      ? leaf.hash
-      : index.hash;
+    pages[wrongKind ? bucket : (bucket + 1) % c.SHARDS] = wrongKind ? leaf.hash : index.hash;
     const manifest: c.Content = {
       kind: "manifest",
       version: c.PROJECTION_VERSION,
@@ -1648,9 +1515,7 @@ test("control metadata cannot exceed the reserved control footprint before any w
       availableMetrics: Array(256).fill("x".repeat(1000)),
     }),
   ).rejects.toThrow("INVALID_PLAN");
-  expect(
-    (await t.query(internal.nflverse.storage.status, { season: 2024 })).latest,
-  ).toBeNull();
+  expect((await t.query(internal.nflverse.storage.status, { season: 2024 })).latest).toBeNull();
 });
 
 test("allocation-light canonical JSON exactly matches mutation-side canonical hashing inputs", () => {
@@ -1680,9 +1545,7 @@ test("allocation-light canonical JSON exactly matches mutation-side canonical ha
     },
   ])
     expect(c.canonicalJSON(value)).toBe(JSON.stringify(c.canonical(value)));
-  expect(() => c.canonicalJSON({ value: Infinity })).toThrow(
-    "NONFINITE_CONTENT",
-  );
+  expect(() => c.canonicalJSON({ value: Infinity })).toThrow("NONFINITE_CONTENT");
 });
 
 test("UTF-8 budgeting matches TextEncoder for ASCII, astral, combining and lone surrogate JSON", () => {
@@ -1698,7 +1561,5 @@ test("UTF-8 budgeting matches TextEncoder for ASCII, astral, combining and lone 
     "\udfff",
     { text: "x😀é漢\ud800" },
   ])
-    expect(bytes(value)).toBe(
-      new TextEncoder().encode(JSON.stringify(value)).length,
-    );
+    expect(bytes(value)).toBe(new TextEncoder().encode(JSON.stringify(value)).length);
 });

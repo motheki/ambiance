@@ -25,8 +25,7 @@ function revision(season = 2026): SourceRevision {
     })),
   };
 }
-const cdn =
-  "https://release-assets.githubusercontent.com/file?signature=ephemeral";
+const cdn = "https://release-assets.githubusercontent.com/file?signature=ephemeral";
 test.each([1920, 1999, 2023, 2026])(
   "revision selection matches acquisition and retention for %s",
   (year) => {
@@ -40,26 +39,24 @@ test.each([1920, 1999, 2023, 2026])(
 test("cross-run strong conditional HEADs never download or persist signed redirect URLs", async () => {
   const old = revision();
   old.assets = old.assets.map((a) => ({ ...a, resource: cdn.split("?")[0] }));
-  const fetcher = vi
-    .fn<typeof fetch>()
-    .mockImplementation(async (url, init) => {
-      expect(init).toMatchObject({
-        method: "HEAD",
-        credentials: "omit",
-        redirect: "manual",
-        cache: "no-store",
-      });
-      const headers = new Headers(init?.headers);
-      expect(headers.get("authorization")).toBeNull();
-      expect(headers.get("range")).toBeNull();
-      if (String(url).startsWith(SOURCE_BASE)) {
-        expect(headers.get("if-none-match")).toBeNull();
-        return new Response(null, { status: 302, headers: { location: cdn } });
-      }
-      expect(url).toBe(cdn);
-      expect(headers.get("if-none-match")).toBe('"v1"');
-      return new Response(null, { status: 304, headers: { etag: '"v1"' } });
+  const fetcher = vi.fn<typeof fetch>().mockImplementation(async (url, init) => {
+    expect(init).toMatchObject({
+      method: "HEAD",
+      credentials: "omit",
+      redirect: "manual",
+      cache: "no-store",
     });
+    const headers = new Headers(init?.headers);
+    expect(headers.get("authorization")).toBeNull();
+    expect(headers.get("range")).toBeNull();
+    if (String(url).startsWith(SOURCE_BASE)) {
+      expect(headers.get("if-none-match")).toBeNull();
+      return new Response(null, { status: 302, headers: { location: cdn } });
+    }
+    expect(url).toBe(cdn);
+    expect(headers.get("if-none-match")).toBe('"v1"');
+    return new Response(null, { status: 304, headers: { etag: '"v1"' } });
+  });
   expect(await probeSeason(2026, retention, old, fetcher)).toEqual({
     revision: old,
     unchanged: true,
@@ -73,14 +70,9 @@ test("a single changed validator or size changes the vector; global assets are c
       async (url) =>
         new Response(null, {
           headers: {
-            etag:
-              change === "etag" && String(url).includes("players/players")
-                ? '"v2"'
-                : '"v1"',
+            etag: change === "etag" && String(url).includes("players/players") ? '"v2"' : '"v1"',
             "content-length":
-              change === "size" && String(url).includes("schedules/games")
-                ? "101"
-                : "100",
+              change === "size" && String(url).includes("schedules/games") ? "101" : "100",
           },
         }),
     );
@@ -100,41 +92,27 @@ test.each([
   ["rate limited", '"v1"', "100", 429],
   ["unsupported HEAD", '"v1"', "100", 405],
   ["redirect 304", '"v1"', null, 304],
-] as const)(
-  "%s fails closed, with no GET fallback",
-  async (_, etag, size, status) => {
-    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
-      new Response(null, {
-        status,
-        headers: {
-          ...(etag ? { etag } : {}),
-          ...(size ? { "content-length": size } : {}),
-        },
-      }),
-    );
-    await expect(
-      probeSeason(2026, retention, revision(), fetcher),
-    ).rejects.toThrow();
-    expect(fetcher).toHaveBeenCalledTimes(1);
-    expect(fetcher.mock.calls[0][1]?.method).toBe("HEAD");
-  },
-);
-test.each([null, '"v2"'])(
-  "304 must confirm the same strong asset validator (%s)",
-  async (etag) => {
-    const fetcher = vi
-      .fn<typeof fetch>()
-      .mockResolvedValueOnce(
-        new Response(null, { status: 302, headers: { location: cdn } }),
-      )
-      .mockResolvedValueOnce(
-        new Response(null, { status: 304, headers: etag ? { etag } : {} }),
-      );
-    await expect(
-      probeSeason(2026, retention, revision(), fetcher),
-    ).rejects.toThrow();
-  },
-);
+] as const)("%s fails closed, with no GET fallback", async (_, etag, size, status) => {
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
+    new Response(null, {
+      status,
+      headers: {
+        ...(etag ? { etag } : {}),
+        ...(size ? { "content-length": size } : {}),
+      },
+    }),
+  );
+  await expect(probeSeason(2026, retention, revision(), fetcher)).rejects.toThrow();
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(fetcher.mock.calls[0][1]?.method).toBe("HEAD");
+});
+test.each([null, '"v2"'])("304 must confirm the same strong asset validator (%s)", async (etag) => {
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: cdn } }))
+    .mockResolvedValueOnce(new Response(null, { status: 304, headers: etag ? { etag } : {} }));
+  await expect(probeSeason(2026, retention, revision(), fetcher)).rejects.toThrow();
+});
 test("redirect checks run before any disallowed request", async () => {
   const fetcher = vi.fn<typeof fetch>().mockResolvedValue(
     new Response(null, {
@@ -142,9 +120,9 @@ test("redirect checks run before any disallowed request", async () => {
       headers: { location: "https://example.org/private" },
     }),
   );
-  await expect(
-    probeSeason(2026, retention, revision(), fetcher),
-  ).rejects.toThrow("UNEXPECTED_SOURCE_URL");
+  await expect(probeSeason(2026, retention, revision(), fetcher)).rejects.toThrow(
+    "UNEXPECTED_SOURCE_URL",
+  );
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
 test("abort stops the probe before any request", async () => {
@@ -167,9 +145,7 @@ test("version and retention differences invalidate identical source bytes", asyn
         headers: { etag: '"v1"', "content-length": "100" },
       }),
     );
-    expect((await probeSeason(2026, retention, old, fetcher)).unchanged).toBe(
-      false,
-    );
+    expect((await probeSeason(2026, retention, old, fetcher)).unchanged).toBe(false);
     expect(sameSource(old, revision())).toBe(false);
   }
 });
@@ -187,12 +163,8 @@ test.each([200, 206, 412])(
         },
       }),
     );
-    await expect(rangeSource(asset.url, fetcher, asset)).rejects.toThrow(
-      "SOURCE_REVISION_CHANGED",
-    );
-    expect(new Headers(fetcher.mock.calls[0][1]?.headers).get("if-match")).toBe(
-      asset.etag,
-    );
+    await expect(rangeSource(asset.url, fetcher, asset)).rejects.toThrow("SOURCE_REVISION_CHANGED");
+    expect(new Headers(fetcher.mock.calls[0][1]?.headers).get("if-match")).toBe(asset.etag);
   },
 );
 test("a replacement CDN resource cannot reuse another resource's validator", async () => {
@@ -201,33 +173,29 @@ test("a replacement CDN resource cannot reuse another resource's validator", asy
     ...a,
     resource: "https://release-assets.githubusercontent.com/old-file",
   }));
-  const fetcher = vi
-    .fn<typeof fetch>()
-    .mockImplementation(async (address, init) => {
-      if (String(address).startsWith(SOURCE_BASE))
-        return new Response(null, { status: 302, headers: { location: cdn } });
-      expect(new Headers(init?.headers).get("if-none-match")).toBeNull();
-      return new Response(null, {
-        headers: { etag: '"v1"', "content-length": "100" },
-      });
+  const fetcher = vi.fn<typeof fetch>().mockImplementation(async (address, init) => {
+    if (String(address).startsWith(SOURCE_BASE))
+      return new Response(null, { status: 302, headers: { location: cdn } });
+    expect(new Headers(init?.headers).get("if-none-match")).toBeNull();
+    return new Response(null, {
+      headers: { etag: '"v1"', "content-length": "100" },
     });
+  });
   const result = await probeSeason(2026, retention, old, fetcher);
   expect(result.unchanged).toBe(false);
   expect(result.revision.assets[0].resource).toBe(cdn.split("?")[0]);
   const rangeFetcher = vi
     .fn<typeof fetch>()
-    .mockResolvedValueOnce(
-      new Response(null, { status: 302, headers: { location: cdn } }),
-    )
+    .mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: cdn } }))
     .mockResolvedValueOnce(
       new Response(new Uint8Array(4), {
         status: 206,
         headers: { etag: '"v1"', "content-range": "bytes 0-3/100" },
       }),
     );
-  await expect(
-    rangeSource(old.assets[0].url, rangeFetcher, old.assets[0]),
-  ).rejects.toThrow("SOURCE_REVISION_CHANGED");
+  await expect(rangeSource(old.assets[0].url, rangeFetcher, old.assets[0])).rejects.toThrow(
+    "SOURCE_REVISION_CHANGED",
+  );
 });
 test("pinned whole-file fallback verifies content size and validator", async () => {
   const asset = revision().assets[0];

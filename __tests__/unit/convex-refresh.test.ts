@@ -1,23 +1,8 @@
 import { expect, mock, test } from "bun:test";
-import {
-  mkdir,
-  mkdtemp,
-  readFile,
-  readdir,
-  rm,
-  stat,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { getFunctionName } from "convex/server";
-import {
-  createOperatorSession,
-  main,
-  saveProgress,
-} from "../../scripts/convex/refresh";
-import type {
-  OperatorProgress,
-  RefreshResult,
-} from "../../scripts/convex/operator";
+import { createOperatorSession, main, saveProgress } from "../../scripts/convex/refresh";
+import type { OperatorProgress, RefreshResult } from "../../scripts/convex/operator";
 
 const deployment = "synthetic-pelican-449";
 const now = Date.UTC(2026, 10, 13);
@@ -65,9 +50,7 @@ test("adapter routes one exact paid refresh action and read-only status query wi
   expect(action).toHaveBeenCalledTimes(2);
   await target.status(1920);
   expect(query).toHaveBeenCalledTimes(1);
-  expect(getFunctionName(query.mock.calls[0][0])).toBe(
-    "nflverse/storage:status",
-  );
+  expect(getFunctionName(query.mock.calls[0][0])).toBe("nflverse/storage:status");
   expect(query.mock.calls[0][1]).toEqual({ season: 1920 });
   expect(readUsage).not.toHaveBeenCalled();
   expect(target).not.toHaveProperty("readUsage");
@@ -97,9 +80,7 @@ test("failed atomic replacement cleans its staging file and preserves the origin
   const dir = await mkdtemp(".tmp/convex-operator-test-");
   try {
     await mkdir(`${dir}/progress.json`);
-    await expect(
-      saveProgress(`${dir}/progress.json`, progress),
-    ).rejects.toThrow();
+    await expect(saveProgress(`${dir}/progress.json`, progress)).rejects.toThrow();
     expect((await stat(`${dir}/progress.json`)).isDirectory()).toBe(true);
     expect(await readdir(dir)).toEqual(["progress.json"]);
   } finally {
@@ -108,12 +89,7 @@ test("failed atomic replacement cleans its staging file and preserves the origin
 });
 
 test("progress writer rejects paths outside .tmp before opening files", async () => {
-  for (const path of [
-    ".env",
-    "progress.json",
-    ".tmp/../progress.json",
-    "/tmp/progress.json",
-  ])
+  for (const path of [".env", "progress.json", ".tmp/../progress.json", "/tmp/progress.json"])
     await expect(saveProgress(path, progress)).rejects.toThrow(
       "PROGRESS_FILE_MUST_BE_JSON_UNDER_TMP",
     );
@@ -122,35 +98,30 @@ test("progress writer rejects paths outside .tmp before opening files", async ()
 test("restart never trusts a local completion receipt to skip checkpoint-backed refresh", async () => {
   await mkdir(".tmp", { recursive: true });
   const dir = await mkdtemp(".tmp/convex-operator-test-");
-  const refresh = mock(
-    async (args: { season: number }): Promise<RefreshResult> => ({
-      season: args.season,
-      generation: "existing" as RefreshResult["generation"],
-      outcome: "noop",
-      fingerprint: "fingerprint",
-      admitted: true,
-      violations: [],
-      playDetailRetained: true,
-      estimate: {
-        objects: 1,
-        changedObjects: 0,
-        reusedObjects: 1,
-        removedObjects: 0,
-        jsonBytes: 1,
-        nativeIndexBytes: 1,
-        writeBytes: 0,
-        seasonPeakBytes: 1,
-        globalPeakBytes: 1,
-      },
-    }),
-  );
+  const refresh = mock(async (args: { season: number }): Promise<RefreshResult> => ({
+    season: args.season,
+    generation: "existing" as RefreshResult["generation"],
+    outcome: "noop",
+    fingerprint: "fingerprint",
+    admitted: true,
+    violations: [],
+    playDetailRetained: true,
+    estimate: {
+      objects: 1,
+      changedObjects: 0,
+      reusedObjects: 1,
+      removedObjects: 0,
+      jsonBytes: 1,
+      nativeIndexBytes: 1,
+      writeBytes: 0,
+      seasonPeakBytes: 1,
+      globalPeakBytes: 1,
+    },
+  }));
   try {
     const path = `${dir}/progress.json`;
     // Even stale, corrupted or foreign receipts must not authorize skipping work.
-    await writeFile(
-      path,
-      '{"state":"complete","credential":"synthetic-secret"',
-    );
+    await writeFile(path, '{"state":"complete","credential":"synthetic-secret"');
     const emit = mock(() => {});
     await main(
       [
@@ -181,9 +152,7 @@ test("restart never trusts a local completion receipt to skip checkpoint-backed 
         }),
       },
     );
-    expect(refresh.mock.calls.map(([args]) => args.season)).toEqual([
-      1920, 1921,
-    ]);
+    expect(refresh.mock.calls.map(([args]) => args.season)).toEqual([1920, 1921]);
     const contents = await readFile(path, "utf8");
     expect(JSON.parse(contents)).toMatchObject({
       state: "complete",
@@ -207,26 +176,15 @@ test.each([
     exitCode: 1,
     output: "INVALID_ARGUMENTS",
   },
-])(
-  "CLI exits $exitCode without authentication for $args",
-  ({ args, exitCode, output }) => {
-    const child = Bun.spawnSync(
-      [
-        process.execPath,
-        "--no-env-file",
-        "run",
-        "scripts/convex/refresh.ts",
-        ...args,
-      ],
-      {
-        env: { PATH: process.env.PATH },
-        stdout: "pipe",
-        stderr: "pipe",
-      },
-    );
-    expect(child.exitCode).toBe(exitCode);
-    expect(
-      new TextDecoder().decode(exitCode ? child.stderr : child.stdout),
-    ).toContain(output);
-  },
-);
+])("CLI exits $exitCode without authentication for $args", ({ args, exitCode, output }) => {
+  const child = Bun.spawnSync(
+    [process.execPath, "--no-env-file", "run", "scripts/convex/refresh.ts", ...args],
+    {
+      env: { PATH: process.env.PATH },
+      stdout: "pipe",
+      stderr: "pipe",
+    },
+  );
+  expect(child.exitCode).toBe(exitCode);
+  expect(new TextDecoder().decode(exitCode ? child.stderr : child.stdout)).toContain(output);
+});

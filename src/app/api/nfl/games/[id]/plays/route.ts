@@ -2,10 +2,7 @@ import { getGamePlays } from "@/lib/nfl-server";
 import { parseGamePlays } from "@/lib/football/plays";
 import { nflErrorResponse } from "@/lib/nflread";
 
-export async function GET(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> },
-) {
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     const input = parseGamePlays(id, new URL(request.url).searchParams);

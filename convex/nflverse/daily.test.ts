@@ -5,12 +5,7 @@ import { getFunctionName, type FunctionArgs } from "convex/server";
 import schema from "../schema";
 import { api, internal } from "../_generated/api";
 import * as c from "../compact";
-import {
-  runDaily,
-  runManual,
-  dailyPolicy,
-  type DailyDependencies,
-} from "./refresh";
+import { runDaily, runManual, dailyPolicy, type DailyDependencies } from "./refresh";
 import * as sources from "./source";
 import { runRefresh, type RefreshContext } from "./refresh_runner";
 import { buildSeason, type SeasonInput } from "./model";
@@ -130,23 +125,17 @@ function harness() {
   const fetcher = vi
     .fn<typeof fetch>()
     .mockRejectedValue(new Error("unexpected usage/network request"));
-  const load = vi.fn<DailyDependencies["load"]>(async () =>
-    structuredClone(data.input),
-  );
+  const load = vi.fn<DailyDependencies["load"]>(async () => structuredClone(data.input));
   const probe = vi.fn<DailyDependencies["probe"]>(async (_, r, previous) => {
     const revision = { ...data.source, retention: r };
     return { revision, unchanged: sameSource(previous, revision) };
   });
   const deps: DailyDependencies = { env, fetcher, load, probe };
   const run = () => runDaily(ctx, deps);
-  const manual = (dryRun = false) =>
-    runManual(ctx, deps, { deployment, season: 2026, dryRun });
-  const state = () =>
-    t.query(internal.nflverse.checkpoint.read, { season: 2026 });
+  const manual = (dryRun = false) => runManual(ctx, deps, { deployment, season: 2026, dryRun });
+  const state = () => t.query(internal.nflverse.checkpoint.read, { season: 2026 });
   const ledger = () =>
-    t.run((ctx) =>
-      ctx.db.query("footballRefreshLedger").withIndex("by_deployment").unique(),
-    );
+    t.run((ctx) => ctx.db.query("footballRefreshLedger").withIndex("by_deployment").unique());
   return {
     t,
     ctx,
@@ -238,9 +227,9 @@ test.each([
 ])("invalid daily config fails before source or DB I/O: %j", async (change) => {
   const h = harness(),
     ctx = { runMutation: vi.fn(), runQuery: vi.fn() };
-  await expect(
-    runDaily(ctx, { ...h.deps, env: { ...env, ...change } }),
-  ).rejects.toThrow("INVALID_DAILY_POLICY");
+  await expect(runDaily(ctx, { ...h.deps, env: { ...env, ...change } })).rejects.toThrow(
+    "INVALID_DAILY_POLICY",
+  );
   expect(ctx.runQuery).not.toHaveBeenCalled();
   expect(ctx.runMutation).not.toHaveBeenCalled();
   expect(h.probe).not.toHaveBeenCalled();
@@ -258,12 +247,8 @@ test("all NFL history is retained by default; an explicit opt-in window has no f
   });
   for (let year = 1920; year <= 2026; year++)
     expect(c.retainPlays(year, january.retention)).toBe(true);
-  expect(
-    c.retainPlays(1999, { currentSeason: 2026, completedSeasons: 27 }),
-  ).toBe(true);
-  expect(
-    c.retainPlays(1998, { currentSeason: 2026, completedSeasons: 27 }),
-  ).toBe(false);
+  expect(c.retainPlays(1999, { currentSeason: 2026, completedSeasons: 27 })).toBe(true);
+  expect(c.retainPlays(1998, { currentSeason: 2026, completedSeasons: 27 })).toBe(false);
   expect(
     dailyPolicy({
       ...env,
@@ -352,9 +337,7 @@ test.each(["daily", "manual"] as const)(
     expect((await h.state()).active).toBe(old.generation);
     expect((await h.state()).revision).toBe(1);
     h.load.mockClear();
-    expect((await run()).outcome).toBe(
-      mode === "daily" ? "upstream_unchanged" : "noop",
-    );
+    expect((await run()).outcome).toBe(mode === "daily" ? "upstream_unchanged" : "noop");
     expect(h.load).not.toHaveBeenCalled();
     expect(await h.ledger()).toBeNull();
   },
@@ -407,10 +390,7 @@ test.each([350_000_001, 900_000_001, 2_000_000_000])(
     const h = harness(),
       args = await guardedBeginArgs(h);
     args.publication.estimate.writeBytes = writeBytes;
-    const generation = await h.t.mutation(
-      internal.nflverse.checkpoint.begin,
-      args,
-    );
+    const generation = await h.t.mutation(internal.nflverse.checkpoint.begin, args);
     const run = await h.t.run((ctx) => ctx.db.get(generation));
     expect(run?.estimate?.writeBytes).toBe(writeBytes);
     expect(run?.refreshLedger).toBeUndefined();
@@ -469,9 +449,7 @@ test("corrections and deleted plays preserve unrelated content objects", async (
         .withIndex("by_season_and_hash", (q) => q.eq("season", 2026))
         .take(1000),
     );
-  const player = (await rows()).find(
-    (r) => r.key === `details/${c.detailShard(playerId)}`,
-  )!;
+  const player = (await rows()).find((r) => r.key === `details/${c.detailShard(playerId)}`)!;
   expect(player).toBeDefined();
   h.data.input.plays![0].desc = "Corrected play";
   h.data.input.plays!.pop();
@@ -481,13 +459,9 @@ test("corrections and deleted plays preserve unrelated content objects", async (
   expect(result.result.estimate.changedObjects).toBeGreaterThan(0);
   expect(result.result.estimate.reusedObjects).toBeGreaterThan(0);
   expect(result.result.estimate.removedObjects).toBeGreaterThan(0);
-  expect((await rows()).find((r) => r.hash === player.hash)?._id).toBe(
-    player._id,
-  );
+  expect((await rows()).find((r) => r.hash === player.hash)?._id).toBe(player._id);
   expect(
-    (await h.t.query(api.football.gameProfile, { id: gameId }))?.plays.map(
-      (p) => p.text,
-    ),
+    (await h.t.query(api.football.gameProfile, { id: gameId }))?.plays.map((p) => p.text),
   ).toEqual(["Corrected play"]);
 });
 test.each(["source", "projection", "retention", "generation"])(
@@ -541,14 +515,13 @@ test("source replacement during upload prevents activation and preserves the pre
     ...h.ctx,
     runMutation: async (ref, args) => {
       const result = await h.ctx.runMutation(ref, args);
-      if (getFunctionName(ref) === "nflverse/storage:put")
-        h.data.source = source('"v3"');
+      if (getFunctionName(ref) === "nflverse/storage:put") h.data.source = source('"v3"');
       return result;
     },
   };
-  await expect(
-    runManual(ctx, h.deps, { deployment, season: 2026 }),
-  ).rejects.toThrow("SOURCE_REVISION_CHANGED");
+  await expect(runManual(ctx, h.deps, { deployment, season: 2026 })).rejects.toThrow(
+    "SOURCE_REVISION_CHANGED",
+  );
   expect((await h.state()).active).toBe(before.active);
   expect((await h.state()).checkpoint).toEqual(before.checkpoint);
   expect((await h.state()).pending).toBeNull();
@@ -559,8 +532,7 @@ test.each(["publication", "metadata"])(
     const h = harness();
     await h.run();
     h.data.source = source('"v2"');
-    if (kind === "publication")
-      h.data.input.playerStats[0].passing_yards = "201";
+    if (kind === "publication") h.data.input.playerStats[0].passing_yards = "201";
     h.load.mockImplementationOnce(async () => {
       await h.t.run(async (ctx) => {
         const p = (await ctx.db
@@ -605,9 +577,9 @@ test("unchanged probe races are fenced without any write", async () => {
     return { revision: previous!, unchanged: true };
   });
   const mutation = vi.fn(h.ctx.runMutation);
-  await expect(
-    runDaily({ ...h.ctx, runMutation: mutation }, h.deps),
-  ).rejects.toThrow("STALE_CHECKPOINT");
+  await expect(runDaily({ ...h.ctx, runMutation: mutation }, h.deps)).rejects.toThrow(
+    "STALE_CHECKPOINT",
+  );
   expect(mutation).not.toHaveBeenCalled();
 });
 test("metadata-only bootstrap also reverifies sources before checkpoint commit", async () => {
@@ -631,17 +603,14 @@ test("failed publication leaves the old checkpoint and releases the pending writ
   const ctx: RefreshContext = {
     ...h.ctx,
     runMutation: async (ref, args) => {
-      if (getFunctionName(ref).endsWith(":put"))
-        throw new Error("injected failure");
+      if (getFunctionName(ref).endsWith(":put")) throw new Error("injected failure");
       return h.ctx.runMutation(ref, args);
     },
   };
   await expect(runDaily(ctx, h.deps)).rejects.toThrow("injected failure");
   expect((await h.state()).checkpoint).toEqual(before.checkpoint);
   expect((await h.state()).pending).toBeNull();
-  const failed = (
-    await h.t.query(internal.nflverse.storage.status, { season: 2026 })
-  ).latest!;
+  const failed = (await h.t.query(internal.nflverse.storage.status, { season: 2026 })).latest!;
   expect(failed.state).toBe("failed");
   expect(failed.watchdogJob).toBeUndefined();
   expect(failed.cleanupJob).toBeDefined();
@@ -654,10 +623,7 @@ test("failed publication leaves the old checkpoint and releases the pending writ
 test("lease watchdog fails abandoned staging and cleanup drains without a financial ledger", async () => {
   const h = harness(),
     args = await guardedBeginArgs(h);
-  const generation = await h.t.mutation(
-    internal.nflverse.checkpoint.begin,
-    args,
-  );
+  const generation = await h.t.mutation(internal.nflverse.checkpoint.begin, args);
   vi.advanceTimersByTime(16 * 60_000);
   await h.t.finishAllScheduledFunctions(() => vi.runAllTimers());
   const run = await h.t.run((ctx) => ctx.db.get(generation));

@@ -1,11 +1,7 @@
 "use node";
 import { createHash, randomBytes } from "node:crypto";
 import { setImmediate as yieldToEventLoop } from "node:timers/promises";
-import type {
-  FunctionReference,
-  FunctionArgs,
-  FunctionReturnType,
-} from "convex/server";
+import type { FunctionReference, FunctionArgs, FunctionReturnType } from "convex/server";
 import type { Infer } from "convex/values";
 import type { Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
@@ -55,17 +51,11 @@ export async function runRefresh(
   fetchSeason: (season: number, includePlays: boolean) => Promise<SeasonInput>,
   options: RefreshOptions = {},
 ): Promise<Infer<typeof c.refreshResult>> {
-  const deadline = Math.min(
-    options.deadline ?? Infinity,
-    Date.now() + REFRESH_BUDGET_MS,
-  );
+  const deadline = Math.min(options.deadline ?? Infinity, Date.now() + REFRESH_BUDGET_MS);
   const checkDeadline = () => {
     if (Date.now() >= deadline) throw new Error("REFRESH_TIME_BUDGET_EXCEEDED");
   };
-  const playDetailRetained = c.retainPlays(
-    season,
-    options.retention ?? c.defaultRetention(),
-  );
+  const playDetailRetained = c.retainPlays(season, options.retention ?? c.defaultRetention());
   const input = { ...(await fetchSeason(season, playDetailRetained)) };
   if (input.season !== season) throw new Error("SOURCE_SEASON_MISMATCH");
   // Enforce retention even for injected/operator sources, not just the downloader.
@@ -76,40 +66,25 @@ export async function runRefresh(
   let inputBytes = 0;
   for (const value of Object.values(input))
     for (const item of Array.isArray(value) ? value : [value])
-      if ((inputBytes += bytes(item)) > 128 * 1024 ** 2)
-        throw new Error("SEASON_INPUT_TOO_LARGE");
+      if ((inputBytes += bytes(item)) > 128 * 1024 ** 2) throw new Error("SEASON_INPUT_TOO_LARGE");
   checkDeadline();
-  const projection = await consumeSeasonAsync(
-    input,
-    { statistics: false },
-    async () => {
-      checkDeadline();
-      await yieldToEventLoop();
-    },
-  );
+  const projection = await consumeSeasonAsync(input, { statistics: false }, async () => {
+    checkDeadline();
+    await yieldToEventLoop();
+  });
   let hashes = 0;
   const immutableLeaves = new WeakMap<object, string>();
-  const plan = await compactProjection(
-    projection,
-    playDetailRetained,
-    true,
-    async (value) => {
-      // Do not monopolize the action's event loop with thousands of resolved
-      // promises. Let I/O and incremental memory reclamation finish between packs.
-      if (hashes++ % 64 === 0) await yieldToEventLoop();
-      return createHash("sha256")
-        .update(c.canonicalJSON(value, immutableLeaves))
-        .digest("hex");
-    },
-  );
+  const plan = await compactProjection(projection, playDetailRetained, true, async (value) => {
+    // Do not monopolize the action's event loop with thousands of resolved
+    // promises. Let I/O and incremental memory reclamation finish between packs.
+    if (hashes++ % 64 === 0) await yieldToEventLoop();
+    return createHash("sha256").update(c.canonicalJSON(value, immutableLeaves)).digest("hex");
+  });
   checkDeadline();
   const status = options.readStatus
     ? await options.readStatus()
     : await ctx.runQuery(internal.nflverse.storage.status, { season });
-  if (
-    options.expectedBase !== undefined &&
-    status.active !== options.expectedBase
-  )
+  if (options.expectedBase !== undefined && status.active !== options.expectedBase)
     throw new Error("STALE_BASE");
   const old = new Map<string, string>();
   // Same content returns before inventory reads, any control writes, or domain writes.
@@ -117,20 +92,20 @@ export async function runRefresh(
   if (!noop && status.active) {
     let page: number | null = 0;
     do {
-      const result: { entries: c.Entry[]; nextPage: number | null } =
-        await ctx.runQuery(internal.nflverse.storage.inventory, {
+      const result: { entries: c.Entry[]; nextPage: number | null } = await ctx.runQuery(
+        internal.nflverse.storage.inventory,
+        {
           season,
           active: status.active,
           page,
-        });
+        },
+      );
       for (const e of result.entries) old.set(e.key, e.hash);
       page = result.nextPage;
     } while (page !== null);
   }
   const current = new Map(plan.objects.map((o) => [o.key, o.hash]));
-  const changed = noop
-    ? []
-    : plan.objects.filter((o) => old.get(o.key) !== o.hash);
+  const changed = noop ? [] : plan.objects.filter((o) => old.get(o.key) !== o.hash);
   const retired = [...old]
     .filter(([key, hash]) => current.get(key) !== hash)
     .map(([key, hash]) => ({ key, hash }));
@@ -164,8 +139,7 @@ export async function runRefresh(
     playDetailRetained,
   };
   if (noop) return { ...result, generation: status.active, outcome: "noop" };
-  if (options.dryRun)
-    return { ...result, generation: null, outcome: "planned" };
+  if (options.dryRun) return { ...result, generation: null, outcome: "planned" };
   checkDeadline();
   // Batches now own the content. Do not retain a second full-plan reference graph
   // while serializing publication calls, and release each batch after transfer.
@@ -197,8 +171,7 @@ export async function runRefresh(
     }
     checkDeadline();
     if (options.publisher) await options.publisher.activate(generation);
-    else
-      await ctx.runMutation(internal.nflverse.storage.activate, { generation });
+    else await ctx.runMutation(internal.nflverse.storage.activate, { generation });
     return { ...result, generation, outcome: "published" };
   } catch (error) {
     await ctx.runMutation(internal.nflverse.storage.fail, {

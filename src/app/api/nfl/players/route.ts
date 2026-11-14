@@ -1,19 +1,14 @@
 import { searchPlayers } from "../../../../lib/nfl-server";
 import { footballCacheControl } from "@/lib/football/cache-policy";
-import {
-  NflError,
-  nflErrorResponse,
-  validateNflSeason,
-} from "../../../../lib/nflread";
+import { NflError, nflErrorResponse, validateNflSeason } from "../../../../lib/nflread";
 export async function GET(request: Request): Promise<Response> {
   try {
     const p = new URL(request.url).searchParams;
     if (
       [...p.keys()].some(
         (k) =>
-          !["query", "season", "team", "position", "limit", "offset"].includes(
-            k,
-          ) || p.getAll(k).length !== 1,
+          !["query", "season", "team", "position", "limit", "offset"].includes(k) ||
+          p.getAll(k).length !== 1,
       )
     )
       throw new NflError("INVALID_SEARCH", 400);
@@ -35,9 +30,7 @@ export async function GET(request: Request): Promise<Response> {
     });
     return Response.json(result, {
       headers: {
-        "Cache-Control": result.total
-          ? footballCacheControl(season)
-          : "no-store",
+        "Cache-Control": result.total ? footballCacheControl(season) : "no-store",
         "X-Content-Type-Options": "nosniff",
       },
     });

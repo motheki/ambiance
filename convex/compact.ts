@@ -5,15 +5,11 @@ import { logicalJSON, nativeBytes, packedContent } from "./content_encoding";
 import { estimatedStoredContentBytes } from "./content_codec";
 import { metric } from "./nflverse/model_metrics";
 import type { FootballMetric, NflPlayer } from "../src/lib/nfl-types";
-import {
-  QUESTION_METRICS,
-  type QuestionMetric,
-} from "../src/lib/nfl-question-catalog";
+import { QUESTION_METRICS, type QuestionMetric } from "../src/lib/nfl-question-catalog";
 
 // Bump when projection/catalog semantics change. Retrieval receipts are not content.
 export const PROJECTION_VERSION = 3;
-export const readableProjection = (version: number) =>
-  version === 2 || version === 3;
+export const readableProjection = (version: number) => version === 2 || version === 3;
 export const DETAIL_SHARDS = 32;
 export const MAX_DETAIL_DEPTH = 12; // <=16 native reads for a cold player lookup
 export const SHARDS = 128;
@@ -39,10 +35,7 @@ const categories = [
 ];
 const keys = [
   ...new Set([
-    ...QUESTION_METRICS.flatMap((m) => [
-      m.observedKey,
-      ...(m.denominator ? [m.denominator] : []),
-    ]),
+    ...QUESTION_METRICS.flatMap((m) => [m.observedKey, ...(m.denominator ? [m.denominator] : [])]),
     "sackYardsLost",
     "fumbles",
     "fumblesLost",
@@ -134,12 +127,8 @@ export const data = v.union(
     kind: v.literal("game"),
     game: t.game,
     appearances: v.array(v.string()),
-    teamStats: v.array(
-      v.object({ teamId: v.string(), metrics: v.array(fact) }),
-    ),
-    chunks: v.array(
-      v.object({ hash: v.string(), start: v.number(), count: v.number() }),
-    ),
+    teamStats: v.array(v.object({ teamId: v.string(), metrics: v.array(fact) })),
+    chunks: v.array(v.object({ hash: v.string(), start: v.number(), count: v.number() })),
     playCount: v.number(),
     playDetailAvailable: v.boolean(),
   }),
@@ -192,9 +181,7 @@ export const data = v.union(
     sourcePlayerId: v.union(v.string(), v.null()),
     // Optional only for existing plain projection-2 sentinel observations.
     playerId: v.optional(v.union(v.string(), v.null())),
-    sourceDataset: v.optional(
-      v.union(v.literal("playerStats"), v.literal("teamStats")),
-    ),
+    sourceDataset: v.optional(v.union(v.literal("playerStats"), v.literal("teamStats"))),
     reasons: v.optional(
       v.array(
         v.union(
@@ -272,10 +259,7 @@ export function unpackPlayer(p: Infer<typeof compactPlayer>): NflPlayer {
     ...(summaryMetrics ? { summaryMetrics: expand(summaryMetrics) } : {}),
   };
 }
-export function appearancePlayer(
-  player: NflPlayer,
-  team: string | null,
-): NflPlayer {
+export function appearancePlayer(player: NflPlayer, team: string | null): NflPlayer {
   const { summaryMetrics: _summary, ...base } = player;
   void _summary;
   return {
@@ -297,8 +281,7 @@ export function appearancePlayer(
 }
 function idHash(key: string): number {
   let hash = 2166136261;
-  for (let i = 0; i < key.length; i++)
-    hash = Math.imul(hash ^ key.charCodeAt(i), 16777619);
+  for (let i = 0; i < key.length; i++) hash = Math.imul(hash ^ key.charCodeAt(i), 16777619);
   return hash >>> 0;
 }
 export const shard = (key: string): number => idHash(key) % SHARDS;
@@ -332,41 +315,29 @@ export function canonical(value: unknown): unknown {
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([k, v]) => [k, canonical(v)]),
     );
-  if (typeof value === "number" && !Number.isFinite(value))
-    throw new Error("NONFINITE_CONTENT");
+  if (typeof value === "number" && !Number.isFinite(value)) throw new Error("NONFINITE_CONTENT");
   return value;
 }
 // Same bytes as JSON.stringify(canonical(value)), without a second object graph.
 // Used by the Node planner; mutation-side hashes remain an independent check.
-export function canonicalJSON(
-  value: unknown,
-  immutableLeaves?: WeakMap<object, string>,
-): string {
+export function canonicalJSON(value: unknown, immutableLeaves?: WeakMap<object, string>): string {
   function encode(value: unknown): string | undefined {
     if (Array.isArray(value)) {
       const parts = new Array<string>(value.length);
-      for (let i = 0; i < value.length; i++)
-        parts[i] = encode(value[i]) ?? "null";
+      for (let i = 0; i < value.length; i++) parts[i] = encode(value[i]) ?? "null";
       return `[${parts.join(",")}]`;
     }
     if (value && typeof value === "object") {
       const cached = immutableLeaves?.get(value);
       if (cached !== undefined) return cached;
       const row = value as Record<string, unknown>;
-      const index = (key: string) =>
-        String(Number(key) >>> 0) === key && Number(key) < 0xffffffff;
+      const index = (key: string) => String(Number(key) >>> 0) === key && Number(key) < 0xffffffff;
       // Object.fromEntries reorders array-index keys numerically even after its
       // locale sort. Match that JSON enumeration behavior too.
       const keys = Object.keys(row)
         .filter((key) => !receipts.has(key))
         .sort((a, b) =>
-          index(a)
-            ? index(b)
-              ? Number(a) - Number(b)
-              : -1
-            : index(b)
-              ? 1
-              : a.localeCompare(b),
+          index(a) ? (index(b) ? Number(a) - Number(b) : -1) : index(b) ? 1 : a.localeCompare(b),
         );
       const parts: string[] = [];
       for (const key of keys) {
@@ -384,36 +355,28 @@ export function canonicalJSON(
           return (
             "value" in descriptor &&
             (descriptor.value === null ||
-              (typeof descriptor.value !== "object" &&
-                typeof descriptor.value !== "function"))
+              (typeof descriptor.value !== "object" && typeof descriptor.value !== "function"))
           );
         })
       )
         immutableLeaves.set(value, encoded);
       return encoded;
     }
-    if (typeof value === "number" && !Number.isFinite(value))
-      throw new Error("NONFINITE_CONTENT");
+    if (typeof value === "number" && !Number.isFinite(value)) throw new Error("NONFINITE_CONTENT");
     return JSON.stringify(value);
   }
   const result = encode(value);
   if (result === undefined) throw new Error("UNSERIALIZABLE_CONTENT");
   return result;
 }
-export async function contentHash(
-  key: string,
-  data: Content,
-  version = PROJECTION_VERSION,
-) {
+export async function contentHash(key: string, data: Content, version = PROJECTION_VERSION) {
   if (version === 2) return digest(canonical([2, key, data]));
   if (version !== 3) throw new Error("UNSUPPORTED_PROJECTION");
   const result = await crypto.subtle.digest(
     "SHA-256",
     new TextEncoder().encode(logicalJSON([version, key, data])),
   );
-  return Array.from(new Uint8Array(result), (n) =>
-    n.toString(16).padStart(2, "0"),
-  ).join("");
+  return Array.from(new Uint8Array(result), (n) => n.toString(16).padStart(2, "0")).join("");
 }
 export function estimatedBytes(value: unknown): number {
   // Conservative planning units, NOT measured Convex storage or billing. Reserve
@@ -462,10 +425,7 @@ export function publicationBatches(objects: ContentObject[], retired: Entry[]) {
     };
     let size = bytes(batch.retired) + 4,
       references = 0;
-    while (
-      offset < objects.length &&
-      batch.objects.length < MAX_BATCH_OBJECTS
-    ) {
+    while (offset < objects.length && batch.objects.length < MAX_BATCH_OBJECTS) {
       const object = objects[offset];
       const objectBytes = bytes(object);
       const childCount = children(object.data).length;
@@ -479,8 +439,7 @@ export function publicationBatches(objects: ContentObject[], retired: Entry[]) {
       size += objectBytes + 1;
       references += childCount;
     }
-    if (!batch.objects.length && !batch.retired.length)
-      throw new Error("INVALID_BATCH_PLAN");
+    if (!batch.objects.length && !batch.retired.length) throw new Error("INVALID_BATCH_PLAN");
     retiredOffset += batch.retired.length;
     batches.push(batch);
   }
@@ -526,17 +485,12 @@ export function observation(
   team: string,
   season: number,
 ) {
-  const scope = row.scopes.find(
-    (s) => s.seasonType === type && s.scopeTeam === team,
-  );
+  const scope = row.scopes.find((s) => s.seasonType === type && s.scopeTeam === team);
   if (!scope || m.source === "enrichment") return null;
   const s = resolveScope(row, scope);
   const valueOf = (key: string) => {
     const code = codes(m.category, key);
-    return (
-      s.metrics.find((f) => f.c === code.category && f.k === code.key)?.v ??
-      null
-    );
+    return s.metrics.find((f) => f.c === code.category && f.k === code.key)?.v ?? null;
   };
   let value = valueOf(m.observedKey);
   if (value === null) return null;
@@ -566,10 +520,7 @@ export function observation(
     qualified,
   };
 }
-export function metricAvailability(
-  objects: ContentObject[],
-  season: number,
-): string[] {
+export function metricAvailability(objects: ContentObject[], season: number): string[] {
   const available = new Set<string>();
   for (const object of objects) {
     if (object.data.kind !== "totals") continue;
@@ -600,11 +551,7 @@ export const estimate = v.object({
 export const refreshResult = v.object({
   season: v.number(),
   generation: v.union(v.id("footballGenerations"), v.null()),
-  outcome: v.union(
-    v.literal("noop"),
-    v.literal("planned"),
-    v.literal("published"),
-  ),
+  outcome: v.union(v.literal("noop"), v.literal("planned"), v.literal("published")),
   fingerprint: v.string(),
   estimate,
   admitted: v.boolean(),
@@ -625,10 +572,7 @@ export function retainPlays(season: number, policy: Retention): boolean {
     policy.completedSeasons < 0
   )
     throw new Error("INVALID_RETENTION");
-  return (
-    season <= policy.currentSeason &&
-    season >= policy.currentSeason - policy.completedSeasons
-  );
+  return season <= policy.currentSeason && season >= policy.currentSeason - policy.completedSeasons;
 }
 export function defaultRetention(now = new Date()): Retention {
   const currentSeason = now.getUTCFullYear() - (now.getUTCMonth() < 2 ? 1 : 0);

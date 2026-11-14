@@ -4,8 +4,7 @@
 export const PLAYER_BLOOM_BITS = 32_768;
 export const PLAYER_BLOOM_HASHES = 4;
 const PREFIX = "b1:";
-const ALPHABET =
-  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 const CELLS = Math.ceil(PLAYER_BLOOM_BITS / 6);
 
 function mix(value: number): number {

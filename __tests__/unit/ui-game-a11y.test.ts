@@ -9,15 +9,11 @@ const image = "https://a.espncdn.com/i/teamlogos/nfl/500/tb.png";
 
 for (const src of [null, image]) {
   test(`default avatar has one accessible image name with src=${src}`, () => {
-    const html = renderToStaticMarkup(
-      h(EntityAvatar, { name: "Test Avatar", src }),
-    );
+    const html = renderToStaticMarkup(h(EntityAvatar, { name: "Test Avatar", src }));
     // The wrapper keeps its name while the image loads or fails.
     expect(html.match(/role="img"/g)).toHaveLength(1);
     expect(html.match(/aria-label="Test Avatar"/g)).toHaveLength(1);
-    const fallback = html.match(
-      /<span\b[^>]*data-slot="avatar-fallback"[^>]*>/,
-    )?.[0];
+    const fallback = html.match(/<span\b[^>]*data-slot="avatar-fallback"[^>]*>/)?.[0];
     expect(fallback).toContain('aria-hidden="true"');
     expect(fallback).not.toContain("aria-label");
     if (src) expect(html).toMatch(/<img\b[^>]*alt=""/);
@@ -74,6 +70,5 @@ test("game roster landmarks include their team and adjacent names are not repeat
     expect(avatar).toContain('aria-hidden="true"');
     expect(avatar).not.toContain("aria-label");
   }
-  for (const [img] of html.matchAll(/<img\b[^>]*>/g))
-    expect(img).toContain('alt=""');
+  for (const [img] of html.matchAll(/<img\b[^>]*>/g)) expect(img).toContain('alt=""');
 });

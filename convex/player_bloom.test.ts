@@ -16,24 +16,13 @@ test("b1 format is fixed, bounded, order-independent and duplicate-independent",
   expect(encoded.startsWith("b1:")).toBe(true);
   // Golden vector pins hashing, bit numbering, alphabet and padding; changing
   // these without a new tag would silently create false negatives on old roots.
-  expect(
-    [...encoded.slice(3)].flatMap((c, i) => (c === "A" ? [] : [[i, c]])),
-  ).toEqual([
+  expect([...encoded.slice(3)].flatMap((c, i) => (c === "A" ? [] : [[i, c]]))).toEqual([
     [874, "C"],
     [2590, "E"],
     [4306, "I"],
     [4619, "E"],
   ]);
-  const ids = [
-    id(1),
-    id(2),
-    "roster-abc",
-    "stats-def",
-    "é😀",
-    "",
-    "\ud800",
-    "\udc00",
-  ];
+  const ids = [id(1), id(2), "roster-abc", "stats-def", "é😀", "", "\ud800", "\udc00"];
   const text = createPlayerBloom(ids);
   expect(createPlayerBloom([...ids].reverse().concat(ids))).toBe(text);
   const contains = parsePlayerBloom(text);
@@ -69,7 +58,5 @@ test("malformed/unknown filters fail closed before any membership answer", () =>
     undefined,
     new Uint8Array(4096),
   ])
-    expect(() => parsePlayerBloom(value as string)).toThrow(
-      "INVALID_PLAYER_BLOOM",
-    );
+    expect(() => parsePlayerBloom(value as string)).toThrow("INVALID_PLAYER_BLOOM");
 });

@@ -2,10 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { hasRemoteMatch } from "next/dist/shared/lib/match-remote-pattern";
 import nextConfig from "../../next.config";
 import { getImgProps } from "next/dist/shared/lib/get-img-props";
-import {
-  imageConfigDefault,
-  prepareImageConfig,
-} from "next/dist/shared/lib/image-config";
+import { imageConfigDefault, prepareImageConfig } from "next/dist/shared/lib/image-config";
 import { EntityAvatar } from "../../src/components/nfl-shared";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -37,8 +34,7 @@ describe("NFL image optimization", () => {
     const { props } = getImgProps(
       { src, alt: "Test", width: 40, height: 40, sizes: "40px", quality: 75 },
       {
-        defaultLoader: ({ src, width, quality }) =>
-          `${src}?w=${width}&q=${quality}`,
+        defaultLoader: ({ src, width, quality }) => `${src}?w=${width}&q=${quality}`,
         imgConf: prepareImageConfig(undefined, {
           ...imageConfigDefault,
           ...nextConfig.images,
@@ -49,13 +45,9 @@ describe("NFL image optimization", () => {
     for (const width of [40, 80, 96, 128, 192, 256])
       expect(props.srcSet).toContain(`w=${width}&q=75`);
     for (const large of [false, true]) {
-      const html = renderToStaticMarkup(
-        h(EntityAvatar, { src, name: "Test", large }),
-      );
+      const html = renderToStaticMarkup(h(EntityAvatar, { src, name: "Test", large }));
       expect(html).toContain('loading="lazy"');
-      expect(html).toContain(
-        large ? "(min-width: 640px) 128px, 96px" : 'sizes="40px"',
-      );
+      expect(html).toContain(large ? "(min-width: 640px) 128px, 96px" : 'sizes="40px"');
       expect(html).toContain(`width="${large ? 128 : 40}"`);
     }
   });
