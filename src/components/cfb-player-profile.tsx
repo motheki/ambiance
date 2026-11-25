@@ -16,7 +16,7 @@ import { PercentileMeters } from "@/components/nfl/percentile";
 import { PercentileRadar } from "@/components/nfl/percentile-radar";
 import { GroupedStatTable, StatLineTables } from "@/components/nfl/stat-table";
 import { recordedColumns, type Lookup, type StatRef } from "@/components/nfl/stat-columns";
-import { CfbEmpty, CfbProvenance } from "@/components/cfb-shared";
+import { CfbEmpty, CfbNote } from "@/components/cfb-shared";
 import { cfbPlayerHref, cfbTeamStyle } from "@/components/cfb-ui";
 import { CfbTeamMark } from "@/components/college/team-mark";
 import {
@@ -207,7 +207,7 @@ export function CfbPlayerProfile({
         meta={`${formatCount(player.games)} of ${formatCount(player.teamGames)} games`}
         info={
           <>
-            Totals from games with an ESPN box-score line, bowls and playoffs included.
+            Totals from games with a box-score line, bowls and playoffs included.
             {showSpider && labels && (
               <>
                 {" "}
@@ -269,7 +269,7 @@ export function CfbPlayerProfile({
         title="Statistics"
         label="Statistics scope"
         keepMounted
-        info="Season totals include bowls and playoffs. Career adds every imported season; seasons that were not imported are missing, not zero."
+        info="Season totals include bowls and playoffs. Career adds every available season; seasons that are not available are missing, not zero."
         infoLabel="About these statistics"
         views={[
           {
@@ -307,7 +307,7 @@ export function CfbPlayerProfile({
           title="Career"
           meta={`${seasons.length} ${seasons.length === 1 ? "season" : "seasons"}`}
           label="Career view"
-          info="Imported seasons only."
+          info="Available seasons only."
           infoLabel="About the career table"
           views={[
             {
@@ -413,10 +413,10 @@ export function CfbPlayerProfile({
 
       {gameLog}
 
-      <CfbProvenance retrievedAt={profile.retrievedAt}>
+      <CfbNote>
         Percentiles compare FBS players in the same position group and season; rate statistics
         require a minimum sample.
-      </CfbProvenance>
+      </CfbNote>
     </div>
   );
 }

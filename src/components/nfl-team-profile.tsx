@@ -339,7 +339,7 @@ export function NflTeamProfile({
           title="Season history"
           meta={`${history.length} ${history.length === 1 ? "season" : "seasons"}`}
           label="History view"
-          info="Seasons with imported games only; this is not a complete franchise history."
+          info="Seasons with recorded games only; this is not a complete franchise history."
           infoLabel="About season history"
           views={[
             {

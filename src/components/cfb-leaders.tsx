@@ -2,7 +2,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { InfoTip } from "@/components/layout/info-tip";
 import { SeasonPicker } from "@/components/season-picker";
 import { LeaderTabs } from "@/components/nfl/leader-tabs";
-import { CfbEmpty, CfbProvenance } from "@/components/cfb-shared";
+import { CfbEmpty } from "@/components/cfb-shared";
 import { BOARD_GRID, CfbLeaderBoard } from "@/components/college/leader-board";
 import type { CfbLeaderCategory, CfbLeaders } from "@/lib/cfb-types";
 
@@ -39,8 +39,8 @@ export function CfbLeadersPage({ leaders }: { leaders: CfbLeaders }) {
           <>
             <span>{season} season · FBS</span>
             <InfoTip label="About the leaders">
-              Every game with an ESPN box score, bowls and playoffs included. GP counts games in
-              which the player has a box-score line. Rate statistics list qualified players only.
+              Every game with a box score, bowls and playoffs included. GP counts games in which the
+              player has a box-score line. Rate statistics list qualified players only.
             </InfoTip>
           </>
         }
@@ -70,7 +70,6 @@ export function CfbLeadersPage({ leaders }: { leaders: CfbLeaders }) {
       ) : (
         <CfbEmpty>No leaders yet. Leaders appear once box scores are recorded.</CfbEmpty>
       )}
-      <CfbProvenance retrievedAt={leaders.retrievedAt} />
     </div>
   );
 }

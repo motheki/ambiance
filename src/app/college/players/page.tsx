@@ -5,7 +5,7 @@ import { BROWSE_PAGE_SIZE, CfbPlayersTable, CfbSearchResults } from "@/component
 import { CfbPlayerFilters } from "@/components/college/player-filters";
 import {
   CfbLoading,
-  CfbProvenance,
+  CfbNote,
   CfbUnavailable,
   param,
   readCfbSeason,
@@ -103,10 +103,10 @@ async function Content({ searchParams }: CfbPageProps) {
           params={{ group, team }}
         />
       ) : null}
-      <CfbProvenance retrievedAt={directory.retrievedAt}>
-        Player statistics are imported for FBS programs from ESPN box scores. GP counts games in
-        which the player has a box-score line.
-      </CfbProvenance>
+      <CfbNote>
+        Player statistics cover FBS programs. GP counts games in which the player has a box-score
+        line.
+      </CfbNote>
     </div>
   );
 }

@@ -119,7 +119,7 @@ const row = (name: string | RegExp) => screen.getAllByRole("row", { name })[0];
 const term = (label: string) =>
   screen.getAllByText(label).find((element) => element.tagName === "DT")!.parentElement!
     .textContent;
-const provenanceText = () => screen.getByTestId("cfb-provenance").textContent ?? "";
+const noteText = () => screen.getByTestId("cfb-note").textContent ?? "";
 
 test("overview: featured games, the poll, leaders and condensed standings", () => {
   render(<CfbLanding overview={overview} scoreboard={scoreboard} leaders={leaders} />);
@@ -150,8 +150,9 @@ test("overview: featured games, the poll, leaders and condensed standings", () =
   expect(screen.getByRole("link", { name: "All teams" }).getAttribute("href")).toBe(
     "/college/teams?season=2025",
   );
-  expect(provenanceText()).toMatch(/Data from ESPN and cfbfastR/);
-  expect(provenanceText()).toMatch(/Retrieved 2026-01-20 12:00 UTC/);
+  // Caveats stay; sources and refresh times live on /sources only.
+  expect(noteText()).toMatch(/Box scores cover/);
+  expect(document.body.textContent).not.toMatch(/ESPN|cfbfastR|Retrieved|2026-01-20/);
 });
 
 test("on a phone the poll keeps four columns; votes and movement join from sm", () => {
@@ -307,7 +308,7 @@ test("roster order follows position groups, then games played", () => {
 test("an FCS team has no roster or team statistics, said in one line each", () => {
   render(<CfbTeamProfile profile={teamProfile("5")} />);
   expect(screen.getByRole("heading", { level: 1, name: "Echo" })).toBeTruthy();
-  expect(screen.getByText("Rosters are imported for FBS programs")).toBeTruthy();
+  expect(screen.getByText("Rosters cover FBS programs")).toBeTruthy();
   expect(screen.getByText("No team box scores recorded")).toBeTruthy();
   // An unlinked lower-division opponent is text, not a broken link.
   const results = within(screen.getByRole("region", { name: "Results" }));
@@ -340,7 +341,8 @@ test("player profile: key stats, percentiles, statistics switch and career", () 
     .map((r) => r.textContent ?? "");
   expect(career.slice(2).map((text) => text.slice(0, 4))).toEqual(["2025", "2024", "Care"]);
   expect(career.at(-1)).toContain("800");
-  expect(provenanceText()).toMatch(/Retrieved/);
+  expect(noteText()).toMatch(/Percentiles compare FBS players/);
+  expect(document.body.textContent).not.toMatch(/ESPN|cfbfastR|Retrieved|imported/);
 });
 
 test("unranked axes keep their value and say why; unknown axes are dashes", () => {
@@ -568,5 +570,5 @@ test("a season that was never imported offers the imported ones", () => {
     />,
   );
   expect(screen.getByText("No 2019 season data")).toBeTruthy();
-  expect(screen.getByText("Choose one of the imported seasons.")).toBeTruthy();
+  expect(screen.getByText("Choose one of the available seasons.")).toBeTruthy();
 });
