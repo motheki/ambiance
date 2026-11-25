@@ -1,287 +1,150 @@
 "use client";
-import { useState } from "react";
-import { IntentLink as Link } from "@/components/intent-link";
-import { ArrowUpRight, CalendarDays, Trophy } from "lucide-react";
+import { useEffect, useId, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { NflGame, NflTeam } from "@/lib/nfl-types";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { FilterSelect, FilterSelectOption } from "@/components/ui/filter-select";
-import { EntityAvatar, NoData } from "@/components/nfl-shared";
-import { gameDate, gameHref, gameWeekLabel, teamName } from "@/components/nfl-ui";
-import { formatNumber as number } from "@/lib/format";
-import { defaultGameWeeks, splitGames } from "@/components/nfl-order";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { NoData } from "@/components/nfl-shared";
+import { defaultGameWeeks } from "@/components/nfl-order";
+import { ScoreTiles } from "@/components/nfl/score-tiles";
+import { cn } from "@/lib/utils";
 
-function GameGroup({
-  title,
-  games,
-  teams,
-  upcoming = false,
-}: {
-  title: string;
-  games: NflGame[];
-  teams: NflTeam[];
-  upcoming?: boolean;
-}) {
-  const [offset, setOffset] = useState(0);
-  const pageSize = 16;
-  const teamById = new Map(teams.map((team) => [team.id, team]));
-  const dates = new Map<string, NflGame[]>();
-  for (const game of games.slice(offset, offset + pageSize)) {
-    const date = game.date.slice(0, 10);
-    const fixtures = dates.get(date) ?? [];
-    fixtures.push(game);
-    dates.set(date, fixtures);
+export type WeekKey = `${string}-${number}`;
+const PHASE_ORDER: Record<string, number> = { PRE: 0, REG: 1, POST: 2 };
+
+/** "Week 11"; preseason and playoff weeks say so, since week numbers restart. */
+export function weekName(type: string, week: number) {
+  if (type === "PRE") return `Preseason ${week}`;
+  if (type === "POST") return `Playoffs ${week}`;
+  return `Week ${week}`;
+}
+
+export function seasonWeeks(games: NflGame[]) {
+  const weeks = new Map<string, { key: string; type: string; week: number; first: string }>();
+  for (const game of games) {
+    const key = `${game.seasonType}-${game.week}`;
+    const entry = weeks.get(key);
+    if (!entry || game.date < entry.first)
+      weeks.set(key, { key, type: game.seasonType, week: game.week, first: game.date });
   }
-  return (
-    <section aria-label={title} className="flex flex-col gap-5">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-xl font-semibold">{title}</h2>
-        <p role="status" className="text-sm text-muted-foreground">
-          {games.length} {games.length === 1 ? "game" : "games"}
-        </p>
-      </div>
-      {[...dates].map(([date, fixtures]) => (
-        <div key={date} className="flex flex-col gap-2">
-          <h3 className="text-sm font-medium text-muted-foreground">{gameDate(date)}</h3>
-          <div className="grid gap-3 lg:grid-cols-2">
-            {fixtures.map((game) => {
-              const status = game.completed ? "Final" : upcoming ? "Scheduled" : "Result pending";
-              const scoreSummary = upcoming
-                ? ""
-                : ` · Away score: ${game.awayScore === null ? "unavailable" : number(game.awayScore)} · Home score: ${game.homeScore === null ? "unavailable" : number(game.homeScore)}`;
-              return (
-                <Link
-                  key={game.id}
-                  href={gameHref(game.id)}
-                  transitionTypes={["nav-forward"]}
-                  aria-label={`${teamName(game.awayTeam, teams)} at ${teamName(game.homeTeam, teams)} · ${status}${scoreSummary} · ${upcoming ? "Game preview" : "Game details"}`}
-                  className="flex flex-col gap-2.5 rounded-xl border bg-card p-3 shadow-elevation-1 transition-colors hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                >
-                  <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                    <span>{gameWeekLabel(game.seasonType, game.week)}</span>
-                    <Badge variant="outline">{status}</Badge>
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    {[
-                      {
-                        id: game.awayTeam,
-                        score: game.awayScore,
-                        opponentScore: game.homeScore,
-                        side: "Away",
-                      },
-                      {
-                        id: game.homeTeam,
-                        score: game.homeScore,
-                        opponentScore: game.awayScore,
-                        side: "Home",
-                      },
-                    ].map(({ id, score, opponentScore, side }) => {
-                      const winner =
-                        game.completed &&
-                        score !== null &&
-                        opponentScore !== null &&
-                        score > opponentScore;
-                      return (
-                        <div key={side} className="flex items-center gap-3">
-                          <EntityAvatar name={teamName(id, teams)} src={teamById.get(id)?.logo} />
-                          <div className="min-w-0 flex-1">
-                            <p className={winner ? "font-semibold" : "font-medium"}>
-                              {teamName(id, teams)}
-                            </p>
-                            <p className="text-xs text-muted-foreground">{side}</p>
-                          </div>
-                          {!upcoming && (
-                            <span
-                              aria-label={`${side} score: ${score === null ? "unavailable" : number(score)}`}
-                              className={`text-xl tabular-nums ${winner ? "font-bold" : "font-medium"}`}
-                            >
-                              {number(score)}
-                            </span>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                  <span className="flex items-center justify-end gap-1 text-xs text-muted-foreground">
-                    {upcoming ? "Game preview" : "Game details"}
-                    <ArrowUpRight aria-hidden="true" className="size-3.5" />
-                  </span>
-                </Link>
-              );
-            })}
-          </div>
-        </div>
-      ))}
-      {games.length > pageSize && (
-        <nav
-          aria-label={`${title} pagination`}
-          className="flex flex-wrap items-center justify-between gap-3"
-        >
-          <p className="text-sm text-muted-foreground">
-            {offset + 1}–{Math.min(offset + pageSize, games.length)} of {games.length}
-          </p>
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              disabled={offset === 0}
-              onClick={() => setOffset((value) => Math.max(0, value - pageSize))}
-            >
-              Previous
-            </Button>
-            <Button
-              variant="outline"
-              disabled={offset + pageSize >= games.length}
-              onClick={() => setOffset((value) => value + pageSize)}
-            >
-              Next
-            </Button>
-          </div>
-        </nav>
-      )}
-    </section>
+  return [...weeks.values()].sort(
+    (a, b) =>
+      (PHASE_ORDER[a.type] ?? 3) - (PHASE_ORDER[b.type] ?? 3) ||
+      a.week - b.week ||
+      a.first.localeCompare(b.first),
   );
 }
 
+/** The week with the latest results, or the next scheduled week before any are played. */
+export function currentWeek(games: NflGame[], asOfDate?: string) {
+  const { scores, schedule } = defaultGameWeeks(games, asOfDate);
+  const pick = scores.week ? scores : schedule;
+  return pick.week ? `${pick.type}-${pick.week}` : "";
+}
+
+function dayLabel(date: string) {
+  const value = new Date(date);
+  return Number.isNaN(value.getTime())
+    ? "Date unavailable"
+    : value.toLocaleDateString("en-US", {
+        weekday: "long",
+        month: "short",
+        day: "numeric",
+        timeZone: "UTC",
+      });
+}
+
+/** One week's scoreboard with a compact week picker; the week is kept in the URL. */
 export function NflGames({
   games,
   teams,
   asOfDate,
+  initialWeek,
 }: {
   games: NflGame[];
   teams: NflTeam[];
   asOfDate?: string;
+  initialWeek?: string;
 }) {
-  const allGroups = splitGames(games, asOfDate);
-  const [view, setView] = useState<"scores" | "schedule">(() =>
-    allGroups.previous.length || allGroups.unresolved.length ? "scores" : "schedule",
+  const id = useId();
+  const weeks = seasonWeeks(games);
+  const fallback = currentWeek(games, asOfDate) || weeks.at(-1)?.key || "";
+  const [selected, setSelected] = useState(
+    initialWeek && weeks.some((week) => week.key === initialWeek) ? initialWeek : fallback,
   );
-  const [selections, setSelections] = useState(() => defaultGameWeeks(games, asOfDate));
-  const { type, week } = selections[view];
-  const [team, setTeam] = useState("");
-  const candidates =
-    view === "schedule" ? allGroups.upcoming : [...allGroups.previous, ...allGroups.unresolved];
-  const weeks = [
-    ...new Map(
-      [...candidates]
-        .sort((a, b) => a.date.localeCompare(b.date))
-        .map((game) => [
-          `${game.seasonType}:${game.week}`,
-          { type: game.seasonType, week: String(game.week) },
-        ]),
-    ),
-  ];
-  const visible = candidates.filter(
-    (game) =>
-      (!week || game.week === Number(week)) &&
-      (!type || game.seasonType === type) &&
-      (!team || game.homeTeam === team || game.awayTeam === team),
-  );
-  const groups = splitGames(visible, asOfDate);
-  const filterKey = `${view}:${type}:${week}:${team}`;
-  const clearFilters = () => {
-    setSelections((previous) => ({
-      ...previous,
-      [view]: { type: "", week: "" },
-    }));
-    setTeam("");
-  };
+  const index = weeks.findIndex((week) => week.key === selected);
+  const week = weeks[index];
+  useEffect(() => {
+    if (!selected) return;
+    const url = new URL(location.href);
+    if (url.searchParams.get("week") === selected) return;
+    url.searchParams.set("week", selected);
+    history.replaceState(history.state, "", `${url.pathname}${url.search}`);
+  }, [selected]);
+  const shown = games
+    .filter((game) => `${game.seasonType}-${game.week}` === selected)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  const days = new Map<string, NflGame[]>();
+  for (const game of shown) {
+    const day = game.date.slice(0, 10);
+    days.set(day, [...(days.get(day) ?? []), game]);
+  }
+  const final = shown.filter((game) => game.completed).length;
+  if (!weeks.length) return <NoData title="No games scheduled" detail="Try another season." />;
   return (
-    <div className="flex flex-col gap-6">
-      <ToggleGroup
-        aria-label="Games view"
-        deselectable={false}
-        variant="outline"
-        value={[view]}
-        onValueChange={(values) => {
-          const next = values[0];
-          if (next === "scores" || next === "schedule") setView(next);
-        }}
-      >
-        <ToggleGroupItem value="scores">
-          <Trophy aria-hidden="true" data-icon="inline-start" />
-          Scores
-        </ToggleGroupItem>
-        <ToggleGroupItem value="schedule">
-          <CalendarDays aria-hidden="true" data-icon="inline-start" />
-          Schedule
-        </ToggleGroupItem>
-      </ToggleGroup>
-      <FieldGroup className="grid gap-3 sm:grid-cols-2">
-        <Field>
-          <FieldLabel htmlFor="game-week">Week</FieldLabel>
-          <FilterSelect
-            id="game-week"
-            value={week ? `${type}:${week}` : ""}
-            onValueChange={(value) => {
-              const selection = weeks.find(([key]) => key === value)?.[1] ?? {
-                type: "",
-                week: "",
-              };
-              setSelections((previous) => ({ ...previous, [view]: selection }));
-            }}
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-1">
+          <Button
+            variant="outline"
+            size="icon-sm"
+            className="size-9"
+            aria-label="Previous week"
+            disabled={index <= 0}
+            onClick={() => setSelected(weeks[index - 1].key)}
           >
-            <FilterSelectOption value="">All weeks</FilterSelectOption>
-            {weeks.map(([key, value]) => (
-              <FilterSelectOption key={key} value={key}>
-                {gameWeekLabel(value.type, Number(value.week))}
+            <ChevronLeft aria-hidden="true" />
+          </Button>
+          <label htmlFor={id} className="sr-only">
+            Week
+          </label>
+          <FilterSelect
+            id={id}
+            value={selected}
+            onValueChange={setSelected}
+            className="min-h-9 w-44 py-1.5"
+          >
+            {weeks.map((item) => (
+              <FilterSelectOption key={item.key} value={item.key}>
+                {weekName(item.type, item.week)}
               </FilterSelectOption>
             ))}
           </FilterSelect>
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="game-team">Team</FieldLabel>
-          <FilterSelect id="game-team" value={team} onValueChange={(value) => setTeam(value)}>
-            <FilterSelectOption value="">All teams</FilterSelectOption>
-            {[...teams]
-              .sort((a, b) => a.name.localeCompare(b.name))
-              .map((value) => (
-                <FilterSelectOption key={value.id} value={value.id}>
-                  {value.name}
-                </FilterSelectOption>
-              ))}
-          </FilterSelect>
-        </Field>
-      </FieldGroup>
-      {groups.upcoming.length > 0 && (
-        <GameGroup
-          key={`upcoming:${filterKey}`}
-          title="Upcoming games"
-          games={groups.upcoming}
-          teams={teams}
-          upcoming
-        />
-      )}
-      {groups.previous.length > 0 && (
-        <GameGroup
-          key={`previous:${filterKey}`}
-          title="Scores"
-          games={groups.previous}
-          teams={teams}
-        />
-      )}
-      {groups.unresolved.length > 0 && (
-        <GameGroup
-          key={`unresolved:${filterKey}`}
-          title="Results unavailable"
-          games={groups.unresolved}
-          teams={teams}
-        />
-      )}
-      {visible.length === 0 && (
-        <div className="flex flex-col items-center gap-3">
-          <NoData
-            title={view === "scores" ? "No scores found" : "No upcoming games found"}
-            detail="Try another week, team, or season. Results appear after the daily refresh."
-          />
-          {(week || team) && (
-            <Button variant="outline" onClick={clearFilters}>
-              Show all {view === "scores" ? "scores" : "upcoming games"}
-            </Button>
-          )}
+          <Button
+            variant="outline"
+            size="icon-sm"
+            className="size-9"
+            aria-label="Next week"
+            disabled={index < 0 || index >= weeks.length - 1}
+            onClick={() => setSelected(weeks[index + 1].key)}
+          >
+            <ChevronRight aria-hidden="true" />
+          </Button>
         </div>
-      )}
+        {week && (
+          <p role="status" className="text-xs text-muted-foreground tabular-nums">
+            {shown.length} {shown.length === 1 ? "game" : "games"}
+            {final ? ` · ${final} final` : ""}
+          </p>
+        )}
+      </div>
+      {[...days].map(([day, fixtures]) => (
+        <section key={day} aria-label={dayLabel(day)} className="flex flex-col gap-2">
+          <h2 className={cn("text-xs font-semibold text-muted-foreground")}>{dayLabel(day)}</h2>
+          <ScoreTiles games={fixtures} teams={teams} detail="time" />
+        </section>
+      ))}
+      {!shown.length && <NoData title="No games this week" detail="Choose another week." />}
     </div>
   );
 }

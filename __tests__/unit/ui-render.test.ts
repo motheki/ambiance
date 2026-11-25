@@ -1,62 +1,44 @@
 import { describe, expect, test } from "bun:test";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import NflTrendChart from "../../src/components/nfl-trend-chart";
-import ComparisonChart from "../../src/components/nfl-comparison-chart";
-import { NflTrends } from "../../src/components/nfl-trends";
-import { GameComparison } from "../../src/components/nfl-game-comparison";
-import { Metrics, CoverageNote } from "../../src/components/nfl-shared";
-import { careerSeries, playerGameSeries } from "../../src/components/nfl-series";
-import { playerProfile, gameProfile, games, metric } from "../fixtures/ui/football";
+import NflBarChart from "../../src/components/nfl/nfl-bar-chart";
+import { MetricChart } from "../../src/components/nfl/metric-chart";
+import { Metrics } from "../../src/components/nfl-shared";
+import {
+  STAT_CATEGORIES,
+  metricLookup,
+  passerRating,
+  playerLookup,
+} from "../../src/components/nfl/stat-columns";
+import { statCell, StatLineTables } from "../../src/components/nfl/stat-table";
+import { player, metric } from "../fixtures/ui/football";
 
 // Responsive Recharts SVG layout requires a browser. These SSR tests exercise
-// actual component composition; ui.spec.ts verifies six hydrated chart surfaces.
+// actual component composition; the browser pass verifies hydrated charts.
 describe("actual chart components render safe semantic HTML", () => {
-  test("line and comparison wrappers expose accessible names and semantic colors", () => {
-    const line = renderToStaticMarkup(
-      h(NflTrendChart, {
+  test("the bar chart exposes an accessible name and the clamped team accent", () => {
+    const bar = renderToStaticMarkup(
+      h(NflBarChart, {
         points: [{ label: "W1", value: 0 }],
         label: "Test passing yards",
+        kind: "count",
       }),
     );
-    expect(line).toContain('role="group"');
-    expect(line).toContain('aria-label="Test passing yards line chart"');
-    expect(line).toContain("--color-value: var(--team-chart)");
-    const bar = renderToStaticMarkup(
-      h(ComparisonChart, {
-        rows: [{ label: "TEST", value: 0, color: "var(--home-chart)" }],
-        label: "Test comparison",
-      }),
-    );
-    expect(bar).toContain('aria-label="Test comparison team comparison"');
-    expect(bar).toContain('data-slot="chart"');
+    expect(bar).toContain('role="group"');
+    expect(bar).toContain('aria-label="Test passing yards bar chart"');
+    expect(bar).toContain("--color-value: var(--team-chart, var(--chart-1))");
   });
-  test("missing-only trend and comparison render empty state, not charts", () => {
-    const trend = renderToStaticMarkup(
-      h(NflTrends, {
-        title: "Missing",
-        description: "Test only",
+  test("missing-only series render an empty state, not a chart", () => {
+    const html = renderToStaticMarkup(
+      h(MetricChart, {
+        label: "Career",
         series: [
-          {
-            key: "yards",
-            label: "Yards",
-            points: [{ label: "2026", value: null }],
-          },
+          { key: "yards", label: "Yards", kind: "count", points: [{ label: "2026", value: null }] },
         ],
       }),
     );
-    expect(trend).toContain("Trend not available");
-    expect(trend).not.toContain('data-slot="chart"');
-    const comparison = renderToStaticMarkup(
-      h(GameComparison, {
-        profile: {
-          ...gameProfile,
-          teamStats: [{ teamId: "991", metrics: [metric("yards", null)] }],
-        },
-      }),
-    );
-    expect(comparison).toContain("Team comparison unavailable");
-    expect(comparison).not.toContain('data-slot="chart"');
+    expect(html).toContain("No values to chart");
+    expect(html).not.toContain('data-slot="chart"');
   });
   test("metric labels distinguish identical abbreviations and preserve team categories", () => {
     const html = renderToStaticMarkup(
@@ -93,32 +75,64 @@ describe("actual chart components render safe semantic HTML", () => {
     expect(html).toMatch(/>0</);
     expect(html).toMatch(/>-5</);
     expect(html).toContain("—");
-    expect(renderToStaticMarkup(h(CoverageNote, { coverage: [] }))).toContain("Partial coverage");
   });
 });
 
-describe("synthetic series numerical integrity", () => {
-  test("sorting is nonmutating and PRE/POST appearances never masquerade as REG career totals", () => {
-    const before = JSON.stringify(playerProfile);
-    const season = playerGameSeries(playerProfile)[0];
-    expect(season.points.map((p) => p.value)).toEqual([100, 0, null, 300, 40, -5, 90]);
-    expect(careerSeries(playerProfile.seasonStats)[0].points).toEqual([
-      { label: "2024", value: null },
-      { label: "2025", value: 0 },
-      { label: "2026", value: 335 },
+describe("statistic columns", () => {
+  test("totals prefer published values and never fill gaps with zero", () => {
+    const get = metricLookup([
+      metric("passingYards", 0, "passing"),
+      metric("passingYards", 900, "pfr_passing"),
+      metric("sacks", null, "defensive"),
+      metric("sacks", 2.5, "defensive"),
     ]);
-    const reg = playerProfile.gameStats
-      .filter((row) => games.find((g) => g.id === row.gameId)?.seasonType === "REG")
-      .reduce((sum, row) => sum + (row.metrics[0].value ?? 0), 0);
-    expect(reg).toBe(335);
-    expect(playerProfile.careerMetrics[0].value).toBe(reg);
-    expect(JSON.stringify(playerProfile)).toBe(before);
+    expect(get("passingYards")).toBe(0);
+    expect(get("sacks")).toBe(2.5);
+    expect(get("missing")).toBeNull();
+    const sacks = STAT_CATEGORIES.defense.columns.find((column) => column.id === "sk")!;
+    expect(statCell(sacks, get)).toBe("2.5");
+    const att = STAT_CATEGORIES.passing.columns.find((column) => column.id === "avg")!;
+    // A rate with no attempts is unavailable, not zero.
+    expect(statCell(att, get)).toBe("—");
   });
-  test("fractional and negative observations survive without rounding or filling gaps", () => {
-    const profile = {
-      ...playerProfile,
-      gameStats: [{ ...playerProfile.gameStats[0], metrics: [metric("yards", -0.125)] }],
-    };
-    expect(playerGameSeries(profile)[0].points[0].value).toBe(-0.125);
+  test("rates and ratings use one decimal; percentages carry a sign", () => {
+    const get = metricLookup([
+      metric("completions", 282, "passing"),
+      metric("passingAttempts", 380, "passing"),
+      metric("passingYards", 3095, "passing"),
+      metric("passingTouchdowns", 29, "passing"),
+      metric("interceptions", 6, "passing"),
+    ]);
+    const column = (id: string) => STAT_CATEGORIES.passing.columns.find((c) => c.id === id)!;
+    expect(statCell(column("pct"), get)).toBe("74.2%");
+    expect(statCell(column("avg"), get)).toBe("8.1");
+    expect(statCell(column("yds"), get)).toBe("3,095");
+    expect(statCell(column("rtg"), get)).toBe("116.7");
+    expect(passerRating(1, 0, 0, 0, 0)).toBeNull();
+    expect(passerRating(282, 380, 3095, 29, null)).toBeNull();
+    // Per game turns totals into one-decimal averages and leaves rates alone.
+    expect(statCell(column("yds"), get, 10)).toBe("309.5");
+    expect(statCell(column("pct"), get, 10)).toBe("74.2%");
+    expect(statCell(column("yds"), get, 0)).toBe("—");
+  });
+  test("season projections fall back to their own fields", () => {
+    const get = playerLookup({ ...player, summaryMetrics: [] });
+    expect(get("passingYards")).toBe(335);
+    expect(get("passingTds")).toBe(0);
+    expect(get("interceptions")).toBeNull();
+  });
+  test("stat line tables name each category and expand abbreviations", () => {
+    const html = renderToStaticMarkup(
+      h(StatLineTables, {
+        categories: [STAT_CATEGORIES.rushing],
+        label: "Test season",
+        lines: [
+          { key: "s", label: "2026", get: metricLookup([metric("rushingYards", -5, "rushing")]) },
+        ],
+      }),
+    );
+    expect(html).toContain('aria-label="Rushing, Test season"');
+    expect(html).toContain('<abbr title="Yards per carry"');
+    expect(html).toContain(">-5<");
   });
 });

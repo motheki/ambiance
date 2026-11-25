@@ -6,13 +6,15 @@ import {
   number,
   seasonValue,
   validId,
-  hasChartData,
   gameStatus,
   imageUrl,
 } from "../../src/components/nfl-ui";
-import { careerSeries, metricSeries, playerGameSeries } from "../../src/components/nfl-series";
+import { hasValues } from "../../src/components/nfl/metric-chart";
+import { standings, divisions } from "../../src/components/nfl/standings";
+import { teamGame } from "../../src/components/nfl/game-bits";
+import { seasonWeeks, currentWeek } from "../../src/components/nfl-games";
 import { searchUrl } from "../../src/components/use-nfl-search";
-import type { NflPlayer, NflGame, PlayerProfile } from "../../src/lib/nfl-types";
+import type { NflGame, NflTeam } from "../../src/lib/nfl-types";
 const file = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 describe("UI data safety", () => {
   test("missing, nonfinite and zero values remain distinct", () => {
@@ -85,68 +87,81 @@ describe("bounded search", () => {
 });
 describe("chart integrity", () => {
   test("missing data does not render a chart but observed zero does", () => {
-    expect(hasChartData([{ label: "2026", value: null }])).toBe(false);
-    expect(hasChartData([{ label: "2026", value: 0 }])).toBe(true);
+    expect(hasValues([{ label: "2026", value: null }])).toBe(false);
+    expect(hasValues([{ label: "2026", value: 0 }])).toBe(true);
   });
-  test("career is chronological and preserves nulls", () => {
+  test("charts are lazy, accessible and only mount on request", () => {
+    expect(file("src/components/nfl/metric-chart.tsx")).toContain("dynamic(");
+    expect(file("src/components/nfl/nfl-bar-chart.tsx")).toContain("accessibilityLayer");
+    expect(file("src/components/nfl/percentile-radar.tsx")).toContain("dynamic(");
+    // Only the chosen view is mounted, so a chart never loads behind a table.
+    expect(file("src/components/nfl/switch-panel.tsx")).toContain(": view?.content");
+  });
+});
+describe("standings and results", () => {
+  const team = (id: string, division: string): NflTeam => ({
+    id,
+    name: `Club ${id}`,
+    conference: division.slice(0, 3),
+    division,
+    logo: null,
+  });
+  const game = (
+    id: string,
+    away: string,
+    home: string,
+    awayScore: number | null,
+    homeScore: number | null,
+    extra: Partial<NflGame> = {},
+  ): NflGame => ({
+    id,
+    season: 2026,
+    week: 1,
+    seasonType: "REG",
+    date: `2026-09-${id.padStart(2, "0")}T17:00:00Z`,
+    awayTeam: away,
+    homeTeam: home,
+    awayScore,
+    homeScore,
+    completed: true,
+    ...extra,
+  });
+  test("records count completed regular-season games only, with ties and division games", () => {
+    const teams = [team("1", "AFC East"), team("2", "AFC East"), team("3", "NFC West")];
+    const rows = standings(teams, [
+      game("1", "1", "2", 20, 17),
+      game("2", "2", "1", 10, 10),
+      game("3", "3", "1", 30, 3),
+      game("4", "1", "3", 7, 0, { seasonType: "PRE" }),
+      game("5", "1", "3", null, null, { completed: false }),
+      game("6", "2", "3", 21, null),
+    ]);
+    const first = rows.get("1")!;
+    expect(first.overall).toEqual({ w: 1, l: 1, t: 1 });
+    expect(first.division).toEqual({ w: 1, l: 0, t: 1 });
+    expect(first.home).toEqual({ w: 0, l: 1, t: 1 });
+    expect(first.pointsFor).toBe(33);
+    expect(first.recent).toEqual(["L", "T", "W"]);
+    const order = divisions([...rows.values()]);
+    expect(order.map((table) => table.division)).toEqual(["AFC East", "NFC West"]);
+    expect(order[0].teams.map((row) => row.team.id)).toEqual(["1", "2"]);
+    expect(rows.get("2")!.rank).toBe(2);
+  });
+  test("an unscored or incomplete game has no outcome", () => {
+    expect(teamGame(game("1", "1", "2", 20, 17), "1").outcome).toBe("W");
+    expect(teamGame(game("1", "1", "2", 20, 17), "2").outcome).toBe("L");
+    expect(teamGame(game("1", "1", "2", 7, 7), "2").outcome).toBe("T");
+    expect(teamGame(game("1", "1", "2", 7, 0, { completed: false }), "1").outcome).toBeNull();
+    expect(teamGame(game("1", "1", "2", null, 0), "1").outcome).toBeNull();
+  });
+  test("weeks keep preseason, regular season and playoffs apart and in order", () => {
     const rows = [
-      { season: 2026, passingYards: null },
-      { season: 2025, passingYards: 0 },
-    ] as NflPlayer[];
-    expect(careerSeries(rows)[0].points).toEqual([
-      { label: "2025", value: 0 },
-      { label: "2026", value: null },
-    ]);
-    expect(rows[0].season).toBe(2026);
-  });
-  test("metric categories cannot silently collide or fill missing values", () => {
-    const metric = {
-      category: "passing",
-      key: "yards",
-      label: "Yards",
-      value: 12,
-      displayValue: "12",
-    };
-    const result = metricSeries([
-      { label: "W1", metrics: [metric] },
-      { label: "W2", metrics: [{ ...metric, category: "rushing", value: 0 }] },
-    ]);
-    expect(result).toHaveLength(2);
-    expect(result[0].points[1].value).toBeNull();
-    expect(result[1].points[1].value).toBe(0);
-  });
-  test("the season game log keeps every appearance and its season type label", () => {
-    const games = Array.from({ length: 8 }, (_, i) => ({
-      id: String(i),
-      week: i + 1,
-      seasonType: i === 7 ? "POST" : "REG",
-    }));
-    const profile = {
-      games,
-      gameStats: games.map((g, i) => ({
-        gameId: g.id,
-        date: `2026-10-${10 + i}`,
-        metrics: [
-          {
-            category: "passing",
-            key: "yards",
-            label: "Yards",
-            value: i,
-            displayValue: null,
-          },
-        ],
-      })),
-    } as PlayerProfile;
-    const result = playerGameSeries(profile);
-    expect(result[0].points).toHaveLength(games.length);
-    expect(result[0].points.at(-1)!.label).toBe("POST W8");
-  });
-  test("charts are lazy, accessible and do not interpolate gaps", () => {
-    expect(file("src/components/nfl-trends.tsx")).toContain("dynamic(");
-    expect(file("src/components/nfl-trends.tsx")).toContain("hasChartData");
-    expect(file("src/components/nfl-trend-chart.tsx")).toContain("accessibilityLayer");
-    expect(file("src/components/nfl-trend-chart.tsx")).toContain("connectNulls={false}");
-    expect(file("src/components/nfl-trends.tsx")).toContain("View chart data");
+      game("3", "1", "2", null, null, { seasonType: "POST", week: 1, completed: false }),
+      game("1", "1", "2", 3, 0, { seasonType: "PRE", week: 1 }),
+      game("2", "1", "2", 3, 0, { seasonType: "REG", week: 1 }),
+    ];
+    expect(seasonWeeks(rows).map((week) => week.key)).toEqual(["PRE-1", "REG-1", "POST-1"]);
+    expect(currentWeek(rows, "2026-09-02")).toBe("REG-1");
   });
 });
 test("every data route retains a Suspense shell", () => {
