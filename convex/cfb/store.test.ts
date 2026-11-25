@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { convexTest } from "convex-test";
 import schema from "../schema";
 import { api, internal } from "../_generated/api";
+import type { Id } from "../_generated/dataModel";
 import { cfbFixture, rankingsPage, schedule } from "../../__tests__/fixtures/cfb-season";
 import { aggregatePlayerBox, modelPoll, modelSeason, type SeasonModel } from "./model";
 import { measure, publishModel, PLAYER_BATCH, TEAM_BATCH } from "./publish";
@@ -304,6 +305,77 @@ describe("publication", () => {
     expect(await t.query(internal.cfb.store.tracked, {})).toBe(false);
     await publishModel(ctx(t), season(), false);
     expect(await t.query(internal.cfb.store.tracked, {})).toBe(true);
+  });
+});
+
+describe("box scores", () => {
+  test("rest packed and read back as the modeled box score", async () => {
+    const t = makeTest();
+    const model = season();
+    await publishModel(ctx(t), model, false);
+    const stored = await t.run((db) => db.db.query("cfbGameBoxes").collect());
+    expect(stored).toHaveLength(model.boxes.length);
+    for (const doc of stored) {
+      expect(doc.packed).toBeInstanceOf(ArrayBuffer);
+      const { gameId, ...sides } = model.boxes.find((box) => box.gameId === doc.gameId)!;
+      expect(doc.packed.byteLength).toBeLessThan(JSON.stringify(sides).length);
+      expect((await t.query(api.cfb.game, { id: gameId }))!.box).toEqual(sides);
+    }
+  });
+});
+
+describe("source record", () => {
+  const recorded = {
+    model: 2,
+    assets: [{ url: "https://github.com/o/r/releases/download/t/a.parquet", etag: '"a1"' }],
+    poll: "digest",
+  };
+
+  test("is kept for the generation it describes and confirms a check without a download", async () => {
+    const t = makeTest();
+    const first = await publishModel(ctx(t), season(), false);
+    const generation = first.generation as Id<"cfbGenerations">;
+    expect(await t.query(internal.cfb.store.source, { season: 2025 })).toBeNull();
+    await t.mutation(internal.cfb.store.recordSource, {
+      season: 2025,
+      generation,
+      source: recorded,
+    });
+    expect(await t.query(internal.cfb.store.source, { season: 2025 })).toEqual({
+      ...recorded,
+      generation,
+    });
+    const published = (await t.query(api.cfb.overview, {}))!.retrievedAt;
+    vi.setSystemTime(new Date("2026-01-21T12:00:00Z"));
+    expect(await t.mutation(internal.cfb.store.confirm, { season: 2025, generation })).toBe(true);
+    const checked = (await t.query(api.cfb.overview, {}))!.retrievedAt;
+    expect(Math.abs(checked - (published + 86_400_000))).toBeLessThan(1000);
+    // An acquisition that cannot be compared forgets the record.
+    await t.mutation(internal.cfb.store.recordSource, { season: 2025, generation, source: null });
+    expect(await t.query(internal.cfb.store.source, { season: 2025 })).toBeNull();
+  });
+
+  test("never outlives its generation", async () => {
+    const t = makeTest();
+    const first = await publishModel(ctx(t), season(), false);
+    const generation = first.generation as Id<"cfbGenerations">;
+    await t.mutation(internal.cfb.store.recordSource, {
+      season: 2025,
+      generation,
+      source: recorded,
+    });
+    const second = await publishModel(ctx(t), updated(), false);
+    expect(second.outcome).toBe("published");
+    // The season moved on: the old record no longer answers, and a late check
+    // or record for the old generation changes nothing.
+    expect(await t.query(internal.cfb.store.source, { season: 2025 })).toBeNull();
+    expect(await t.mutation(internal.cfb.store.confirm, { season: 2025, generation })).toBe(false);
+    await t.mutation(internal.cfb.store.recordSource, {
+      season: 2025,
+      generation,
+      source: recorded,
+    });
+    expect(await t.query(internal.cfb.store.source, { season: 2025 })).toBeNull();
   });
 });
 

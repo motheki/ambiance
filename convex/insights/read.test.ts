@@ -2,10 +2,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { convexTest } from "convex-test";
 import schema from "../schema";
-import { api } from "../_generated/api";
+import { api, internal } from "../_generated/api";
 import { cfbFixture, rankingsPage } from "../../__tests__/fixtures/cfb-season";
 import { modelPoll, modelSeason } from "../cfb/model";
 import { publishModel } from "../cfb/publish";
+import { packJson } from "../pack";
 import { REFRESH_PENDING_MS } from "./read";
 
 const modules = import.meta.glob([
@@ -46,7 +47,7 @@ function store(
       league: "cfb",
       gameId: GAME.id,
       espnId: GAME.id,
-      data,
+      packed: packJson(data),
       ...fields,
     }),
   );
@@ -91,6 +92,23 @@ describe("insights read path", () => {
     });
     await t.mutation(api.insights.read.refresh, GAME);
     expect(await scheduled(t)).toHaveLength(0);
+  });
+
+  test("a saved insight rests packed; nothing found is stored as null", async () => {
+    const t = makeTest();
+    await publish(t);
+    const saved = { league: "cfb" as const, gameId: GAME.id, espnId: GAME.id, final: true };
+    await t.mutation(internal.insights.store.save, { ...saved, data });
+    let doc = (await t.run((ctx) => ctx.db.query("gameInsights").unique()))!;
+    expect(doc.packed).toBeInstanceOf(ArrayBuffer);
+    expect((await t.query(api.insights.read.game, GAME))!.stored!.data).toEqual(data);
+    expect(
+      await t.query(internal.insights.store.cached, { league: "cfb", gameId: GAME.id }),
+    ).toMatchObject({ espnId: GAME.id, final: true, data });
+    await t.mutation(internal.insights.store.save, { ...saved, data: null });
+    doc = (await t.run((ctx) => ctx.db.query("gameInsights").unique()))!;
+    expect(doc.packed).toBeNull();
+    expect((await t.query(api.insights.read.game, GAME))!.stored!.data).toBeNull();
   });
 
   test("a stale game queues one background read until it lands or lapses", async () => {

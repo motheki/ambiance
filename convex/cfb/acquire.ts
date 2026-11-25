@@ -154,7 +154,7 @@ const rows = async (loader: string, season: number, columns: string[]) =>
 /** The AP Top 25: the final poll when the season has one, otherwise the latest
  * weekly poll — but only for the season in progress, because ESPN answers an
  * unqualified request for a past season with an arbitrary mid-season week. */
-async function acquirePoll(season: number, now: Date): Promise<CfbPoll | null> {
+export async function acquirePoll(season: number, now: Date): Promise<CfbPoll | null> {
   const read = async (params: Record<string, number>) => {
     try {
       const page = (await (

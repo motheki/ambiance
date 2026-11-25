@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as cadence from "../cadence.js";
 import type * as cfb from "../cfb.js";
 import type * as cfb_acquire from "../cfb/acquire.js";
 import type * as cfb_ingest from "../cfb/ingest.js";
@@ -42,6 +43,7 @@ import type * as nflverse_refresh_runner from "../nflverse/refresh_runner.js";
 import type * as nflverse_source from "../nflverse/source.js";
 import type * as nflverse_source_revision from "../nflverse/source_revision.js";
 import type * as nflverse_storage from "../nflverse/storage.js";
+import type * as pack from "../pack.js";
 import type * as player_bloom from "../player_bloom.js";
 import type * as questions from "../questions.js";
 import type * as read from "../read.js";
@@ -60,6 +62,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  cadence: typeof cadence;
   cfb: typeof cfb;
   "cfb/acquire": typeof cfb_acquire;
   "cfb/ingest": typeof cfb_ingest;
@@ -94,6 +97,7 @@ declare const fullApi: ApiFromModules<{
   "nflverse/source": typeof nflverse_source;
   "nflverse/source_revision": typeof nflverse_source_revision;
   "nflverse/storage": typeof nflverse_storage;
+  pack: typeof pack;
   player_bloom: typeof player_bloom;
   questions: typeof questions;
   read: typeof read;
