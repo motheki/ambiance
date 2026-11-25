@@ -155,6 +155,11 @@ export const publish = internalMutation({
       finishedAt: now,
       bytes: target.bytes + bytes,
     });
+    // Derived, rebuildable views (typeahead index) follow the publication.
+    await ctx.scheduler.runAfter(0, internal.search.sync.syncSeason, {
+      league: "college",
+      season,
+    });
     const current = await ctx.db
       .query("cfbSeasons")
       .withIndex("by_season", (q) => q.eq("season", season))

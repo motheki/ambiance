@@ -4,6 +4,7 @@ import * as n from "./native";
 import * as c from "./compact";
 import { inertReceipt, maintenance } from "./nflverse/bootstrap_proof";
 import { cfbTables } from "./cfb/schema";
+import { searchTables } from "./search/schema";
 import {
   sourceCheckpoint,
   sourceRevision,
@@ -14,6 +15,7 @@ import {
 // rows in the approved migration target; never reinterpret an old generation.
 export default defineSchema({
   ...cfbTables,
+  ...searchTables,
   footballSeasons: defineTable({
     season: v.number(),
     active: v.union(v.id("footballGenerations"), v.null()),

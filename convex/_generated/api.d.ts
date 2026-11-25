@@ -39,6 +39,9 @@ import type * as read from "../read.js";
 import type * as sdv_client from "../sdv/client.js";
 import type * as sdv_espn from "../sdv/espn.js";
 import type * as sdv_espn_rows from "../sdv/espn_rows.js";
+import type * as search from "../search.js";
+import type * as search_model from "../search/model.js";
+import type * as search_sync from "../search/sync.js";
 import type * as validators from "../validators.js";
 
 import type {
@@ -79,6 +82,9 @@ declare const fullApi: ApiFromModules<{
   "sdv/client": typeof sdv_client;
   "sdv/espn": typeof sdv_espn;
   "sdv/espn_rows": typeof sdv_espn_rows;
+  search: typeof search;
+  "search/model": typeof search_model;
+  "search/sync": typeof search_sync;
   validators: typeof validators;
 }>;
 

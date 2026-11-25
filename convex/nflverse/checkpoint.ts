@@ -171,6 +171,11 @@ export const activate = internalMutation({
         source: run.pendingSource,
       },
     });
+    // Derived, rebuildable views (typeahead index) follow the publication.
+    await ctx.scheduler.runAfter(0, internal.search.sync.syncSeason, {
+      league: "nfl",
+      season: run.season,
+    });
     return null;
   },
 });
