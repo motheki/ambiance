@@ -3,8 +3,7 @@ import { notFound } from "next/navigation";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageSkeleton } from "@/components/layout/page-skeleton";
-import { InfoTip } from "@/components/layout/info-tip";
-import { cfbSeasonValue, retrievedText } from "@/components/cfb-ui";
+import { cfbSeasonValue } from "@/components/cfb-ui";
 
 export type CfbPageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -52,32 +51,11 @@ export function CfbEmpty({ children }: { children: ReactNode }) {
   return <p className="py-6 text-center text-sm text-muted-foreground">{children}</p>;
 }
 
-/**
- * Where a college page's numbers came from, as one quiet line: the source and
- * retrieval time, with page-specific caveats behind the info button.
- */
-export function CfbProvenance({
-  retrievedAt,
-  children,
-}: {
-  retrievedAt: number;
-  children?: ReactNode;
-}) {
+/** A page's caveats as one quiet line. Sources are credited on /sources only. */
+export function CfbNote({ children }: { children: ReactNode }) {
   return (
-    <p
-      data-testid="cfb-provenance"
-      className="flex flex-wrap items-center gap-x-1 text-xs text-muted-foreground"
-    >
-      <span>
-        Data from ESPN and cfbfastR · Retrieved{" "}
-        <time dateTime={new Date(retrievedAt).toISOString()}>{retrievedText(retrievedAt)}</time>
-      </span>
-      <InfoTip label="About this data">
-        <span className="flex flex-col gap-2">
-          {children && <span>{children}</span>}
-          <span>A dash means unavailable, not zero.</span>
-        </span>
-      </InfoTip>
+    <p data-testid="cfb-note" className="text-xs text-muted-foreground">
+      {children}
     </p>
   );
 }

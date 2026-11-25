@@ -64,10 +64,6 @@ export function cfbTeamStyle(
       } as CSSProperties)
     : {};
 }
-/** Locale-independent UTC timestamp, e.g. "2026-11-24 11:30 UTC". */
-export function retrievedText(retrievedAt: number): string {
-  return `${new Date(retrievedAt).toISOString().slice(0, 16).replace("T", " ")} UTC`;
-}
 /** "Week 13"; the postseason says so, since its week numbers restart. */
 export function cfbWeekName(seasonType: "regular" | "postseason", week: number): string {
   if (seasonType === "postseason") return week > 1 ? `Postseason ${week}` : "Postseason";

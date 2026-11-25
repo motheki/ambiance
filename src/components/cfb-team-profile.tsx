@@ -30,7 +30,7 @@ import {
   type StatCategory,
   type StatColumn,
 } from "@/components/nfl/stat-columns";
-import { CfbEmpty, CfbProvenance } from "@/components/cfb-shared";
+import { CfbEmpty, CfbNote } from "@/components/cfb-shared";
 import {
   cfbGameHref,
   cfbPlayerHref,
@@ -453,7 +453,7 @@ export function CfbTeamProfile({
           meta={team.totals ? `${team.totals.games} of ${team.games} games` : undefined}
           label="Statistics scale"
           keepMounted
-          info="From ESPN team box scores, which some games lack; per-game values divide by the games that have one."
+          info="From team box scores, which some games lack; per-game values divide by the games that have one."
           infoLabel="About team statistics"
           views={
             totals && team.totals
@@ -512,14 +512,14 @@ export function CfbTeamProfile({
         id="roster"
         title="Roster"
         meta={`${profile.roster.length} players`}
-        info="Totals from games with an ESPN box score; GP counts games with a box-score line."
+        info="Totals from games with a box score; GP counts games with a box-score line."
         infoLabel="About roster statistics"
       >
         {profile.roster.length ? (
           <Roster roster={profile.roster} season={season} teamName={team.name} />
         ) : (
           <CfbEmpty>
-            {fbs ? "No roster published for this season" : "Rosters are imported for FBS programs"}
+            {fbs ? "No roster published for this season" : "Rosters cover FBS programs"}
           </CfbEmpty>
         )}
       </Panel>
@@ -530,7 +530,7 @@ export function CfbTeamProfile({
           title="Season history"
           meta={`${history.length} ${history.length === 1 ? "season" : "seasons"}`}
           label="History view"
-          info="Imported seasons only; this is not a complete program history."
+          info="Available seasons only; this is not a complete program history."
           infoLabel="About season history"
           views={[
             {
@@ -661,9 +661,9 @@ export function CfbTeamProfile({
           ]}
         />
       )}
-      <CfbProvenance retrievedAt={profile.retrievedAt}>
+      <CfbNote>
         Player box scores cover {team.boxScoreGames} of {team.games} completed games.
-      </CfbProvenance>
+      </CfbNote>
     </div>
   );
 }

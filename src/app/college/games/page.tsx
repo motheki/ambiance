@@ -4,7 +4,6 @@ import { CfbNoSeason } from "@/components/cfb-empty";
 import {
   CfbEmpty,
   CfbLoading,
-  CfbProvenance,
   CfbUnavailable,
   param,
   readCfbSeason,
@@ -70,8 +69,8 @@ async function Content({ searchParams }: CfbPageProps) {
           <>
             <span>{board.season} season</span>
             <InfoTip label="About scores">
-              Updated daily; scores are not live. Dates and kickoff times in UTC. FBS shows every
-              game with an FBS team, FCS every game with an FCS team.
+              Scores are not live. Dates and kickoff times in UTC. FBS shows every game with an FBS
+              team, FCS every game with an FCS team.
             </InfoTip>
           </>
         }
@@ -101,7 +100,6 @@ async function Content({ searchParams }: CfbPageProps) {
         </section>
       ))}
       {!board.games.length && <CfbEmpty>No games this week. Choose another week.</CfbEmpty>}
-      <CfbProvenance retrievedAt={board.retrievedAt} />
     </div>
   );
 }
