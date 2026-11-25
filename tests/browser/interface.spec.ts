@@ -73,8 +73,8 @@ for (const colorScheme of ["light", "dark"] as const) {
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
       .toBe(true);
-    const searchBox = await page.getByRole("searchbox", { name: "Search players" }).boundingBox();
-    expect(searchBox!.y).toBeLessThan(844);
+    const positionBox = await position.boundingBox();
+    expect(positionBox!.y).toBeLessThan(844);
     // Brand row plus the section tabs stay within ~100px on a phone.
     expect(
       await page.locator("[data-site-header]").evaluate((el) => el.getBoundingClientRect().height),
