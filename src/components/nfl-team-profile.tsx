@@ -5,6 +5,7 @@ import { orderMetrics, orderPlayers } from "@/components/nfl-order";
 import type { NflTeam, TeamProfile } from "@/lib/nfl-types";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import {
+  BoxScoreCoverage,
   EntityAvatar,
   Metrics,
   PlayerTable,
@@ -66,6 +67,7 @@ export function NflTeamProfile({
         ]}
       />
       <SeasonFallback value={p.seasonFallback} />
+      <BoxScoreCoverage coverage={p.coverage} />
       <Card id="overview" className="profile-card">
         <CardHeader>
           <CardDescription>TEAM PROFILE / {p.season}</CardDescription>

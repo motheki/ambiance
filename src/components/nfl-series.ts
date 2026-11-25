@@ -86,13 +86,13 @@ export function metricSeries(rows: { label: string; metrics: FootballMetric[] }[
     })),
   }));
 }
-export function playerGameSeries(profile: PlayerProfile, recent = false): TrendSeries[] {
+export function playerGameSeries(profile: PlayerProfile): TrendSeries[] {
   const rows = [...(profile.gameStats ?? [])].sort(
     (a, b) => a.date.localeCompare(b.date) || a.gameId.localeCompare(b.gameId),
   );
   const games = new Map(profile.games.map((game) => [game.id, game]));
   return metricSeries(
-    (recent ? rows.slice(-5) : rows).map((row) => {
+    rows.map((row) => {
       const game = games.get(row.gameId);
       return {
         label: game ? `${game.seasonType} W${game.week}` : row.date.slice(0, 10),

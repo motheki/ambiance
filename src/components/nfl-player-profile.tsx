@@ -5,20 +5,31 @@ import { advancedMetrics, orderMetrics } from "@/components/nfl-order";
 import type { NflTeam, PlayerProfile } from "@/lib/nfl-types";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from "@/components/ui/card";
-import { EntityAvatar, Metrics, Schedule, SeasonFallback } from "@/components/nfl-shared";
+import {
+  BoxScoreCoverage,
+  EntityAvatar,
+  Metrics,
+  Schedule,
+  SeasonFallback,
+} from "@/components/nfl-shared";
 import { SeasonPicker } from "@/components/season-picker";
 import { NflTrends } from "@/components/nfl-trends";
 import { careerSeries, playerGameSeries, playerMetrics } from "@/components/nfl-series";
 import { teamStyle, teamHref, height, number } from "@/components/nfl-ui";
 import { contextMetrics, relevantMetrics } from "@/lib/football/position-metrics";
+import { SPIDER_GROUPS, spiderAxes, type SpiderPeers } from "@/lib/football/spider";
+import { StatSpider } from "@/components/stat-spider";
 export function NflPlayerProfile({
   profile,
   teams,
   asOfDate,
+  peers,
 }: {
   profile: PlayerProfile;
   teams: NflTeam[];
   asOfDate?: string;
+  /** Same-position distributions for the selected season; absent when unranked. */
+  peers?: SpiderPeers | null;
 }) {
   const p = profile.player;
   const team = teams.find((candidate) => candidate.id === p.team);
@@ -30,7 +41,8 @@ export function NflPlayerProfile({
     ),
     p.position,
   );
-  const recent = [...profile.games].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
+  const spider = peers ? spiderAxes(p.summaryMetrics ?? [], peers) : [];
+  const showSpider = spider.some((axis) => axis.display !== "—");
   return (
     <div className="team-surface flex flex-col gap-7" style={teamStyle(team)}>
       <Link
@@ -45,10 +57,11 @@ export function NflPlayerProfile({
           { id: "overview", label: "Overview" },
           { id: "season", label: "Season statistics" },
           { id: "career", label: "Career" },
-          { id: "games", label: "Recent games" },
+          { id: "games", label: "Season games" },
         ]}
       />
       <SeasonFallback value={profile.seasonFallback} />
+      <BoxScoreCoverage coverage={profile.coverage} />
       <Card id="overview" className="profile-card">
         <CardHeader>
           <CardDescription>PLAYER PROFILE / {p.season}</CardDescription>
@@ -108,19 +121,20 @@ export function NflPlayerProfile({
           metrics={advanced}
         />
       )}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <NflTrends
-          title="Recent games"
-          description="Last five appearances"
-          series={playerGameSeries(profile, true)}
+      {showSpider && peers && (
+        <StatSpider
+          title="Percentile profile"
+          description={`How ${p.name} ranks against ${peers.players} ${SPIDER_GROUPS[peers.group].label} in the ${p.season} regular season`}
+          comparison={`NFL ${SPIDER_GROUPS[peers.group].label}, ${p.season} regular season`}
+          axes={spider}
         />
+      )}
+      <section id="season" className="flex flex-col gap-6">
         <NflTrends
           title="Season game log"
           description={`${p.season} appearances · PRE, REG, and POST labeled separately`}
           series={playerGameSeries(profile)}
         />
-      </div>
-      <section id="season">
         <Metrics
           title="Season detail"
           description={`Regular-season statistics for ${p.position || "this position"}`}
@@ -143,7 +157,12 @@ export function NflPlayerProfile({
         />
       </section>
       <section id="games">
-        <Schedule asOfDate={asOfDate} title="Recent appearances" games={recent} teams={teams} />
+        <Schedule
+          asOfDate={asOfDate}
+          title={`${p.season} games`}
+          games={profile.games}
+          teams={teams}
+        />
       </section>
       {background.length > 0 && (
         <Metrics

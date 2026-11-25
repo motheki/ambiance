@@ -17,6 +17,7 @@ import {
 } from "./football/cache-policy";
 import { missingAs, requireFootballResult } from "./football/cache-result";
 import type { GamePlaysInput, PlayerSearchInput, PlayerSearchResult } from "./nfl-types";
+import { spiderGroup, type SpiderGroup, type SpiderPeers } from "./football/spider";
 export type {
   Coverage,
   FootballMetric,
@@ -96,6 +97,21 @@ async function player(id: string, season?: number) {
 const requestPlayer = cache(player);
 export async function getPlayerProfile(id: string, season?: number) {
   return missingAs(requestPlayer(footballId(id), await seasonArg(season)), null);
+}
+async function positionPeers(season: number, group: SpiderGroup) {
+  "use cache";
+  cacheLife(footballCachePolicy(season));
+  cacheTag(...footballCacheTags(season));
+  return requireFootballResult((await store.getPositionPeers(season, group)) as SpiderPeers | null);
+}
+const requestPositionPeers = cache(positionPeers);
+/** Peer distributions behind a player's percentile profile; null when the
+ * position has no ranked group or the season has no published statistics. */
+export async function getPositionPeers(season: number, position: string) {
+  const group = spiderGroup(position);
+  if (!group) return null;
+  // The clock is read through the cached date so prerendering stays stable.
+  return missingAs(requestPositionPeers((await seasonArg(season))!, group), null);
 }
 async function team(id: string, season?: number) {
   "use cache";
