@@ -5,7 +5,7 @@ import { HeaderNav, HeaderNavView } from "@/components/layout/header-nav";
 import { SearchPalette } from "@/components/search/search-palette";
 
 /**
- * Sticky, translucent header. Desktop: brand · league switch · section tabs ·
+ * Fixed, translucent header. Desktop: brand · league switch · section tabs ·
  * search, in one row. Phone: brand, league switch and search icon, with the
  * league's sections in a scrollable row underneath. It never animates during
  * route transitions.

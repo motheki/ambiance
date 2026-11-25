@@ -3,8 +3,10 @@ import { cn } from "@/lib/utils";
 
 /**
  * Text-free placeholder shaped like a page: header, a stat row and a large
- * block. Holding no words, it can never show through as a second text layer
- * during a transition; the status is for screen readers only.
+ * block. It holds at least a screen's height, so the footer stays below the
+ * fold while a page loads instead of flashing up and being pushed back down.
+ * Holding no words, it can never show through as a second text layer during a
+ * transition; the status is for screen readers only.
  */
 export function PageSkeleton({
   label = "Loading",
@@ -20,7 +22,7 @@ export function PageSkeleton({
       data-testid="page-skeleton"
       aria-label={label}
       aria-busy="true"
-      className={cn("flex flex-col gap-6", className)}
+      className={cn("flex min-h-svh flex-col gap-6", className)}
     >
       <p role="status" className="sr-only">
         {label}…

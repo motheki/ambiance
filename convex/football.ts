@@ -487,24 +487,27 @@ export const insightTarget = internalQuery({
     }),
     v.null(),
   ),
-  handler: async (ctx, args) => {
-    try {
-      footballId(args.id);
-    } catch {
-      return null;
-    }
-    const found = await findGame(ctx, args.id);
-    if (!found) return null;
-    const { season, date, homeTeam, awayTeam, homeScore, awayScore, completed } = found.game.game;
-    return {
-      season,
-      date,
-      homeTeam,
-      awayTeam,
-      final: completed ?? (homeScore !== null && awayScore !== null),
-    };
-  },
+  handler: (ctx, args) => nflInsightTarget(ctx, args.id),
 });
+/** A published NFL game's scoreboard keys and whether it has finished; null
+ * when the id is malformed or the game is not published. */
+export async function nflInsightTarget(ctx: QueryCtx, id: string) {
+  try {
+    footballId(id);
+  } catch {
+    return null;
+  }
+  const found = await findGame(ctx, id);
+  if (!found) return null;
+  const { season, date, homeTeam, awayTeam, homeScore, awayScore, completed } = found.game.game;
+  return {
+    season,
+    date,
+    homeTeam,
+    awayTeam,
+    final: completed ?? (homeScore !== null && awayScore !== null),
+  };
+}
 export const gameProfile = query({
   args: { id: v.string() },
   returns: v.union(t.gameProfile, v.null()),

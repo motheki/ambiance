@@ -188,13 +188,13 @@ test("a route change never draws two pages at once", async ({ page }) => {
   expect(await page.evaluate(() => (window as unknown as { overlaps: number }).overlaps)).toBe(0);
 });
 
-test("college has its own five sections, keeps the season and fits a phone", async ({ page }) => {
+test("college has its own six sections, keeps the season and fits a phone", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/college?season=2025");
   await expect(page.getByTestId("cfb-content")).toBeVisible({ timeout: 30000 });
   await expect(page.locator(".league-link[aria-current]")).toHaveText("College");
   const tabs = page.locator('[data-league-tabs="college"] .section-tab');
-  await expect(tabs).toHaveText(["Overview", "Players", "Teams", "Games", "Leaders"]);
+  await expect(tabs).toHaveText(["Overview", "Players", "Teams", "Games", "Leaders", "Recruiting"]);
   await expect(tabs.nth(2)).toHaveAttribute("href", "/college/teams?season=2025");
   // The poll keeps rank, team, record and points without clipping or scrolling.
   const poll = page.getByRole("table", { name: /AP Top 25/ });

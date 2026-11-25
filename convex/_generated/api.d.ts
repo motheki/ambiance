@@ -24,6 +24,7 @@ import type * as crons from "../crons.js";
 import type * as football from "../football.js";
 import type * as insights_fetch from "../insights/fetch.js";
 import type * as insights_model from "../insights/model.js";
+import type * as insights_read from "../insights/read.js";
 import type * as insights_store from "../insights/store.js";
 import type * as native from "../native.js";
 import type * as nflverse_bootstrap_proof from "../nflverse/bootstrap_proof.js";
@@ -75,6 +76,7 @@ declare const fullApi: ApiFromModules<{
   football: typeof football;
   "insights/fetch": typeof insights_fetch;
   "insights/model": typeof insights_model;
+  "insights/read": typeof insights_read;
   "insights/store": typeof insights_store;
   native: typeof native;
   "nflverse/bootstrap_proof": typeof nflverse_bootstrap_proof;
