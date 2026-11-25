@@ -17,6 +17,9 @@ describe("NFL image optimization", () => {
     "https://static.www.nfl.com/image/private/f_auto,q_auto/league/pjux0et0ewdenby6vwgu",
     "https://a.espncdn.com/i/headshots/nfl/players/full/4047646.png",
     "https://a.espncdn.com/i/teamlogos/nfl/500/tb.png",
+    // College football logos and headshots as imported from sportsdataverse.
+    "https://a.espncdn.com/i/teamlogos/ncaa/500/84.png",
+    "https://a.espncdn.com/i/headshots/college-football/players/full/4837248.png",
   ])("allows the imported image URL %s", (src) => {
     expect(allowed(src)).toBe(true);
   });
@@ -57,6 +60,8 @@ describe("NFL image optimization", () => {
     "https://static.www.nfl.com/unrelated/photo",
     "https://example.com/image/upload/league/photo",
     "https://a.espncdn.com/i/unrelated/photo.png",
+    "https://a.espncdn.com/guid/9840c56b-7307-362b-9947-6ce6f5161ebd/logos/default.png",
+    "https://cdn.collegefootballdata.com/logos/500/130.png",
   ])("rejects images outside the supported sources: %s", (src) => {
     expect(allowed(src)).toBe(false);
   });

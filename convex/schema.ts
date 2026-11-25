@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import * as n from "./native";
 import * as c from "./compact";
 import { inertReceipt, maintenance } from "./nflverse/bootstrap_proof";
+import { cfbTables } from "./cfb/schema";
 import {
   sourceCheckpoint,
   sourceRevision,
@@ -12,6 +13,7 @@ import {
 // Existing control metadata remains readable. There are no legacy active domain
 // rows in the approved migration target; never reinterpret an old generation.
 export default defineSchema({
+  ...cfbTables,
   footballSeasons: defineTable({
     season: v.number(),
     active: v.union(v.id("footballGenerations"), v.null()),

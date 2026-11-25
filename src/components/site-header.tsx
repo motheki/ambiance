@@ -4,13 +4,14 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import Image from "next/image";
-import { CalendarDays, Search, Users } from "lucide-react";
+import { CalendarDays, GraduationCap, Search, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 
 const links = [
   { href: "/", label: "Players", icon: Search },
   { href: "/teams", label: "Teams", icon: Users },
   { href: "/games", label: "Games", icon: CalendarDays },
+  { href: "/college", label: "College", icon: GraduationCap },
 ];
 
 function HeaderNavigation({ pathname }: { pathname: string | null }) {
@@ -30,9 +31,10 @@ function HeaderNavigation({ pathname }: { pathname: string | null }) {
                 prefetch={true}
                 transitionTypes={["nav-lateral"]}
                 aria-current={active ? "page" : undefined}
-                className="flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground"
+                className="flex min-h-11 items-center justify-center gap-2 rounded-lg px-1 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground min-[480px]:px-4"
               >
-                <Icon aria-hidden="true" className="size-4" />
+                {/* Four labels fit a phone only without their icons. */}
+                <Icon aria-hidden="true" className="hidden size-4 min-[480px]:block" />
                 {label}
               </Link>
             </li>
@@ -84,7 +86,7 @@ export function SiteHeader() {
           <ActiveNavigation />
         </Suspense>
         <div className="hidden lg:block">
-          <Badge variant="outline">NFL statistics</Badge>
+          <Badge variant="outline">NFL &amp; college statistics</Badge>
         </div>
       </div>
     </header>
