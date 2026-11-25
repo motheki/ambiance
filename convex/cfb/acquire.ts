@@ -2,7 +2,7 @@
 /** College football acquisition through sportsdataverse. Node actions only:
  * the package is a Convex external package and is never bundled for queries,
  * mutations or the browser. */
-import sdv from "sportsdataverse";
+import sdv, { AssetFetchError, NoDataError } from "sportsdataverse";
 import { currentCfbSeason } from "../../src/lib/cfb/season";
 import {
   aggregatePlayerBox,
@@ -154,9 +154,13 @@ async function acquirePoll(season: number, now: Date): Promise<CfbPoll | null> {
         sdv.cfb as unknown as Record<string, (p: unknown) => Promise<unknown>>
       ).espnCfbCdnRankings(params)) as { content?: { data?: unknown } } | null;
       return modelPoll(page?.content?.data);
-    } catch {
-      // ESPN serves an HTML page, not an error status, for a poll that does not exist.
-      return null;
+    } catch (error) {
+      // ESPN answers a poll that does not exist with an HTML page and HTTP 200.
+      // Only that is "no poll": a failed request must fail the refresh, or a
+      // transient error would publish the season without its rankings.
+      if (error instanceof NoDataError) return null;
+      if (error instanceof AssetFetchError && error.status === 200) return null;
+      throw error;
     }
   };
   const final = await read({ season, season_type: 3, week: 1 });
