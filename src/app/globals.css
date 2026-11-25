@@ -284,8 +284,15 @@
     var(--elevation-3);
 }
 /* ---------- Shell ---------- */
+/* Fixed, not sticky: WebKit places a sticky element's route-transition
+   snapshot at its unstuck position, so on a scrolled page Safari dropped the
+   header for the length of every transition. The body reserves its height. */
+body {
+  padding-top: var(--header-height);
+}
 .site-header {
-  position: sticky;
+  position: fixed;
+  inset-inline: 0;
   top: 0;
   z-index: 40;
   padding-top: env(safe-area-inset-top);
@@ -353,6 +360,13 @@
   min-width: 0;
   height: 2.5rem;
   margin-inline: -0.25rem;
+}
+/* The tab row is its own transition snapshot. WebKit captures a named element
+   that contains a scrolled box short by the scroll offset, so on a phone, with
+   the row scrolled to a later tab, the header's snapshot lost its right edge
+   (search and the last tab) for the whole route transition. */
+.league-tabs > ul {
+  view-transition-name: site-tabs;
 }
 :root:has([data-league-root="nfl"]:not([style*="display: none"]))
   .league-tabs[data-league-tabs="nfl"],
@@ -719,20 +733,26 @@
   animation: none;
 }
 ::view-transition-group(site-header),
+::view-transition-group(site-tabs),
 ::view-transition-group(site-footer) {
   animation: none;
 }
 ::view-transition-group(site-header) {
   z-index: 3;
 }
+::view-transition-group(site-tabs) {
+  z-index: 4;
+}
 ::view-transition-group(site-footer) {
   z-index: 2;
 }
 ::view-transition-old(site-header),
+::view-transition-old(site-tabs),
 ::view-transition-old(site-footer) {
   display: none;
 }
-::view-transition-new(site-header) {
+::view-transition-new(site-header),
+::view-transition-new(site-tabs) {
   animation: none;
 }
 /* The footer moves with page length: it is held back while the old page fades
