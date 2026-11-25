@@ -16,7 +16,11 @@ import { formatCount } from "@/lib/format";
 import type { CfbStats } from "@/lib/cfb/metrics";
 import type { CfbScheduleGame } from "@/lib/cfb-types";
 
-export type GameLogEntry = { game: CfbScheduleGame; stats: CfbStats | null };
+/**
+ * `boxScore` is false when the game's box score is not published or could not
+ * be read: the player's line is then unknown, which is not the same as DNP.
+ */
+export type GameLogEntry = { game: CfbScheduleGame; stats: CfbStats | null; boxScore: boolean };
 type Row = { key: string; get: Lookup; entry: GameLogEntry };
 
 /** One row per completed team game: the player's line, or "Did not play". */
@@ -47,7 +51,7 @@ export function CfbGameLog({
       title="Game log"
       meta={`${season} · ${played.length} played`}
       label="Game log view"
-      info="Every completed team game, bowls and playoffs marked POST. A game without the player's box-score line is shown as not played. Opponent ranks are at kickoff."
+      info="Every completed team game, bowls and playoffs marked POST. A game whose box score lists no line for the player is shown as not played (DNP); a game without a published box score is marked No box. Opponent ranks are at kickoff."
       infoLabel="About the game log"
       views={[
         {
@@ -115,11 +119,16 @@ export function CfbGameLog({
                       ) : (
                         "—"
                       )}
-                      {!row.entry.stats && (
-                        <abbr title="Did not play" className="text-xs no-underline">
-                          DNP
-                        </abbr>
-                      )}
+                      {!row.entry.stats &&
+                        (row.entry.boxScore ? (
+                          <abbr title="Did not play" className="text-xs no-underline">
+                            DNP
+                          </abbr>
+                        ) : (
+                          <abbr title="Box score unavailable" className="text-xs no-underline">
+                            No box
+                          </abbr>
+                        ))}
                     </span>
                   ),
                 },

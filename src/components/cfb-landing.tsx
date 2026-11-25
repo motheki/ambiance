@@ -32,10 +32,13 @@ export function CfbLanding({
   overview,
   scoreboard,
   leaders,
+  unavailable = { scoreboard: false, leaders: false },
 }: {
   overview: CfbOverview;
   scoreboard?: CfbScoreboard | null;
   leaders?: CfbLeaders | null;
+  /** Sections whose query failed: shown as unavailable, never as empty. */
+  unavailable?: { scoreboard: boolean; leaders: boolean };
 }) {
   const { season } = overview;
   const games = scoreboard ? featuredOrder(scoreboard.games) : [];
@@ -70,7 +73,9 @@ export function CfbLanding({
         {games.length ? (
           <CfbScoreTiles games={games.slice(0, FEATURED)} />
         ) : (
-          <CfbEmpty>No games this week</CfbEmpty>
+          <CfbEmpty>
+            {unavailable.scoreboard ? "Games are unavailable right now" : "No games this week"}
+          </CfbEmpty>
         )}
       </Section>
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,30rem)_minmax(0,1fr)]">
@@ -104,7 +109,11 @@ export function CfbLanding({
               ))}
             </div>
           ) : (
-            <CfbEmpty>No statistics recorded yet</CfbEmpty>
+            <CfbEmpty>
+              {unavailable.leaders
+                ? "Leaders are unavailable right now"
+                : "No statistics recorded yet"}
+            </CfbEmpty>
           )}
         </Section>
       </div>

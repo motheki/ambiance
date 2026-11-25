@@ -23,11 +23,19 @@ async function Content({ searchParams }: CfbPageProps) {
   let scoreboard;
   let leaders;
   let seasons: number[] = [];
+  // A failed section is "unavailable", never shown as an empty week or season.
+  const failed = { scoreboard: false, leaders: false };
   try {
     [overview, scoreboard, leaders] = await Promise.all([
       getCfbOverview(season),
-      getCfbScoreboard({ season, subdivision: "fbs" }).catch(() => null),
-      getCfbLeaders(season).catch(() => null),
+      getCfbScoreboard({ season, subdivision: "fbs" }).catch(() => {
+        failed.scoreboard = true;
+        return null;
+      }),
+      getCfbLeaders(season).catch(() => {
+        failed.leaders = true;
+        return null;
+      }),
     ]);
     if (!overview) seasons = await getCfbSeasons();
   } catch {
@@ -37,7 +45,12 @@ async function Content({ searchParams }: CfbPageProps) {
     return <CfbNoSeason title={title} pathname="/college" seasons={seasons} requested={season} />;
   return (
     <div data-testid="cfb-content">
-      <CfbLanding overview={overview} scoreboard={scoreboard} leaders={leaders} />
+      <CfbLanding
+        overview={overview}
+        scoreboard={scoreboard}
+        leaders={leaders}
+        unavailable={failed}
+      />
     </div>
   );
 }
