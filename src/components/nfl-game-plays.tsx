@@ -3,15 +3,27 @@
 import { useEffect, useRef, useState } from "react";
 import type { GameProfile } from "@/lib/nfl-types";
 import { loadGamePlays, mergeGamePlays } from "./game-play-loader";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { NoData } from "@/components/nfl-shared";
+import { Segmented } from "@/components/data/segmented";
+import { Panel } from "@/components/nfl/panel";
+import { cn } from "@/lib/utils";
 
 type Props = Pick<GameProfile, "plays" | "playCount" | "playDetailAvailable" | "nextPlayCursor"> & {
   id: string;
   completed?: boolean;
 };
+type Play = GameProfile["plays"][number];
+
+function periodLabel(period: number | null, short = false) {
+  if (period === null) return short ? "Other" : "Other events";
+  if (period > 4) return short ? `OT${period > 5 ? period - 4 : ""}` : `Overtime ${period - 4}`;
+  return short ? `Q${period}` : `Quarter ${period}`;
+}
+
+/**
+ * Play-by-play as one dense list: clock and description, scoring plays marked,
+ * filtered by quarter or to scoring plays only. Pages load on request.
+ */
 export function NflGamePlays({ id, completed, ...initial }: Props) {
   const [state, setState] = useState({
     plays: initial.plays,
@@ -22,6 +34,7 @@ export function NflGamePlays({ id, completed, ...initial }: Props) {
   });
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [view, setView] = useState("all");
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
 
@@ -43,9 +56,7 @@ export function NflGamePlays({ id, completed, ...initial }: Props) {
           cursor: page.nextCursor,
           available: page.available,
           count: restarted ? undefined : previous.count,
-          notice: restarted
-            ? "Game data changed. Showing the latest first page; load more to continue."
-            : "",
+          notice: restarted ? "Game data changed; showing the latest plays." : "",
         }));
     } catch (failure) {
       if (!controller.signal.aborted)
@@ -59,148 +70,138 @@ export function NflGamePlays({ id, completed, ...initial }: Props) {
       request.current = null;
     }
   }
-  const scoring = state.plays.filter((play) => play.scoringPlay);
   const partial =
     state.available &&
     (state.cursor !== null || (state.count !== undefined && state.count > state.plays.length));
-  const periods = new Map<number | null, GameProfile["plays"]>();
-  for (const play of state.plays) {
-    const rows = periods.get(play.period) ?? [];
-    rows.push(play);
-    periods.set(play.period, rows);
-  }
+  const periods = [...new Set(state.plays.map((play) => play.period))];
+  const scoring = state.plays.filter((play) => play.scoringPlay);
+  const shown = state.plays.filter((play) =>
+    view === "all" ? true : view === "scoring" ? play.scoringPlay : String(play.period) === view,
+  );
+  const groups = new Map<number | null, Play[]>();
+  for (const play of shown) groups.set(play.period, [...(groups.get(play.period) ?? []), play]);
   const unavailable =
     completed === false
       ? "Play-by-play is not published yet for this game."
       : state.available
-        ? "No play-by-play records are available for this game."
-        : "Detailed plays are unavailable in this snapshot. Detail may not have been retained or included; missing detail does not mean no plays occurred.";
+        ? "No plays recorded for this game."
+        : "Detailed plays are unavailable in this snapshot. They may not have been retained or included; missing detail does not mean no plays occurred.";
   return (
-    <>
-      <Card id="scoring-plays">
-        <CardHeader>
-          <CardTitle>
-            <h2>Scoring plays{partial ? " in loaded plays" : ""}</h2>
-          </CardTitle>
-          <CardDescription>
-            {partial
-              ? "Only scoring events among the loaded plays are shown, not the full game scoring summary."
-              : "Recorded scoring events"}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          {scoring.length ? (
-            <ol className="flex flex-col gap-6">
-              {scoring.map((play) => (
-                <li key={play.id} className="flex flex-col gap-2">
-                  <p className="text-xs font-medium text-muted-foreground">
-                    {play.period === null ? "Period unavailable" : `Period ${play.period}`} ·{" "}
-                    {play.clock ?? "Clock unavailable"}
-                  </p>
-                  <p className="text-sm leading-relaxed">{play.text}</p>
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <NoData
-              title={
-                !state.available
-                  ? "Scoring detail unavailable"
-                  : partial
-                    ? "No scoring events in loaded plays"
-                    : "No scoring plays available"
-              }
-              detail={
-                !state.available
-                  ? unavailable
-                  : partial
-                    ? "Load more plays to see later scoring events."
-                    : "Scoring events are unavailable in the recorded plays."
-              }
+    <Panel
+      id="play-by-play"
+      title="Plays"
+      meta={
+        state.available && state.plays.length
+          ? `${state.plays.length}${state.count !== undefined ? ` of ${state.count}` : ""} loaded`
+          : undefined
+      }
+      info={
+        partial
+          ? "Plays load in pages, in game order. Scoring shows scoring plays among the loaded plays only."
+          : "Every recorded play, in game order."
+      }
+      infoLabel="About plays"
+      actions={
+        state.plays.length > 0 && (
+          <div className="no-scrollbar max-w-full overflow-x-auto">
+            <Segmented
+              label="Show plays"
+              value={view}
+              onValueChange={setView}
+              options={[
+                { value: "all", label: "All" },
+                ...(scoring.length
+                  ? [
+                      {
+                        value: "scoring",
+                        label: "Scoring",
+                        title: partial
+                          ? `${scoring.length} scoring plays in loaded plays`
+                          : `${scoring.length} scoring plays`,
+                      },
+                    ]
+                  : []),
+                ...periods.map((period) => ({
+                  value: String(period),
+                  label: periodLabel(period, true),
+                  title: periodLabel(period),
+                })),
+              ]}
             />
-          )}
-          {state.cursor !== null && (
-            <a
-              href="#play-by-play"
-              className="inline-flex min-h-11 items-center underline underline-offset-4"
+          </div>
+        )
+      }
+    >
+      {view === "scoring" && partial && (
+        <p className="text-xs text-muted-foreground">
+          Scoring plays in loaded plays, not the full game scoring summary.
+        </p>
+      )}
+      <div aria-busy={pending} className="flex flex-col">
+        {shown.length ? (
+          [...groups].map(([period, plays]) => (
+            <section
+              key={period ?? "other"}
+              aria-label={periodLabel(period)}
+              className="flex flex-col"
             >
-              View play-by-play and load more
-            </a>
-          )}
-        </CardContent>
-      </Card>
-      <Card id="play-by-play" aria-busy={pending}>
-        <CardHeader>
-          <CardTitle>
-            <h2>Play-by-play</h2>
-          </CardTitle>
-          {state.available && (
-            <CardDescription>
-              {state.plays.length} loaded
-              {state.count !== undefined ? ` of ${state.count} observed plays` : " plays"} · In game
-              order
-            </CardDescription>
-          )}
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          {state.plays.length ? (
-            [...periods].map(([period, plays], index) => (
-              <details
-                key={period ?? "unknown"}
-                open={index === 0}
-                className="rounded-lg border px-4"
-              >
-                <summary className="min-h-11 cursor-pointer py-3 font-medium">
-                  {period === null
-                    ? "Other events"
-                    : period > 4
-                      ? `Overtime ${period - 4}`
-                      : `Quarter ${period}`}
-                  <span className="ml-2 text-sm text-muted-foreground">
-                    {plays.length} loaded plays
-                  </span>
-                </summary>
-                <ol className="flex flex-col divide-y">
-                  {plays.map((play) => (
-                    <li key={play.id} className="flex flex-col gap-2 py-4 sm:flex-row sm:gap-5">
-                      <div className="flex shrink-0 items-start gap-2 sm:w-28 sm:flex-col">
-                        <span className="text-sm font-medium tabular-nums">
-                          {play.clock ?? "—"}
+              <h3 className="sticky top-[calc(var(--header-height)+var(--section-bar-height))] z-[1] border-b border-border bg-card py-1.5 text-xs font-semibold text-muted-foreground">
+                {periodLabel(period)}
+              </h3>
+              <ol className="flex flex-col">
+                {plays.map((play) => (
+                  <li
+                    key={play.id}
+                    className={cn(
+                      "grid grid-cols-[3rem_minmax(0,1fr)] gap-x-3 border-b border-border/70 py-1.5 text-sm last:border-0",
+                      play.scoringPlay &&
+                        "-mx-2 rounded-md border-0 bg-secondary/70 px-2 font-medium",
+                    )}
+                  >
+                    <span className="pt-px text-xs text-muted-foreground tabular-nums">
+                      {play.clock ?? "—"}
+                    </span>
+                    <p className="max-w-[80ch] leading-snug text-pretty">
+                      {play.scoringPlay && (
+                        <span className="mr-1.5 inline-flex rounded-[4px] bg-primary px-1 text-[0.625rem] leading-4 font-semibold tracking-wide text-primary-foreground uppercase">
+                          Score
                         </span>
-                        {play.scoringPlay && <Badge variant="secondary">Scoring play</Badge>}
-                      </div>
-                      <p className="min-w-0 text-sm leading-relaxed">{play.text}</p>
-                    </li>
-                  ))}
-                </ol>
-              </details>
-            ))
-          ) : (
-            <NoData title="Play-by-play unavailable" detail={unavailable} />
-          )}
-          <p role="status" aria-live="polite" className="text-sm text-muted-foreground">
-            {pending
-              ? "Loading more plays…"
-              : state.notice || (state.available ? `${state.plays.length} plays loaded.` : "")}
+                      )}
+                      {play.text}
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          ))
+        ) : (
+          <p className="py-6 text-center text-sm text-muted-foreground">
+            {state.plays.length ? "No plays in this view" : unavailable}
           </p>
-          {error && (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          )}
-          {state.available && (state.cursor !== null || error) && (
-            <Button
-              type="button"
-              variant="outline"
-              className="min-h-11 w-fit"
-              disabled={pending}
-              onClick={loadMore}
-            >
-              {pending ? "Loading…" : error ? "Retry loading plays" : "Load more plays"}
-            </Button>
-          )}
-        </CardContent>
-      </Card>
-    </>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        {state.available && (state.cursor !== null || error) && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="w-fit"
+            disabled={pending}
+            onClick={loadMore}
+          >
+            {pending ? "Loading…" : error ? "Retry" : "Load more plays"}
+          </Button>
+        )}
+        <p role="status" aria-live="polite" className="text-xs text-muted-foreground">
+          {pending ? "Loading more plays…" : state.notice}
+        </p>
+        {error && (
+          <p role="alert" className="text-xs text-destructive">
+            {error}
+          </p>
+        )}
+      </div>
+    </Panel>
   );
 }

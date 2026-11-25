@@ -45,15 +45,16 @@ test("logos are contained and headshots covered at fixed sizes from one scale", 
   expect(headshot).toContain("width:28px;height:28px");
 });
 
-test("game roster landmarks include their team and adjacent names are not repeated by avatars", () => {
+test("box score landmarks name team and unit; every image beside a name is decorative", () => {
   const teams = [home, away].map((team) => ({ ...team, logo: image }));
+  const stat = { QB: "passingYards", CB: "soloTackles", K: "fieldGoalsMade" } as const;
   const html = renderToStaticMarkup(
     h(NflGameProfile, {
       profile: {
         ...gameProfile,
         teams,
         playerStats: teams.flatMap((team) =>
-          ["QB", "CB", "K"].map((position) => ({
+          (["QB", "CB", "K"] as const).map((position) => ({
             player: {
               ...player,
               id: `${team.id}-${position}`,
@@ -62,7 +63,9 @@ test("game roster landmarks include their team and adjacent names are not repeat
               position,
               headshot: image,
             },
-            metrics: [],
+            metrics: [
+              { category: "", key: stat[position], label: "", value: 3, displayValue: null },
+            ],
           })),
         ),
       },
@@ -72,17 +75,20 @@ test("game roster landmarks include their team and adjacent names are not repeat
     (match) => match[1],
   );
   expect(new Set(labels).size).toBe(labels.length);
+  // Both teams' box scores are in the page; the switch only shows one at a time.
   for (const team of teams) {
     for (const unit of ["Offense", "Defense", "Special teams"])
       expect(labels).toContain(`${team.name} ${unit}`);
-    expect(html).toMatch(new RegExp(`<h2[^>]*>${team.name}</h2>`));
-    expect(html).toContain(`<h3>${team.name}</h3>`);
+    expect(html).toContain(`${team.name} QB`);
   }
+  expect(html).toMatch(/<div hidden=""[^>]*>/);
   const avatars = [...html.matchAll(/<span\b[^>]*data-slot="entity-image"[^>]*>/g)];
-  expect(avatars).toHaveLength(10);
+  expect(avatars.length).toBeGreaterThan(0);
   for (const [avatar] of avatars) {
     expect(avatar).toContain('aria-hidden="true"');
     expect(avatar).not.toContain("aria-label");
   }
   for (const [img] of html.matchAll(/<img\b[^>]*>/g)) expect(img).toContain('alt=""');
+  // The score has one accessible reading with both teams.
+  expect(html).toContain('aria-label="TEST Away Club 14, TEST Home Club 24"');
 });

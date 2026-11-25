@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { DataReveal } from "@/components/page-transition";
 import { getAvailableSeasons } from "@/lib/nfl-server";
 import { getNflTeams } from "@/lib/nfl-teams-server";
@@ -5,59 +6,81 @@ import { NflUnavailable, readSeason, type NflPageProps } from "@/components/nfl-
 import { NflLoading, NoData } from "@/components/nfl-shared";
 import { NflQuestion } from "@/components/nfl-question";
 import { PageHeader } from "@/components/layout/page-header";
-import { Section } from "@/components/layout/section";
 import { SeasonPicker } from "@/components/season-picker";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { getNflLeaders, NflLeaderList } from "@/components/nfl-snapshot";
+import { Skeleton } from "@/components/ui/skeleton";
+import { getNflLeaderBoards, LEADER_GROUPS } from "@/components/nfl/leaders-source";
+import { BOARD_GRID, LeaderBoardCard, teamsByAbbreviation } from "@/components/nfl/leader-board";
+import { LeaderTabs } from "@/components/nfl/leader-tabs";
 
 export const metadata = { title: "NFL leaders" };
+
+async function Boards({ season }: { season: number }) {
+  const [groups, teams] = await Promise.all([
+    getNflLeaderBoards(season),
+    getNflTeams(season).catch(() => []),
+  ]);
+  const byAbbreviation = teamsByAbbreviation(teams);
+  if (groups.every((group) => group.boards.every((board) => !board.rows.length)))
+    return <NoData title="No statistics yet" detail="Leaders appear once games are recorded." />;
+  return (
+    <LeaderTabs
+      groups={groups.map((group) => ({
+        id: group.id,
+        label: group.label,
+        content: (
+          <div className={BOARD_GRID}>
+            {group.boards.map((board) => (
+              <LeaderBoardCard
+                key={board.key}
+                board={board}
+                season={season}
+                teams={byAbbreviation}
+              />
+            ))}
+          </div>
+        ),
+      }))}
+    />
+  );
+}
+
+function BoardsSkeleton() {
+  return (
+    <div aria-hidden="true" className="flex flex-col gap-3">
+      <Skeleton className="h-10 w-full max-w-lg" />
+      <div className={BOARD_GRID}>
+        {LEADER_GROUPS[0].boards.map((board) => (
+          <Skeleton key={board.key} className="h-72" />
+        ))}
+      </div>
+    </div>
+  );
+}
 
 async function Leaders({ searchParams }: NflPageProps) {
   const requested = await readSeason(searchParams);
   let seasons: number[];
-  let season: number | undefined;
-  let leaders;
-  let teams;
   try {
     seasons = await getAvailableSeasons();
-    season = requested ?? seasons[0];
-    if (season !== undefined)
-      [leaders, teams] = await Promise.all([getNflLeaders(season, 10), getNflTeams(season)]);
   } catch {
     return <NflUnavailable title="Leaders" />;
   }
-  if (season === undefined || !leaders || !teams)
+  const season = requested ?? seasons[0];
+  if (season === undefined)
     return (
       <NoData title="No seasons available yet" detail="Leaders appear once a season is imported." />
     );
   return (
-    <div className="flex flex-col gap-7">
+    <div className="flex flex-col gap-4">
       <PageHeader
         title="Leaders"
         meta={<span>{season} regular season</span>}
         actions={<SeasonPicker pathname="/nfl/leaders" selected={season} seasons={seasons} />}
       />
       <NflQuestion season={season} />
-      <Section id="yardage" title="Yardage leaders">
-        <div className="grid gap-4 md:grid-cols-3">
-          {leaders.map((category) => (
-            <Card key={category.key} size="sm">
-              <CardHeader>
-                <CardTitle>
-                  <h3>{category.label}</h3>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {category.rows.length ? (
-                  <NflLeaderList category={category} teams={teams} season={season} />
-                ) : (
-                  <NoData title="No statistics yet" />
-                )}
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      </Section>
+      <Suspense fallback={<BoardsSkeleton />}>
+        <Boards season={season} />
+      </Suspense>
     </div>
   );
 }

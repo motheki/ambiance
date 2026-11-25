@@ -1,6 +1,6 @@
 import { DataReveal } from "@/components/page-transition";
 import { notFound } from "next/navigation";
-import { getTeamProfile, getFootballToday } from "@/lib/nfl-server";
+import { getTeamProfile, getFootballToday, getNflDirectory } from "@/lib/nfl-server";
 import { getNflTeams } from "@/lib/nfl-teams-server";
 import { NflTeamProfile } from "@/components/nfl-team-profile";
 import { NflUnavailable, readSeason, type NflPageProps } from "@/components/nfl-data-boundary";
@@ -29,6 +29,8 @@ async function TeamContent({ params, searchParams }: Props) {
   }
   if (!profile) notFound();
   let teams;
+  // The division standing is an enhancement: without the league schedule the profile still renders.
+  const league = getNflDirectory(profile.season, "games").catch(() => null);
   try {
     teams =
       requestedTeams && season === profile.season
@@ -37,6 +39,7 @@ async function TeamContent({ params, searchParams }: Props) {
   } catch {
     return <NflUnavailable title="Team profile" />;
   }
+  const directory = await league;
   return (
     <div data-testid="team-content">
       <NflTeamProfile
@@ -44,6 +47,7 @@ async function TeamContent({ params, searchParams }: Props) {
         teams={teams}
         asOfDate={await getFootballToday()}
         seasons={profile.seasons ?? [profile.season]}
+        leagueGames={directory?.season === profile.season ? directory.games : null}
       />
     </div>
   );

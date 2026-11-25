@@ -5,6 +5,41 @@ import { formatNumber } from "@/lib/format";
 import { safeImageUrl } from "@/components/data/image-url";
 
 export const PAGE_SIZE = 25;
+/** Positions the player index files players under, most common first. */
+export const POSITIONS = [
+  "QB",
+  "RB",
+  "WR",
+  "TE",
+  "OL",
+  "DL",
+  "LB",
+  "DB",
+  "K",
+  "P",
+  "LS",
+  "FB",
+  "CB",
+  "S",
+  "SAF",
+  "FS",
+  "SS",
+  "ILB",
+  "OLB",
+  "MLB",
+  "DE",
+  "DT",
+  "NT",
+  "EDGE",
+  "OT",
+  "OG",
+  "T",
+  "G",
+  "C",
+  "KR",
+  "PR",
+  "SPEC",
+];
 export { formatNumber as number } from "@/lib/format";
 
 export function height(value?: string | number | null): string | null {
@@ -93,9 +128,4 @@ export function gameStatus(game: NflGame): string {
 }
 export function imageUrl(src: string | null | undefined): string | undefined {
   return safeImageUrl(src);
-}
-export type TrendPoint = { label: string; value: number | null };
-export type TrendSeries = { key: string; label: string; points: TrendPoint[] };
-export function hasChartData(points: TrendPoint[]): boolean {
-  return points.some((p) => p.value !== null && Number.isFinite(p.value));
 }
