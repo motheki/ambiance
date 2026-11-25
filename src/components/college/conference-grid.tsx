@@ -47,7 +47,7 @@ export function ConferenceGrid({
     <div
       className={cn(
         "grid items-start gap-3 md:grid-cols-2",
-        compact ? "xl:grid-cols-4" : "xl:grid-cols-3",
+        compact ? "xl:grid-cols-4" : "2xl:grid-cols-3",
       )}
     >
       {conferences.map((conference) => {

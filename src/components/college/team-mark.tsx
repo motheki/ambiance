@@ -56,7 +56,9 @@ export function CfbTeamMark({
         <span className="hidden truncate sm:inline">{team.name}</span>
       </>
     ) : (
-      <span className="truncate">{team.name}</span>
+      <span className={wrap ? "text-pretty" : "truncate"} title={team.name}>
+        {team.name}
+      </span>
     );
   const body = (
     <>
