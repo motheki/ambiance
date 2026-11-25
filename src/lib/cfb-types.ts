@@ -27,3 +27,7 @@ export type CfbBoxSide = NonNullable<CfbGameProfile["box"]>["home"];
 export type CfbBoxPlayer = CfbBoxSide["players"][number];
 export type CfbTeamBoxLine = NonNullable<CfbBoxSide["totals"]>;
 export type CfbBrowsePlayer = CfbPlayersPage["players"][number];
+
+export type CfbRecruiting = NonNullable<FunctionReturnType<typeof api.cfb.recruitingClass>>;
+export type CfbRecruitTeam = CfbRecruiting["teams"][number];
+export type CfbProspect = CfbRecruiting["prospects"][number];

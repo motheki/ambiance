@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { BarChart3, Table2 } from "lucide-react";
 import { IntentLink as Link } from "@/components/intent-link";
 import { RowPreview } from "@/components/data/row-preview";
@@ -323,7 +324,14 @@ function Roster({
   return <GroupFilter label="Position group" groups={groups} />;
 }
 
-export function CfbTeamProfile({ profile }: { profile: CfbTeamProfile }) {
+export function CfbTeamProfile({
+  profile,
+  recruiting,
+}: {
+  profile: CfbTeamProfile;
+  /** The team's recruiting class panel, when one is published. */
+  recruiting?: ReactNode;
+}) {
   const { team, season } = profile;
   const fbs = team.subdivision === "fbs";
   const history = [...profile.history].sort((a, b) => b.season - a.season);
@@ -362,6 +370,7 @@ export function CfbTeamProfile({ profile }: { profile: CfbTeamProfile }) {
     { id: "statistics", label: "Statistics" },
     ...(team.leaders.length ? [{ id: "leaders", label: "Leaders" }] : []),
     { id: "roster", label: "Roster" },
+    ...(recruiting ? [{ id: "recruiting", label: "Recruiting" }] : []),
     ...(history.length ? [{ id: "history", label: "History" }] : []),
   ];
   return (
@@ -514,6 +523,7 @@ export function CfbTeamProfile({ profile }: { profile: CfbTeamProfile }) {
           </CfbEmpty>
         )}
       </Panel>
+      {recruiting}
       {history.length > 0 && (
         <SwitchPanel
           id="history"
