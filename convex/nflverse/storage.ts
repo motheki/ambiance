@@ -11,6 +11,7 @@ import schema from "../schema";
 import * as n from "../native";
 import * as c from "../compact";
 import { storedContentObject, unpackStoredContent } from "../content_codec";
+import { publishedSeasons } from "../read";
 
 const token = { generation: v.id("footballGenerations") };
 
@@ -48,6 +49,34 @@ function finishCleanup(run: Doc<"footballGenerations">) {
   // the retired financial ledger. Preserve them for legacy metadata inspection.
 }
 
+/** Record a season's new active snapshot in the catalog, in the transaction
+ * that flips it. The first publication builds the catalog from every season's
+ * control document; later ones touch only the catalog. */
+async function catalogSeason(ctx: MutationCtx, season: number, active: Id<"footballGenerations">) {
+  const catalog = await ctx.db.query("footballCatalog").first();
+  if (!catalog) {
+    // The pointer was patched just above, so the scan already includes it.
+    await ctx.db.insert("footballCatalog", { seasons: await publishedSeasons(ctx) });
+    return;
+  }
+  const seasons = catalog.seasons.filter((row) => row.season !== season);
+  seasons.push({ season, active });
+  seasons.sort((a, b) => b.season - a.season);
+  await ctx.db.patch("footballCatalog", catalog._id, { seasons });
+}
+/** Build the catalog from the control documents: once for a deployment that
+ * published before the catalog existed, and as a repair. */
+export const rebuildCatalog = internalMutation({
+  args: {},
+  returns: v.number(),
+  handler: async (ctx) => {
+    const seasons = await publishedSeasons(ctx);
+    const catalog = await ctx.db.query("footballCatalog").first();
+    if (catalog) await ctx.db.patch("footballCatalog", catalog._id, { seasons });
+    else await ctx.db.insert("footballCatalog", { seasons });
+    return seasons.length;
+  },
+});
 const pointerFor = (ctx: QueryCtx, season: number) =>
   ctx.db
     .query("footballSeasons")
@@ -434,6 +463,7 @@ export const activate = internalMutation({
       pending: null,
       reservedBytes: 0,
     });
+    await catalogSeason(ctx, run.season, generation);
     await scheduleCleanup(ctx, generation);
     return null;
   },

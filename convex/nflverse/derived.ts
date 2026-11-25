@@ -7,6 +7,7 @@ import { v } from "convex/values";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { activeSeason, Snapshot } from "../read";
+import { packJson } from "../pack";
 import { computeLeaders, leaderMetric } from "./leaders";
 import { SPIDER_GROUPS, spiderPeers, type SpiderGroup } from "../../src/lib/football/spider";
 
@@ -86,7 +87,12 @@ export const storeLeaders = internalMutation({
           q.eq("season", args.season).eq("seasonType", seasonType),
         )
         .unique();
-      const doc = { season: args.season, generation: args.generation, seasonType, metrics };
+      const doc = {
+        season: args.season,
+        generation: args.generation,
+        seasonType,
+        packed: packJson(metrics),
+      };
       if (existing) await ctx.db.replace("footballLeaders", existing._id, doc);
       else await ctx.db.insert("footballLeaders", doc);
     }

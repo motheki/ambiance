@@ -324,6 +324,95 @@ describe("box scores", () => {
   });
 });
 
+describe("season documents", () => {
+  const recruits = {
+    year: 2026,
+    retrievedAt: 1_768_000_000_000,
+    teams: [],
+    prospects: [],
+  };
+
+  test("the overview and leaders rest packed and read back as modeled", async () => {
+    const t = makeTest();
+    const model = season();
+    await publishModel(ctx(t), model, false);
+    const [overview] = await t.run((db) => db.db.query("cfbOverviews").collect());
+    const [leaders] = await t.run((db) => db.db.query("cfbLeaders").collect());
+    expect(overview.packed).toBeInstanceOf(ArrayBuffer);
+    expect(overview.fbs).toBeUndefined();
+    expect(leaders.packed).toBeInstanceOf(ArrayBuffer);
+    expect(leaders.categories).toBeUndefined();
+    expect(overview.packed!.byteLength).toBeLessThan(JSON.stringify(model.overview).length);
+    expect(await t.query(api.cfb.overview, {})).toMatchObject(model.overview);
+    expect((await t.query(api.cfb.leaders, {}))!.categories).toEqual(model.leaders);
+  });
+
+  test("a recruiting class rests packed and is replaced, not duplicated", async () => {
+    const t = makeTest();
+    await t.mutation(internal.cfb.recruiting_store.save, recruits);
+    await t.mutation(internal.cfb.recruiting_store.save, { ...recruits, retrievedAt: 5 });
+    const docs = await t.run((db) => db.db.query("cfbRecruiting").collect());
+    expect(docs).toHaveLength(1);
+    expect(docs[0].packed).toBeInstanceOf(ArrayBuffer);
+    expect(docs[0].teams).toBeUndefined();
+    expect(await t.query(api.cfb.recruitingClass, {})).toEqual({
+      ...recruits,
+      retrievedAt: 5,
+      years: [2026],
+    });
+  });
+
+  test("the migration packs documents stored before packing and reads stay the same", async () => {
+    const t = makeTest();
+    const model = season();
+    await publishModel(ctx(t), model, false);
+    // Put the season documents back the way they rested before packing.
+    await t.run(async (db) => {
+      for (const doc of await db.db.query("cfbOverviews").collect())
+        await db.db.replace("cfbOverviews", doc._id, {
+          generation: doc.generation,
+          season: doc.season,
+          ...model.overview,
+        });
+      for (const doc of await db.db.query("cfbLeaders").collect())
+        await db.db.replace("cfbLeaders", doc._id, {
+          generation: doc.generation,
+          season: doc.season,
+          categories: model.leaders,
+        });
+      await db.db.insert("cfbRecruiting", recruits);
+    });
+    const before = {
+      overview: await t.query(api.cfb.overview, {}),
+      leaders: await t.query(api.cfb.leaders, {}),
+      snapshot: await t.query(api.cfb.snapshot, {}),
+      recruiting: await t.query(api.cfb.recruitingClass, {}),
+    };
+    expect(before.overview).toMatchObject(model.overview);
+    expect(await t.query(internal.migrate.status, {})).toMatchObject({
+      cfbOverviews: 1,
+      cfbLeaders: 1,
+      cfbRecruiting: 1,
+    });
+    await t.mutation(internal.migrate.packDocuments, {});
+    await drain(t);
+    expect(await t.query(internal.migrate.status, {})).toMatchObject({
+      cfbOverviews: 0,
+      cfbLeaders: 0,
+      cfbRecruiting: 0,
+      footballLeaders: 0,
+    });
+    expect({
+      overview: await t.query(api.cfb.overview, {}),
+      leaders: await t.query(api.cfb.leaders, {}),
+      snapshot: await t.query(api.cfb.snapshot, {}),
+      recruiting: await t.query(api.cfb.recruitingClass, {}),
+    }).toEqual(before);
+    const [overview] = await t.run((db) => db.db.query("cfbOverviews").collect());
+    expect(overview.packed && overview.fbs === undefined).toBe(true);
+  });
+});
+
 describe("source record", () => {
   const recorded = {
     model: 2,

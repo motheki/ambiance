@@ -1,6 +1,8 @@
 import { v } from "convex/values";
 import { internalMutation, internalQuery } from "../_generated/server";
+import { packJson } from "../pack";
 import { recruitingClassFields } from "./recruiting_model";
+import { overviewOf, type RecruitingLists } from "./stored";
 
 /** Teams of the latest published season, for matching On3 schools. */
 export const teamRefs = internalQuery({
@@ -21,7 +23,8 @@ export const teamRefs = internalQuery({
       .withIndex("by_generation", (q) => q.eq("generation", latest.active!))
       .unique();
     if (!overview) return [];
-    return [...overview.fbs, ...overview.fcs].flatMap((conference) =>
+    const { fbs, fcs } = overviewOf(overview);
+    return [...fbs, ...fcs].flatMap((conference) =>
       conference.teams.map(({ teamId, name, abbreviation }) => ({ teamId, name, abbreviation })),
     );
   },
@@ -36,8 +39,14 @@ export const save = internalMutation({
       .query("cfbRecruiting")
       .withIndex("by_year", (q) => q.eq("year", args.year))
       .unique();
-    if (existing) await ctx.db.replace("cfbRecruiting", existing._id, args);
-    else await ctx.db.insert("cfbRecruiting", args);
+    const { year, retrievedAt, teams, prospects } = args;
+    const doc = {
+      year,
+      retrievedAt,
+      packed: packJson({ teams, prospects } satisfies RecruitingLists),
+    };
+    if (existing) await ctx.db.replace("cfbRecruiting", existing._id, doc);
+    else await ctx.db.insert("cfbRecruiting", doc);
     return null;
   },
 });

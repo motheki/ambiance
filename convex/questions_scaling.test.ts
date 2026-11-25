@@ -185,6 +185,15 @@ function indexedHistory() {
       db: {
         get: async (id: string) => charge(generations.get(id) ?? null),
         query: (table: string) => ({
+          // The catalog publication keeps: one document listing every season.
+          first: async () => {
+            expect(table).toBe("footballCatalog");
+            return charge({
+              seasons: [...pointers.values()]
+                .sort((a, b) => b.season - a.season)
+                .flatMap(({ season, active }) => (active ? [{ season, active }] : [])),
+            });
+          },
           withIndex: (index: string, range?: (q: unknown) => void) => {
             expect(index).toBe(
               table === "footballSeasons"

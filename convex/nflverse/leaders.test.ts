@@ -5,7 +5,8 @@ import schema from "../schema";
 import { api, internal } from "../_generated/api";
 import { runRefresh } from "./refresh_runner";
 import { nflSeason, DEFAULT_PLAYERS } from "../../__tests__/fixtures/nfl-season";
-import { ranked } from "./leaders";
+import { ranked, storedLeaderMetrics } from "./leaders";
+import { packJson } from "../pack";
 import { answer } from "../questions";
 
 const modules = import.meta.glob([
@@ -77,6 +78,10 @@ describe("NFL leaders", () => {
     expect(await t.query(api.football.leaders, { season: 2025 })).toEqual(live);
     const stored = await t.run((ctx) => ctx.db.query("footballLeaders").collect());
     expect(stored.map((s) => s.seasonType).sort()).toEqual([2, 3]);
+    // Each season type's leaderboards rest as one packed value.
+    expect(stored.every((s) => s.packed instanceof ArrayBuffer && s.metrics === undefined)).toBe(
+      true,
+    );
     // Subsets, limits and postseason.
     const top = (await t.query(api.football.leaders, {
       season: 2025,
@@ -185,10 +190,12 @@ describe("question fast path", () => {
         (d) => d.season === 2025 && d.seasonType === 2,
       )!;
       await ctx.db.patch(doc._id, {
-        metrics: doc.metrics.map((m) =>
-          m.key === "passingYards"
-            ? { ...m, rows: m.rows.map((r) => ({ ...r, name: `Stored ${r.name}` })) }
-            : m,
+        packed: packJson(
+          storedLeaderMetrics(doc).map((m) =>
+            m.key === "passingYards"
+              ? { ...m, rows: m.rows.map((r) => ({ ...r, name: `Stored ${r.name}` })) }
+              : m,
+          ),
         ),
       });
     });

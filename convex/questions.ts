@@ -8,7 +8,7 @@ import { compactName, type StatisticRow } from "../src/lib/convex-model";
 import type { NflPlayer, NflTeam } from "../src/lib/nfl-types";
 import type { NflQuestionResult, QuestionPlayerMatch } from "../src/lib/nfl-question-types";
 import { source } from "./validators";
-import { LEADER_METRICS, LEADER_ROWS } from "./nflverse/leaders";
+import { LEADER_METRICS, LEADER_ROWS, storedLeaderMetrics } from "./nflverse/leaders";
 
 const matchValidator = v.object({
   playerId: v.string(),
@@ -233,7 +233,7 @@ export async function answer(
       .withIndex("by_season_and_type", (q) => q.eq("season", year).eq("seasonType", type))
       .unique();
     if (!doc || doc.generation !== reader.ref._id) return null;
-    return (doc.metrics.find((m) => m.key === metric.key)?.rows ?? []).map((row) => ({
+    return (storedLeaderMetrics(doc).find((m) => m.key === metric.key)?.rows ?? []).map((row) => ({
       playerId: row.playerId,
       name: row.name,
       position: row.position,

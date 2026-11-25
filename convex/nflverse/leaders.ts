@@ -7,8 +7,10 @@
  * the active snapshot and compute live otherwise, so the result never depends
  * on whether the precompute has run. */
 import { v, type Infer } from "convex/values";
+import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { observation } from "../compact";
+import { unpackJson } from "../pack";
 import { Snapshot, type ActiveSeason } from "../read";
 import { QUESTION_METRICS, type QuestionMetric } from "../../src/lib/nfl-question-catalog";
 
@@ -74,6 +76,15 @@ export async function computeLeaders(
   }));
 }
 
+/** The leaderboards a stored document holds. They rest packed (see ../pack); a
+ * document stored before packing still carries `metrics` until
+ * migrate:packDocuments has rewritten it. */
+export function storedLeaderMetrics(doc: Doc<"footballLeaders">): LeaderMetric[] {
+  if (doc.packed) return unpackJson<LeaderMetric[]>(doc.packed);
+  if (!doc.metrics) throw new Error("LEADERS_UNREADABLE");
+  return doc.metrics;
+}
+
 /** Stored leaders for the active snapshot, or a live computation. */
 export async function seasonLeaders(
   ctx: QueryCtx,
@@ -85,7 +96,7 @@ export async function seasonLeaders(
     .withIndex("by_season_and_type", (q) => q.eq("season", ref.season).eq("seasonType", seasonType))
     .unique();
   if (stored && stored.generation === ref._id)
-    return { metrics: stored.metrics, precomputed: true };
+    return { metrics: storedLeaderMetrics(stored), precomputed: true };
   const computed = await computeLeaders(new Snapshot(ctx, ref));
   return {
     metrics: computed.find((t) => t.seasonType === seasonType)?.metrics ?? [],
