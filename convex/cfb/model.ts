@@ -23,6 +23,8 @@ import {
 } from "../../src/lib/cfb/metrics";
 import type { Infer } from "convex/values";
 import type {
+  CfbGameBoxDoc,
+  CfbGameDoc,
   CfbOverviewDoc,
   CfbPlayerDoc,
   CfbTeamDoc,
@@ -30,11 +32,13 @@ import type {
   poll as pollValidator,
   record as recordValidator,
   scheduleGame,
+  teamBoxLine,
   teamTotals,
+  week as weekValidator,
 } from "./schema";
 
 /** Bump when modeled output changes for identical upstream rows. */
-export const MODEL_VERSION = 1;
+export const MODEL_VERSION = 2;
 export const LEADER_ROWS = 15;
 export const TEAM_LEADER_ROWS = 3;
 /** Percentiles need a real peer population. */
@@ -63,6 +67,8 @@ export type SeasonModel = {
   season: number;
   teams: CfbTeamDoc[];
   players: CfbPlayerDoc[];
+  games: CfbGameDoc[];
+  boxes: CfbGameBoxDoc[];
   overview: CfbOverviewDoc;
   leaders: LeaderCategory[];
 };
@@ -333,11 +339,15 @@ type PlayerDraft = {
   teamGames: Map<string, Set<string>>;
   stats: CfbStats;
 };
+/** One player's line in one game. */
+export type GameLine = { name: string | null; stats: CfbStats };
 /** Player box scores reduced to season totals, for every team that has any. */
 export type PlayerBox = {
   players: Map<string, PlayerDraft>;
   /** Games with a box score, by team. */
   teamGames: Map<string, Set<string>>;
+  /** Per-game lines: `${gameId}|${teamId}` → player id → line. */
+  lines: Map<string, Map<string, GameLine>>;
 };
 
 type Field = [target: string, column: string, combine?: "max"];
@@ -476,9 +486,26 @@ const CATEGORY_FIELDS: Record<
  * soon as the box scores are downloaded so the raw columns, by far the largest
  * table, can be released before anything else is loaded.
  * ESPN's negative-id "Team" lines are not players and are skipped. */
+type Category = (typeof CATEGORY_FIELDS)[string];
+function accumulate(stats: CfbStats, category: Category, box: Columns, i: number) {
+  const totals = ((stats as Record<string, Record<string, number | null>>)[category.key] ??= {
+    ...category.empty,
+  });
+  for (const [made, attempted, column] of category.pairs ?? []) {
+    const [m, a] = toPair(box[column]?.[i]);
+    totals[made] = add(totals[made], m);
+    totals[attempted] = add(totals[attempted], a);
+  }
+  for (const [target, column, combine] of category.fields) {
+    const value = toNumber(box[column]?.[i]);
+    totals[target] = combine === "max" ? max(totals[target], value) : add(totals[target], value);
+  }
+}
+
 export function aggregatePlayerBox(box: Columns): PlayerBox {
   const players = new Map<string, PlayerDraft>();
   const teamGames = new Map<string, Set<string>>();
+  const lines = new Map<string, Map<string, GameLine>>();
   const ids = box.athlete_id ?? [];
   for (let i = 0; i < ids.length; i++) {
     const teamId = toId(box.team_id?.[i]);
@@ -507,20 +534,15 @@ export function aggregatePlayerBox(box: Columns): PlayerBox {
     let appearances = player.teamGames.get(teamId);
     if (!appearances) player.teamGames.set(teamId, (appearances = new Set()));
     appearances.add(gameId);
-    const totals = ((player.stats as Record<string, Record<string, number | null>>)[
-      category.key
-    ] ??= { ...category.empty });
-    for (const [made, attempted, column] of category.pairs ?? []) {
-      const [m, a] = toPair(box[column]?.[i]);
-      totals[made] = add(totals[made], m);
-      totals[attempted] = add(totals[attempted], a);
-    }
-    for (const [target, column, combine] of category.fields) {
-      const value = toNumber(box[column]?.[i]);
-      totals[target] = combine === "max" ? max(totals[target], value) : add(totals[target], value);
-    }
+    accumulate(player.stats, category, box, i);
+    const key = `${gameId}|${teamId}`;
+    let side = lines.get(key);
+    if (!side) lines.set(key, (side = new Map()));
+    let line = side.get(playerId);
+    if (!line) side.set(playerId, (line = { name: toText(box.athlete_name?.[i]), stats: {} }));
+    accumulate(line.stats, category, box, i);
   }
-  return { players, teamGames };
+  return { players, teamGames, lines };
 }
 
 // ── Team box scores ─────────────────────────────────────────────────────────
@@ -587,6 +609,92 @@ function aggregateTeamBox(rows: Row[], teams: ReadonlySet<string>): Map<string, 
     if (t.penalties === 0 && t.penaltyYards === 0) t.penalties = t.penaltyYards = null;
   }
   return totals;
+}
+
+type BoxLine = Infer<typeof teamBoxLine>;
+/** Each team's line in each game: `${gameId}|${teamId}` → line. */
+function teamBoxLines(rows: Row[]): Map<string, BoxLine> {
+  const lines = new Map<string, BoxLine>();
+  for (const row of rows) {
+    const gameId = toId(row.game_id);
+    const teamId = toId(row.team_id);
+    if (!gameId || !teamId) continue;
+    const [penalties, penaltyYards] = toPair(row.totalPenaltiesYards);
+    const [completions, passAttempts] = toPair(row.completionAttempts);
+    const [thirdDownConversions, thirdDownAttempts] = toPair(row.thirdDownEff);
+    const [fourthDownConversions, fourthDownAttempts] = toPair(row.fourthDownEff);
+    // Older box scores print "0-0" when penalties were not recorded.
+    const unrecorded = penalties === 0 && penaltyYards === 0;
+    lines.set(`${gameId}|${teamId}`, {
+      totalYards: toNumber(row.totalYards),
+      passYards: toNumber(row.netPassingYards),
+      rushYards: toNumber(row.rushingYards),
+      firstDowns: toNumber(row.firstDowns),
+      turnovers: toNumber(row.turnovers),
+      fumblesLost: toNumber(row.fumblesLost),
+      interceptions: toNumber(row.interceptions),
+      penalties: unrecorded ? null : penalties,
+      penaltyYards: unrecorded ? null : penaltyYards,
+      completions,
+      passAttempts,
+      rushAttempts: toNumber(row.rushingAttempts),
+      thirdDownConversions,
+      thirdDownAttempts,
+      fourthDownConversions,
+      fourthDownAttempts,
+      possession: /^\d{1,2}:\d{2}$/.test(toText(row.possessionTime) ?? "")
+        ? toText(row.possessionTime)
+        : null,
+    });
+  }
+  return lines;
+}
+
+/** Comparable season production for ordering a players browse: 25 passing
+ * yards, 10 rushing or receiving yards, two tackles, half a sack, a third of
+ * an interception or six kicking points each count as one. */
+export function cfbProduction(stats: CfbStats): number {
+  const units =
+    (stats.passing?.yds ?? 0) / 25 +
+    (stats.rushing?.yds ?? 0) / 10 +
+    (stats.receiving?.yds ?? 0) / 10 +
+    (stats.defense?.tackles ?? 0) / 2 +
+    (stats.defense?.sacks ?? 0) * 2 +
+    (stats.interceptions?.int ?? 0) * 3 +
+    (stats.kicking?.pts ?? 0) / 6;
+  return Number.isFinite(units) && units > 0 ? Math.round(units * 10) / 10 : 0;
+}
+
+type Week = Infer<typeof weekValidator>;
+/** Regular-season weeks in order, then the postseason. */
+export function scoreboardWeeks(games: CfbGameDoc[]): Week[] {
+  const weeks = new Map<string, Week>();
+  for (const game of games) {
+    if (game.week === null) continue;
+    const key = `${game.seasonType}|${game.week}`;
+    let entry = weeks.get(key);
+    if (!entry)
+      weeks.set(
+        key,
+        (entry = {
+          seasonType: game.seasonType,
+          week: game.week,
+          games: 0,
+          completed: 0,
+          start: null,
+          end: null,
+        }),
+      );
+    entry.games++;
+    if (game.completed) entry.completed++;
+    if (game.date && (!entry.start || game.date < entry.start)) entry.start = game.date;
+    if (game.date && (!entry.end || game.date > entry.end)) entry.end = game.date;
+  }
+  return [...weeks.values()].sort(
+    (a, b) =>
+      Number(a.seasonType === "postseason") - Number(b.seasonType === "postseason") ||
+      a.week - b.week,
+  );
 }
 
 // ── Season ──────────────────────────────────────────────────────────────────
@@ -805,6 +913,7 @@ export function modelSeason(input: SeasonInput): SeasonModel {
       stats,
       spider: [],
       peers: 0,
+      production: cfbProduction(stats),
     });
   }
 
@@ -979,13 +1088,79 @@ export function modelSeason(input: SeasonInput): SeasonModel {
   };
   const boxGames = new Set<string>();
   for (const played of box.teamGames.values()) for (const id of played) boxGames.add(id);
+
+  // ── Games ─────────────────────────────────────────────────────────────────
+  const teamById = new Map(teams.map((team) => [team.teamId, team]));
+  const playerById = new Map(players.map((player) => [player.playerId, player]));
+  const teamLines = teamBoxLines(input.teamBox);
+  const modeledGames: CfbGameDoc[] = [];
+  const boxes: CfbGameBoxDoc[] = [];
+  for (const { row, homeId, awayId, id } of ordered) {
+    if (!included.has(homeId) && !included.has(awayId)) continue;
+    const completed = row.completed === true;
+    const side = (teamId: string, home: boolean) => {
+      const team = teamById.get(teamId);
+      const listed = espn.get(teamId);
+      const prefix = home ? "home" : "away";
+      return {
+        teamId,
+        name: nameOf(teamId),
+        abbreviation: team?.abbreviation ?? toText(listed?.abbreviation),
+        logo: team?.logo ?? espnImage(listed?.team_logo, "/i/teamlogos/ncaa/"),
+        color: team?.color ?? toColor(listed?.color),
+        subdivision: included.get(teamId) ?? null,
+        conference: team?.conference ?? toText(row[`${prefix}_conference`]),
+        rank: toNumber(row[`${prefix}_rank`]),
+        points: completed ? toNumber(row[`${prefix}_points`]) : null,
+        linked: included.has(teamId),
+      };
+    };
+    const lineup = (teamId: string) => ({
+      teamId,
+      totals: teamLines.get(`${id}|${teamId}`) ?? null,
+      players: [...(input.playerBox.lines.get(`${id}|${teamId}`) ?? new Map<string, GameLine>())]
+        .map(([playerId, line]) => {
+          const profile = playerById.get(playerId);
+          return {
+            playerId,
+            name: profile?.name ?? line.name ?? `Player ${playerId}`,
+            position: profile?.position ?? null,
+            linked: profile !== undefined && profile.teamId === teamId,
+            stats: line.stats,
+          };
+        })
+        .sort((a, b) => a.name.localeCompare(b.name) || byId(a.playerId, b.playerId)),
+    });
+    const home = lineup(homeId);
+    const away = lineup(awayId);
+    const hasBox =
+      boxGameIds.has(id) && (home.players.length > 0 || away.players.length > 0 || !!home.totals);
+    modeledGames.push({
+      gameId: id,
+      week: toNumber(row.week),
+      seasonType: toText(row.season_type) === "postseason" ? "postseason" : "regular",
+      date: toDate(row.start_date),
+      completed,
+      neutral: row.neutral_site === true,
+      conferenceGame: conferenceGames.has(id),
+      venue: toText(row.venue),
+      notes: toText(row.notes),
+      home: side(homeId, true),
+      away: side(awayId, false),
+      boxScore: hasBox,
+    });
+    if (hasBox) boxes.push({ gameId: id, home, away });
+  }
   return {
     season: input.season,
     teams,
     players,
+    games: modeledGames,
+    boxes,
     leaders,
     overview: {
       poll: input.poll,
+      weeks: scoreboardWeeks(modeledGames),
       fbs: conferences("fbs"),
       fcs: conferences("fcs"),
       fbsGames: fbsGames.size,

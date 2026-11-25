@@ -2,8 +2,11 @@
  * generation first, so a refresh in flight is never visible. */
 import { v } from "convex/values";
 import { query, type QueryCtx } from "./_generated/server";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import {
+  boxSide,
+  conference,
+  game as gameDoc,
   leaderCategory,
   overviewFields,
   player as playerDoc,
@@ -11,7 +14,9 @@ import {
   record,
   subdivision,
   team as teamDoc,
+  week,
 } from "./cfb/schema";
+import { CFB_GROUPS } from "../src/lib/cfb/metrics";
 
 /** Far above the number of seasons the sources cover (2004 onward). */
 const MAX_SEASONS = 64;
@@ -363,6 +368,284 @@ export const search = query({
         conference: t.conference,
         subdivision: t.subdivision,
       })),
+    };
+  },
+});
+
+async function overviewDoc(ctx: QueryCtx, generation: Id<"cfbGenerations">) {
+  return ctx.db
+    .query("cfbOverviews")
+    .withIndex("by_generation", (q) => q.eq("generation", generation))
+    .unique();
+}
+const seasonType = v.union(v.literal("regular"), v.literal("postseason"));
+const weekRef = v.object({ seasonType, week: v.number() });
+/** The latest week with a final score, else the first scheduled week. */
+function currentWeek(
+  weeks: { seasonType: "regular" | "postseason"; week: number; completed: number }[],
+) {
+  const played = weeks.filter((w) => w.completed > 0).at(-1) ?? weeks[0];
+  return played ? { seasonType: played.seasonType, week: played.week } : null;
+}
+
+/** Scoreboard weeks of a season, regular season first, and the current one. */
+export const weeks = query({
+  args: { season },
+  returns: v.union(
+    v.object({ ...provenance, weeks: v.array(week), current: v.union(weekRef, v.null()) }),
+    v.null(),
+  ),
+  handler: async (ctx, args) => {
+    const all = await activeSeasons(ctx);
+    const selected = select(all, args.season);
+    if (!selected) return null;
+    const doc = await overviewDoc(ctx, selected.generation);
+    if (!doc) return null;
+    const list = doc.weeks ?? [];
+    return {
+      season: selected.season,
+      seasons: all.map((s) => s.season),
+      retrievedAt: selected.checkedAt,
+      weeks: list,
+      current: currentWeek(list),
+    };
+  },
+});
+
+const MAX_WEEK_GAMES = 400;
+const gameOrder = (a: { date: string | null; gameId: string }, b: typeof a) =>
+  (a.date ?? "").localeCompare(b.date ?? "") || Number(a.gameId) - Number(b.gameId);
+/** Every game of one week. `subdivision` keeps games with at least one team
+ * of that subdivision. Week defaults to the current week. */
+export const scoreboard = query({
+  args: {
+    season,
+    seasonType: v.optional(seasonType),
+    week: v.optional(v.number()),
+    subdivision: v.optional(subdivision),
+  },
+  returns: v.union(
+    v.object({
+      ...provenance,
+      seasonType,
+      week: v.number(),
+      weeks: v.array(week),
+      games: v.array(gameDoc),
+    }),
+    v.null(),
+  ),
+  handler: async (ctx, args) => {
+    const all = await activeSeasons(ctx);
+    const selected = select(all, args.season);
+    if (!selected) return null;
+    const doc = await overviewDoc(ctx, selected.generation);
+    const list = doc?.weeks ?? [];
+    const target =
+      args.week !== undefined
+        ? { seasonType: args.seasonType ?? ("regular" as const), week: args.week }
+        : currentWeek(
+            args.seasonType ? list.filter((w) => w.seasonType === args.seasonType) : list,
+          );
+    if (!target || !Number.isInteger(target.week)) return null;
+    const rows = await ctx.db
+      .query("cfbGames")
+      .withIndex("by_generation_and_week", (q) =>
+        q
+          .eq("generation", selected.generation)
+          .eq("seasonType", target.seasonType)
+          .eq("week", target.week),
+      )
+      .take(MAX_WEEK_GAMES);
+    return {
+      season: selected.season,
+      seasons: all.map((s) => s.season),
+      retrievedAt: selected.checkedAt,
+      ...target,
+      weeks: list,
+      games: rows
+        .filter(
+          (game) =>
+            !args.subdivision ||
+            game.home.subdivision === args.subdivision ||
+            game.away.subdivision === args.subdivision,
+        )
+        .map(strip)
+        .sort(gameOrder),
+    };
+  },
+});
+
+/** One game with its box score (team lines and every player line). */
+export const game = query({
+  args: { id: v.string() },
+  returns: v.union(
+    v.object({
+      season: v.number(),
+      retrievedAt: v.number(),
+      game: gameDoc,
+      box: v.union(v.object({ home: boxSide, away: boxSide }), v.null()),
+    }),
+    v.null(),
+  ),
+  handler: async (ctx, args) => {
+    if (!isId(args.id)) return null;
+    // One row per generation that holds the game: the active one and, during
+    // a refresh's cleanup, the one it replaced.
+    const rows = await ctx.db
+      .query("cfbGames")
+      .withIndex("by_game", (q) => q.eq("gameId", args.id))
+      .take(8);
+    for (const row of rows) {
+      const current = await ctx.db
+        .query("cfbSeasons")
+        .withIndex("by_season", (q) => q.eq("season", row.season))
+        .unique();
+      if (current?.active !== row.generation) continue;
+      const box = row.boxScore
+        ? await ctx.db
+            .query("cfbGameBoxes")
+            .withIndex("by_generation_and_game", (q) =>
+              q.eq("generation", row.generation).eq("gameId", args.id),
+            )
+            .unique()
+        : null;
+      return {
+        season: row.season,
+        retrievedAt: current.checkedAt,
+        game: strip(row),
+        box: box ? { home: box.home, away: box.away } : null,
+      };
+    }
+    return null;
+  },
+});
+
+/** Every Division I team of a season by subdivision and conference, in
+ * standings order. */
+export const teams = query({
+  args: { season },
+  returns: v.union(
+    v.object({ ...provenance, fbs: v.array(conference), fcs: v.array(conference) }),
+    v.null(),
+  ),
+  handler: async (ctx, args) => {
+    const all = await activeSeasons(ctx);
+    const selected = select(all, args.season);
+    if (!selected) return null;
+    const doc = await overviewDoc(ctx, selected.generation);
+    if (!doc) return null;
+    return {
+      season: selected.season,
+      seasons: all.map((s) => s.season),
+      retrievedAt: selected.checkedAt,
+      fbs: doc.fbs,
+      fcs: doc.fcs,
+    };
+  },
+});
+
+const browsePlayer = v.object({
+  playerId: v.string(),
+  name: v.string(),
+  teamId: v.string(),
+  team: v.string(),
+  position: text,
+  group: text,
+  classYear: text,
+  headshot: text,
+  games: v.number(),
+  production: v.number(),
+  stats: playerStats,
+});
+const MAX_BROWSE = 50;
+/** FBS players of a season by production, highest first. Filter by position
+ * group and/or team; page with the returned cursor. */
+export const players = query({
+  args: {
+    season,
+    group: v.optional(v.string()),
+    teamId: v.optional(v.string()),
+    cursor: v.optional(v.union(v.string(), v.null())),
+    limit: v.optional(v.number()),
+  },
+  returns: v.union(
+    v.object({
+      ...provenance,
+      players: v.array(browsePlayer),
+      cursor: v.union(v.string(), v.null()),
+    }),
+    v.null(),
+  ),
+  handler: async (ctx, args) => {
+    const limit = args.limit ?? 25;
+    if (!Number.isInteger(limit) || limit < 1 || limit > MAX_BROWSE)
+      throw new Error("CFB_INVALID_LIMIT");
+    if (args.group !== undefined && !(CFB_GROUPS as readonly string[]).includes(args.group))
+      return null;
+    if (args.teamId !== undefined && !isId(args.teamId)) return null;
+    const all = await activeSeasons(ctx);
+    const selected = select(all, args.season);
+    if (!selected) return null;
+    const { generation } = selected;
+    const view = (p: Doc<"cfbPlayers">) => ({
+      playerId: p.playerId,
+      name: p.name,
+      teamId: p.teamId,
+      team: p.team,
+      position: p.position,
+      group: p.group,
+      classYear: p.classYear,
+      headshot: p.headshot,
+      games: p.games,
+      production: p.production ?? 0,
+      stats: p.stats,
+    });
+    let page: Doc<"cfbPlayers">[];
+    let cursor: string | null;
+    if (args.teamId !== undefined) {
+      // A roster is bounded: sort it in memory and page by offset.
+      const offset = args.cursor ? Number(args.cursor) : 0;
+      if (!Number.isSafeInteger(offset) || offset < 0) throw new Error("CFB_INVALID_CURSOR");
+      const roster = (
+        await ctx.db
+          .query("cfbPlayers")
+          .withIndex("by_generation_and_team", (q) =>
+            q.eq("generation", generation).eq("teamId", args.teamId!),
+          )
+          .take(MAX_ROSTER)
+      )
+        .filter((p) => args.group === undefined || p.group === args.group)
+        .sort(
+          (a, b) =>
+            (b.production ?? 0) - (a.production ?? 0) ||
+            a.name.localeCompare(b.name) ||
+            Number(a.playerId) - Number(b.playerId),
+        );
+      page = roster.slice(offset, offset + limit);
+      cursor = offset + limit < roster.length ? String(offset + limit) : null;
+    } else {
+      const ordered =
+        args.group === undefined
+          ? ctx.db
+              .query("cfbPlayers")
+              .withIndex("by_generation_and_production", (q) => q.eq("generation", generation))
+          : ctx.db
+              .query("cfbPlayers")
+              .withIndex("by_generation_group_and_production", (q) =>
+                q.eq("generation", generation).eq("group", args.group!),
+              );
+      const result = await ordered
+        .order("desc")
+        .paginate({ cursor: args.cursor ?? null, numItems: limit });
+      page = result.page;
+      cursor = result.isDone ? null : result.continueCursor;
+    }
+    return {
+      season: selected.season,
+      seasons: all.map((s) => s.season),
+      retrievedAt: selected.checkedAt,
+      players: page.map(view),
+      cursor,
     };
   },
 });

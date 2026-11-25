@@ -159,6 +159,8 @@ export const playerFields = {
   spider: v.array(spiderAxis),
   /** Number of same-group players with any box-score production. */
   peers: v.number(),
+  /** Comparable season production for browse ordering (model 2 onward). */
+  production: v.optional(v.number()),
 };
 export const player = v.object(playerFields);
 export type CfbPlayerDoc = Infer<typeof player>;
@@ -196,8 +198,19 @@ export const conference = v.object({
   name: v.string(),
   teams: v.array(standingsTeam),
 });
+/** One scoreboard week: every game involving a Division I team. */
+export const week = v.object({
+  seasonType: v.union(v.literal("regular"), v.literal("postseason")),
+  week: v.number(),
+  games: v.number(),
+  completed: v.number(),
+  start: text,
+  end: text,
+});
 export const overviewFields = {
   poll: v.union(poll, v.null()),
+  /** Optional for generations published before per-game data (model 1). */
+  weeks: v.optional(v.array(week)),
   fbs: v.array(conference),
   fcs: v.array(conference),
   /** Completed FBS games, and how many of them have an ESPN box score. */
@@ -207,7 +220,85 @@ export const overviewFields = {
 export const overview = v.object(overviewFields);
 export type CfbOverviewDoc = Infer<typeof overview>;
 
-export const counts = v.object({ teams: v.number(), players: v.number() });
+// ── Games ─────────────────────────────────────────────────────────────────
+
+export const gameSide = v.object({
+  teamId: v.string(),
+  name: v.string(),
+  abbreviation: text,
+  logo: text,
+  color: text,
+  /** Null for a non-Division I opponent, which has no profile. */
+  subdivision: v.union(subdivision, v.null()),
+  conference: text,
+  rank: num,
+  points: num,
+  /** True when this team has its own profile in this season. */
+  linked: v.boolean(),
+});
+export const gameFields = {
+  gameId: v.string(),
+  week: num,
+  seasonType: v.union(v.literal("regular"), v.literal("postseason")),
+  date: text,
+  completed: v.boolean(),
+  neutral: v.boolean(),
+  conferenceGame: v.boolean(),
+  venue: text,
+  notes: text,
+  home: gameSide,
+  away: gameSide,
+  /** True when ESPN published a box score (a cfbGameBoxes document exists). */
+  boxScore: v.boolean(),
+};
+export const game = v.object(gameFields);
+export type CfbGameDoc = Infer<typeof game>;
+
+/** One team's line in one game's ESPN team box score. */
+export const teamBoxLine = v.object({
+  totalYards: num,
+  passYards: num,
+  rushYards: num,
+  firstDowns: num,
+  turnovers: num,
+  fumblesLost: num,
+  interceptions: num,
+  penalties: num,
+  penaltyYards: num,
+  completions: num,
+  passAttempts: num,
+  rushAttempts: num,
+  thirdDownConversions: num,
+  thirdDownAttempts: num,
+  fourthDownConversions: num,
+  fourthDownAttempts: num,
+  /** "mm:ss" as published. */
+  possession: text,
+});
+export const boxPlayer = v.object({
+  playerId: v.string(),
+  name: v.string(),
+  position: text,
+  /** True when the player has a profile this season. */
+  linked: v.boolean(),
+  stats: playerStats,
+});
+export const boxSide = v.object({
+  teamId: v.string(),
+  totals: v.union(teamBoxLine, v.null()),
+  players: v.array(boxPlayer),
+});
+export const gameBoxFields = { gameId: v.string(), home: boxSide, away: boxSide };
+export const gameBox = v.object(gameBoxFields);
+export type CfbGameBoxDoc = Infer<typeof gameBox>;
+
+export const counts = v.object({
+  teams: v.number(),
+  players: v.number(),
+  /** Optional for generations written before per-game data (model 1). */
+  games: v.optional(v.number()),
+  boxes: v.optional(v.number()),
+});
 
 const generation = v.id("cfbGenerations");
 
@@ -253,8 +344,17 @@ export const cfbTables = {
   cfbPlayers: defineTable({ generation, season: v.number(), ...playerFields })
     .index("by_generation_and_player", ["generation", "playerId"])
     .index("by_generation_and_team", ["generation", "teamId"])
+    .index("by_generation_and_production", ["generation", "production"])
+    .index("by_generation_group_and_production", ["generation", "group", "production"])
     .searchIndex("search_name", {
       searchField: "name",
       filterFields: ["generation"],
     }),
+  cfbGames: defineTable({ generation, season: v.number(), ...gameFields })
+    .index("by_generation_and_week", ["generation", "seasonType", "week"])
+    .index("by_game", ["gameId"]),
+  cfbGameBoxes: defineTable({ generation, season: v.number(), ...gameBoxFields }).index(
+    "by_generation_and_game",
+    ["generation", "gameId"],
+  ),
 };
