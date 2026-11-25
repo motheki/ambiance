@@ -15,13 +15,11 @@ export default function NotFound() {
           <EmptyTitle>
             <h1>Not in the playbook.</h1>
           </EmptyTitle>
-          <EmptyDescription>
-            This page or season has no matching record. Try another search.
-          </EmptyDescription>
+          <EmptyDescription>No page or season matches this address.</EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
           <a href="/" className={buttonVariants()}>
-            Explore players
+            Go home
           </a>
         </EmptyContent>
       </Empty>

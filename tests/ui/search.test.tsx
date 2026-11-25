@@ -1,0 +1,128 @@
+import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, expect, test, vi } from "vitest";
+import type { ComponentProps } from "react";
+import { SearchTypeahead } from "../../src/components/search/typeahead";
+import { SearchPalette } from "../../src/components/search/search-palette";
+import { SectionBar } from "../../src/components/layout/section-bar";
+
+const { push } = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("next/link", () => ({
+  default: (props: ComponentProps<"a"> & { transitionTypes?: string[]; prefetch?: unknown }) => {
+    const anchor = { ...props };
+    delete anchor.transitionTypes;
+    delete anchor.prefetch;
+    return <a {...anchor} />;
+  },
+}));
+
+const brady = {
+  league: "nfl",
+  kind: "player",
+  id: "00-0019596",
+  name: "Tom Brady",
+  detail: "QB · 2000–2022",
+  image: null,
+  href: "/nfl/players/00-0019596",
+};
+const alabama = {
+  league: "college",
+  kind: "team",
+  id: "333",
+  name: "Alabama",
+  detail: "SEC · FBS",
+  image: null,
+  href: "/college/teams/333",
+};
+function stubSuggest(status = 200) {
+  const fetcher = vi.fn(async (input: string) => {
+    const q = new URL(input, "https://x.test").searchParams.get("q") ?? "";
+    const matches = [brady, alabama].filter((s) =>
+      s.name.toLowerCase().startsWith(q.toLowerCase()),
+    );
+    return status === 200
+      ? new Response(JSON.stringify({ query: q, suggestions: matches }), { status })
+      : new Response("Not found", { status });
+  });
+  vi.stubGlobal("fetch", fetcher);
+  return fetcher;
+}
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+
+test("suggests while typing with one debounced request and keyboard-navigable options", async () => {
+  const fetcher = stubSuggest();
+  const user = userEvent.setup();
+  render(<SearchTypeahead />);
+  const input = screen.getByRole("combobox", { name: "Search players and teams" });
+  await user.type(input, "tom");
+  const option = await screen.findByRole("option", { name: /Tom Brady/ });
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(fetcher.mock.calls[0][0]).toBe("/api/search/suggest?q=tom&league=all&limit=8");
+  expect(option.getAttribute("href")).toBe("/nfl/players/00-0019596");
+  expect(option.textContent).toContain("NFL");
+  await user.keyboard("{ArrowDown}");
+  expect(input.getAttribute("aria-activedescendant")).toBe(option.id);
+});
+
+test("Enter with nothing highlighted runs the league's full search", async () => {
+  stubSuggest();
+  const user = userEvent.setup();
+  render(<SearchTypeahead league="college" hiddenFields={{ season: 2025 }} />);
+  const input = screen.getByRole("combobox", { name: "Search players and teams" });
+  await user.type(input, "ala");
+  await screen.findByRole("option", { name: /Alabama/ });
+  await user.keyboard("{Enter}");
+  expect(push).toHaveBeenCalledWith("/college/players?season=2025&q=ala", expect.anything());
+});
+
+test("a missing endpoint shows no options and no error", async () => {
+  const fetcher = stubSuggest(404);
+  const user = userEvent.setup();
+  render(<SearchTypeahead />);
+  await user.type(screen.getByRole("combobox"), "tom");
+  await waitFor(() => expect(fetcher).toHaveBeenCalled());
+  expect(screen.queryAllByRole("option")).toHaveLength(0);
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("the palette opens with / and searches within the chosen league", async () => {
+  const fetcher = stubSuggest();
+  const user = userEvent.setup();
+  render(<SearchPalette />);
+  expect(screen.getByRole("button", { name: "Search players and teams" })).toBeTruthy();
+  await user.keyboard("/");
+  const input = await screen.findByRole("combobox", { name: "Search players and teams" });
+  await act(async () => input.focus());
+  await user.type(input, "tom");
+  expect(await screen.findByRole("option", { name: /Tom Brady/ })).toBeTruthy();
+  await user.click(screen.getByRole("radio", { name: "College" }));
+  await waitFor(() =>
+    expect(fetcher).toHaveBeenLastCalledWith(
+      "/api/search/suggest?q=tom&league=college&limit=8",
+      expect.anything(),
+    ),
+  );
+});
+
+test("section jumps replace the URL hash instead of adding history entries", async () => {
+  const push = vi.spyOn(history, "pushState");
+  const replace = vi.spyOn(history, "replaceState");
+  render(
+    <>
+      <SectionBar sections={[{ id: "career", label: "Career" }]} />
+      <section id="career">Career</section>
+    </>,
+  );
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("link", { name: "Career" }));
+  expect(replace).toHaveBeenCalledWith(history.state, "", "#career");
+  expect(push).not.toHaveBeenCalled();
+  expect(screen.getByRole("link", { name: "Career" }).getAttribute("aria-current")).toBe(
+    "location",
+  );
+});
