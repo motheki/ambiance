@@ -39,6 +39,13 @@ function harness(type = "dev", sync?: SearchOperatorSession["sync"]) {
           result(league, season, dryRun ? "planned" : "synced")),
     ),
     status: mock(async () => ({ generation: "g", shards: 64, members: 2100, secret: "x" })),
+    build: mock(async ({ season, dryRun }) => ({
+      season,
+      outcome: dryRun ? ("planned" as const) : ("built" as const),
+      generation: "generation-id",
+      leaders: 40,
+      ms: 900,
+    })),
   };
   const emitted: unknown[] = [];
   const connect = mock(async () => session);
@@ -76,6 +83,9 @@ test("arguments need an explicit deployment; writes need a matching confirmation
     [...base, "--write", "--confirm-deployment", "other-name-1"],
     [...base, "--write", "--status"],
     [...base, "--unknown"],
+    [...base, "--view", "nope"],
+    [...base, "--view", "stats", "--league", "college"],
+    [...base, "--view", "stats", "--status"],
   ])
     expect(() => parseSearchArgs(args)).toThrow();
 });
@@ -90,6 +100,7 @@ test("the default dry run plans every published season of both leagues", async (
   ]);
   expect(emitted[0]).toEqual({
     target: `dev:${deployment}`,
+    view: "search",
     mode: "dry-run",
     leagues: ["nfl", "college"],
     seasons: 3,
@@ -164,5 +175,26 @@ test("the session calls the internal search functions", async () => {
   await session.seasons("nfl");
   await session.sync({ league: "nfl", season: 2025, dryRun: true });
   await session.status({ league: "nfl", season: 2025 });
-  expect(calls).toEqual(["search/sync:seasons", "search/sync:syncSeason", "search/sync:status"]);
+  await session.build({ season: 2025, dryRun: true });
+  expect(calls).toEqual([
+    "search/sync:seasons",
+    "search/sync:syncSeason",
+    "search/sync:status",
+    "nflverse/derived:buildSeason",
+  ]);
+});
+
+test("the stats view builds NFL leaderboards per published season", async () => {
+  const { deps, session, emitted } = harness();
+  await main([...write, "--view", "stats"], deps);
+  expect((session.build as ReturnType<typeof mock>).mock.calls).toEqual([
+    [{ season: 2026, dryRun: false }],
+    [{ season: 2025, dryRun: false }],
+  ]);
+  expect(session.sync).not.toHaveBeenCalled();
+  expect(emitted[1]).toEqual({
+    league: "nfl",
+    season: 2026,
+    result: { season: 2026, outcome: "built", generation: "generation-id", leaders: 40, ms: 900 },
+  });
 });

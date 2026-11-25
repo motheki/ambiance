@@ -157,3 +157,18 @@ describe("public queries", () => {
     await expect(t.query(api.cfb.players, { limit: 51 })).rejects.toThrow();
   });
 });
+
+describe("snapshot", () => {
+  test("shows the latest week with results, the AP top five and top three leaders", async () => {
+    const t = makeTest();
+    await publish(t);
+    const snapshot = (await t.query(api.cfb.snapshot, {}))!;
+    expect(snapshot).toMatchObject({ season: 2025, seasonType: "postseason", week: 1 });
+    expect(snapshot.games.map((g) => g.gameId)).toEqual(["1008"]);
+    expect(snapshot.games[0].home).toMatchObject({ name: "Alpha", points: 31 });
+    expect(snapshot.poll!.ranks.length).toBeLessThanOrEqual(5);
+    expect(snapshot.leaders.map((l) => l.key)).toContain("passYds");
+    expect(snapshot.leaders.every((l) => l.rows.length <= 3)).toBe(true);
+    expect(await makeTest().query(api.cfb.snapshot, {})).toBeNull();
+  });
+});

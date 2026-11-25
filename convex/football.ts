@@ -20,6 +20,16 @@ import { relevantMetrics } from "../src/lib/football/position-metrics";
 import { sumMetrics } from "./nflverse/model_metrics";
 import { searchOrder } from "./nflverse/compact_projection";
 import { SPIDER_GROUPS, spiderPeers, type SpiderGroup } from "../src/lib/football/spider";
+import {
+  HEADLINE_LEADERS,
+  LEADER_METRICS,
+  LEADER_ROWS,
+  formatOf,
+  leaderRow,
+  minimumOf,
+  ranked,
+  seasonLeaders,
+} from "./nflverse/leaders";
 const seasonArgs = { season: v.optional(v.number()) };
 async function selected(ctx: QueryCtx, requested?: number) {
   if (requested !== undefined) validateNflSeason(requested);
@@ -454,5 +464,143 @@ export const gameProfile = query({
       nextPlayCursor: page.nextCursor,
       sources: reader.ref.metadata.sources,
     };
+  },
+});
+
+const seasonTypeArg = v.optional(v.union(v.literal("REG"), v.literal("POST")));
+const leaderCategory = v.object({
+  key: v.string(),
+  label: v.string(),
+  format: v.union(v.literal("int"), v.literal("dec1"), v.literal("pct1")),
+  /** Qualification for rate statistics, e.g. "100 attempts". */
+  minimum: v.union(v.string(), v.null()),
+  rows: v.array(leaderRow.extend({ rank: v.number() })),
+});
+/** Season leaderboards. `keys` picks question metrics (default: the headline
+ * set); rate statistics list qualified players only. Up to 25 rows each. */
+export const leaders = query({
+  args: {
+    ...seasonArgs,
+    seasonType: seasonTypeArg,
+    keys: v.optional(v.array(v.string())),
+    limit: v.optional(v.number()),
+  },
+  returns: v.union(
+    v.object({
+      season: v.number(),
+      seasons: v.array(v.number()),
+      seasonType: v.union(v.literal("REG"), v.literal("POST")),
+      categories: v.array(leaderCategory),
+    }),
+    v.null(),
+  ),
+  handler: async (ctx, args) => {
+    const limit = args.limit ?? 10;
+    if (!Number.isInteger(limit) || limit < 1 || limit > LEADER_ROWS)
+      throw new Error("INVALID_LEADER_LIMIT");
+    const keys = args.keys ?? HEADLINE_LEADERS.map((h) => h.key);
+    if (keys.length > LEADER_METRICS.length) throw new Error("INVALID_LEADER_KEYS");
+    const metrics = keys.map((key) => {
+      const metric = LEADER_METRICS.find((m) => m.key === key);
+      if (!metric) throw new Error("UNKNOWN_LEADER_METRIC");
+      return metric;
+    });
+    if (args.season !== undefined) validateNflSeason(args.season);
+    const ref = await activeSeason(ctx, args.season);
+    if (!ref) return null;
+    const seasonType = args.seasonType ?? "REG";
+    const { metrics: stored } = await seasonLeaders(ctx, ref, seasonType === "POST" ? 3 : 2);
+    return {
+      season: ref.season,
+      seasons: (await seasonCatalog(ctx)).map((r) => r.season),
+      seasonType,
+      categories: metrics.map((metric) => ({
+        key: metric.key,
+        label: metric.label,
+        format: formatOf(metric),
+        minimum: minimumOf(metric),
+        rows: ranked(stored.find((m) => m.key === metric.key)?.rows ?? [], limit),
+      })),
+    };
+  },
+});
+
+const snapshotTeam = v.object({
+  id: v.string(),
+  abbreviation: v.union(v.string(), v.null()),
+  name: v.string(),
+  logo: v.union(v.string(), v.null()),
+});
+const SNAPSHOT_LEADERS = ["passingYards", "rushingYards", "receivingYards", "sacks"];
+/** Home-hub glance: the latest week with results and the top three of a few
+ * headline statistics. The newest season without a result yet falls back to
+ * the previous one. */
+export const snapshot = query({
+  args: {},
+  returns: v.union(
+    v.object({
+      season: v.number(),
+      seasonType: v.string(),
+      week: v.number(),
+      games: v.array(
+        t.game.pick("id", "date", "awayScore", "homeScore", "status").extend({
+          away: snapshotTeam,
+          home: snapshotTeam,
+        }),
+      ),
+      leaders: v.array(leaderCategory),
+    }),
+    v.null(),
+  ),
+  handler: async (ctx) => {
+    for (const pointer of (await seasonCatalog(ctx)).slice(0, 2)) {
+      const ref = await activeSeason(ctx, pointer.season);
+      if (!ref) continue;
+      const reader = new Snapshot(ctx, ref);
+      const played = (await reader.games()).filter(
+        (g) => g.completed !== false && g.homeScore !== null && g.awayScore !== null,
+      );
+      const last = played.at(-1);
+      if (!last) continue;
+      const teams = new Map((await reader.teams()).map(({ team }) => [team.id, team]));
+      const side = (id: string) => {
+        const team = teams.get(id);
+        return {
+          id,
+          abbreviation: team?.abbreviation ?? null,
+          name: team?.name ?? id,
+          logo: team?.logo ?? null,
+        };
+      };
+      const type = last.seasonType === "POST" ? 3 : 2;
+      const { metrics } = await seasonLeaders(ctx, ref, type);
+      return {
+        season: ref.season,
+        seasonType: last.seasonType,
+        week: last.week,
+        games: played
+          .filter((g) => g.seasonType === last.seasonType && g.week === last.week)
+          .map((g) => ({
+            id: g.id,
+            date: g.date,
+            awayScore: g.awayScore,
+            homeScore: g.homeScore,
+            status: g.status ?? null,
+            away: side(g.awayTeam),
+            home: side(g.homeTeam),
+          })),
+        leaders: SNAPSHOT_LEADERS.map((key) => {
+          const metric = LEADER_METRICS.find((m) => m.key === key)!;
+          return {
+            key,
+            label: metric.label,
+            format: formatOf(metric),
+            minimum: minimumOf(metric),
+            rows: ranked(metrics.find((m) => m.key === key)?.rows ?? [], 3),
+          };
+        }),
+      };
+    }
+    return null;
   },
 });

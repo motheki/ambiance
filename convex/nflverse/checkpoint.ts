@@ -171,9 +171,12 @@ export const activate = internalMutation({
         source: run.pendingSource,
       },
     });
-    // Derived, rebuildable views (typeahead index) follow the publication.
+    // Derived, rebuildable views (typeahead index, leaders) follow the publication.
     await ctx.scheduler.runAfter(0, internal.search.sync.syncSeason, {
       league: "nfl",
+      season: run.season,
+    });
+    await ctx.scheduler.runAfter(0, internal.nflverse.derived.buildSeason, {
       season: run.season,
     });
     return null;

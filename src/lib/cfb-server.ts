@@ -245,3 +245,15 @@ export async function getCfbPlayers(input: CfbPlayersInput = {}) {
     null,
   );
 }
+
+async function snapshot() {
+  "use cache";
+  cacheLife(CURRENT_CACHE);
+  const result = requireFootballResult(await read(api.cfb.snapshot, {}));
+  tag(undefined, result.season);
+  return result;
+}
+/** Home-hub glance: latest week's FBS results, AP top five, top three leaders. */
+export async function getCfbSnapshot() {
+  return missingAs(snapshot(), null);
+}

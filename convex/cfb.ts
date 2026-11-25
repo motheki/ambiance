@@ -649,3 +649,105 @@ export const players = query({
     };
   },
 });
+
+const snapshotSide = v.object({
+  teamId: v.string(),
+  name: v.string(),
+  abbreviation: text,
+  logo: text,
+  rank: num,
+  points: num,
+  linked: v.boolean(),
+});
+const SNAPSHOT_GAMES = 12;
+const SNAPSHOT_LEADERS = ["passYds", "rushYds", "recYds", "sacks"];
+/** Home-hub glance: the latest week with results (FBS games, ranked teams
+ * first), the AP top five and the top three of a few headline statistics. */
+export const snapshot = query({
+  args: {},
+  returns: v.union(
+    v.object({
+      season: v.number(),
+      seasonType,
+      week: v.number(),
+      games: v.array(
+        v.object({
+          gameId: v.string(),
+          date: text,
+          completed: v.boolean(),
+          home: snapshotSide,
+          away: snapshotSide,
+        }),
+      ),
+      poll: v.union(
+        v.object({
+          label: v.string(),
+          ranks: v.array(
+            v.object({ rank: v.number(), teamId: text, name: v.string(), record: text }),
+          ),
+        }),
+        v.null(),
+      ),
+      leaders: v.array(leaderCategory),
+    }),
+    v.null(),
+  ),
+  handler: async (ctx) => {
+    for (const selected of (await activeSeasons(ctx)).slice(0, 2)) {
+      const doc = await overviewDoc(ctx, selected.generation);
+      const played = (doc?.weeks ?? []).filter((w) => w.completed > 0).at(-1);
+      if (!doc || !played) continue;
+      const games = await ctx.db
+        .query("cfbGames")
+        .withIndex("by_generation_and_week", (q) =>
+          q
+            .eq("generation", selected.generation)
+            .eq("seasonType", played.seasonType)
+            .eq("week", played.week),
+        )
+        .take(MAX_WEEK_GAMES);
+      const best = (g: (typeof games)[number]) =>
+        Math.min(g.home.rank ?? Infinity, g.away.rank ?? Infinity);
+      const side = (s: (typeof games)[number]["home"]) => ({
+        teamId: s.teamId,
+        name: s.name,
+        abbreviation: s.abbreviation,
+        logo: s.logo,
+        rank: s.rank,
+        points: s.points,
+        linked: s.linked,
+      });
+      const leaders = await ctx.db
+        .query("cfbLeaders")
+        .withIndex("by_generation", (q) => q.eq("generation", selected.generation))
+        .unique();
+      return {
+        season: selected.season,
+        seasonType: played.seasonType,
+        week: played.week,
+        games: games
+          .filter((g) => g.home.subdivision === "fbs" || g.away.subdivision === "fbs")
+          .sort((a, b) => best(a) - best(b) || gameOrder(a, b))
+          .slice(0, SNAPSHOT_GAMES)
+          .map((g) => ({
+            gameId: g.gameId,
+            date: g.date,
+            completed: g.completed,
+            home: side(g.home),
+            away: side(g.away),
+          })),
+        poll: doc.poll && {
+          label: doc.poll.label,
+          ranks: doc.poll.ranks
+            .slice(0, 5)
+            .map(({ rank, teamId, name, record }) => ({ rank, teamId, name, record })),
+        },
+        leaders: SNAPSHOT_LEADERS.flatMap((key) => {
+          const category = leaders?.categories.find((c) => c.key === key);
+          return category ? [{ ...category, rows: category.rows.slice(0, 3) }] : [];
+        }),
+      };
+    }
+    return null;
+  },
+});

@@ -1,3 +1,5 @@
+import type { FunctionReturnType } from "convex/server";
+import type { api } from "../../convex/_generated/api";
 /** Browser-safe projection of published football observations.
  * Null means unavailable, never an inferred zero. Player totals are REG only.
  * Partial coverage is explicit; no independent-source corroboration is implied.
@@ -187,3 +189,10 @@ export interface PlayerSearchResult {
   total: number;
   hasMore: boolean;
 }
+
+/** Season leaderboards (`football.leaders`) and the home-hub glance
+ * (`football.snapshot`), exactly as the Convex queries return them. */
+export type NflLeaders = NonNullable<FunctionReturnType<typeof api.football.leaders>>;
+export type NflLeaderCategory = NflLeaders["categories"][number];
+export type NflLeaderRow = NflLeaderCategory["rows"][number];
+export type NflSnapshot = NonNullable<FunctionReturnType<typeof api.football.snapshot>>;
