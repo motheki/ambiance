@@ -52,6 +52,23 @@ test("an allowed redirect is followed hop by hop, and a redirect loop ends", asy
   expect(loop).toHaveBeenCalledTimes(4);
 });
 
+test("a cleartext redirect is upgraded on an allowed host and refused elsewhere", async () => {
+  const upgrade = vi
+    .fn<typeof fetch>()
+    .mockImplementation(async (url) =>
+      new URL(String(url)).pathname.startsWith("/apis")
+        ? redirect("http://site.api.espn.com/moved")
+        : json({ events: [] }),
+    );
+  expect(await withSdv(upgrade, undefined, scoreboard)).toEqual({ events: [] });
+  expect(String(upgrade.mock.calls[1][0])).toBe("https://site.api.espn.com/moved");
+  for (const location of ["http://example.org/moved", "http://site.api.espn.com:8080/moved"]) {
+    const refused = vi.fn<typeof fetch>().mockImplementation(async () => redirect(location));
+    await expect(withSdv(refused, undefined, scoreboard)).rejects.toThrow();
+    expect(refused).toHaveBeenCalledTimes(1);
+  }
+});
+
 test("the size cap applies to the bytes read, not to the declared length", async () => {
   const megabyte = new Uint8Array(1024 ** 2);
   let sent = 0;

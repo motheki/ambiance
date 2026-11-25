@@ -23,7 +23,9 @@ import type * as native from "../native.js";
 import type * as nflverse_bootstrap_proof from "../nflverse/bootstrap_proof.js";
 import type * as nflverse_checkpoint from "../nflverse/checkpoint.js";
 import type * as nflverse_compact_projection from "../nflverse/compact_projection.js";
+import type * as nflverse_derived from "../nflverse/derived.js";
 import type * as nflverse_documents from "../nflverse/documents.js";
+import type * as nflverse_leaders from "../nflverse/leaders.js";
 import type * as nflverse_model from "../nflverse/model.js";
 import type * as nflverse_model_identity from "../nflverse/model_identity.js";
 import type * as nflverse_model_metrics from "../nflverse/model_metrics.js";
@@ -39,6 +41,9 @@ import type * as read from "../read.js";
 import type * as sdv_client from "../sdv/client.js";
 import type * as sdv_espn from "../sdv/espn.js";
 import type * as sdv_espn_rows from "../sdv/espn_rows.js";
+import type * as search from "../search.js";
+import type * as search_model from "../search/model.js";
+import type * as search_sync from "../search/sync.js";
 import type * as validators from "../validators.js";
 
 import type {
@@ -63,7 +68,9 @@ declare const fullApi: ApiFromModules<{
   "nflverse/bootstrap_proof": typeof nflverse_bootstrap_proof;
   "nflverse/checkpoint": typeof nflverse_checkpoint;
   "nflverse/compact_projection": typeof nflverse_compact_projection;
+  "nflverse/derived": typeof nflverse_derived;
   "nflverse/documents": typeof nflverse_documents;
+  "nflverse/leaders": typeof nflverse_leaders;
   "nflverse/model": typeof nflverse_model;
   "nflverse/model_identity": typeof nflverse_model_identity;
   "nflverse/model_metrics": typeof nflverse_model_metrics;
@@ -79,6 +86,9 @@ declare const fullApi: ApiFromModules<{
   "sdv/client": typeof sdv_client;
   "sdv/espn": typeof sdv_espn;
   "sdv/espn_rows": typeof sdv_espn_rows;
+  search: typeof search;
+  "search/model": typeof search_model;
+  "search/sync": typeof search_sync;
   validators: typeof validators;
 }>;
 

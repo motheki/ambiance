@@ -34,7 +34,15 @@ const updated = () =>
       row.game_id === "1009" ? { ...row, completed: true, home_points: 31, away_points: 3 } : row,
     ),
   });
-const tables = ["cfbTeams", "cfbPlayers", "cfbOverviews", "cfbLeaders", "cfbGenerations"] as const;
+const tables = [
+  "cfbTeams",
+  "cfbPlayers",
+  "cfbGames",
+  "cfbGameBoxes",
+  "cfbOverviews",
+  "cfbLeaders",
+  "cfbGenerations",
+] as const;
 const counts = (t: Test) =>
   t.run(async (db) =>
     Object.fromEntries(
@@ -63,7 +71,9 @@ describe("publication", () => {
       generation: null,
       teams: 6,
       players: model.players.length,
-      documents: 6 + model.players.length + 2,
+      games: model.games.length,
+      boxes: model.boxes.length,
+      documents: 6 + model.players.length + model.games.length + model.boxes.length + 2,
       poll: "AP Top 25 · Final Rankings",
       fbsGames: 7,
     });
@@ -72,6 +82,8 @@ describe("publication", () => {
     expect(await counts(t)).toEqual({
       cfbTeams: 0,
       cfbPlayers: 0,
+      cfbGames: 0,
+      cfbGameBoxes: 0,
       cfbOverviews: 0,
       cfbLeaders: 0,
       cfbGenerations: 0,
@@ -117,6 +129,8 @@ describe("publication", () => {
     expect(await counts(t)).toEqual({
       cfbTeams: 6,
       cfbPlayers: model.players.length,
+      cfbGames: model.games.length,
+      cfbGameBoxes: model.boxes.length,
       cfbOverviews: 1,
       cfbLeaders: 1,
       cfbGenerations: 1,
@@ -258,7 +272,16 @@ describe("publication", () => {
       return run(reference, args);
     });
     await publishModel(recording, clone(PLAYER_BATCH * 2 + 5), false);
-    expect(sizes).toEqual([TEAM_BATCH, TEAM_BATCH, 3, PLAYER_BATCH, PLAYER_BATCH, 5]);
+    expect(sizes).toEqual([
+      TEAM_BATCH,
+      TEAM_BATCH,
+      3,
+      PLAYER_BATCH,
+      PLAYER_BATCH,
+      5,
+      model.games.length,
+      model.boxes.length,
+    ]);
     await publishModel(ctx(t), clone(7), false);
     await drain(t);
     expect(await counts(t)).toMatchObject({

@@ -9,6 +9,7 @@ import { NflError } from "./nflread";
 import { CURRENT_CACHE, HISTORICAL_CACHE } from "./football/cache-policy";
 import { missingAs, requireFootballResult } from "./football/cache-result";
 import { currentCfbSeason, isCfbSeason } from "./cfb/season";
+import { CFB_GROUPS } from "./cfb/metrics";
 import { getFootballToday } from "./nfl-server";
 
 export const CFB_TAG = "cfb";
@@ -127,4 +128,132 @@ export function normalizeCfbQuery(value: string) {
 }
 export async function searchCfb(query: string, season?: number) {
   return missingAs(search(normalizeCfbQuery(query), await validSeason(season)), null);
+}
+
+async function weeks(season?: number) {
+  "use cache";
+  const result = requireFootballResult(await read(api.cfb.weeks, seasonArg(season)));
+  cacheLife(policy(result.season));
+  tag(season, result.season);
+  return result;
+}
+const requestWeeks = cache(weeks);
+/** Scoreboard weeks of a season and the current one (latest with a result). */
+export async function getCfbWeeks(season?: number) {
+  return missingAs(requestWeeks(await validSeason(season)), null);
+}
+
+export type CfbScoreboardInput = {
+  season?: number;
+  seasonType?: "regular" | "postseason";
+  week?: number;
+  subdivision?: "fbs" | "fcs";
+};
+async function scoreboard(input: CfbScoreboardInput) {
+  "use cache";
+  const result = requireFootballResult(await read(api.cfb.scoreboard, input));
+  cacheLife(policy(result.season));
+  tag(input.season, result.season);
+  return result;
+}
+const requestScoreboard = cache(scoreboard);
+/** One week's games; without `week`, the current week (of `seasonType`). */
+export async function getCfbScoreboard(input: CfbScoreboardInput = {}) {
+  const { seasonType, week, subdivision } = input;
+  if (
+    (seasonType !== undefined && seasonType !== "regular" && seasonType !== "postseason") ||
+    (week !== undefined && (!Number.isInteger(week) || week < 0 || week > 30)) ||
+    (subdivision !== undefined && subdivision !== "fbs" && subdivision !== "fcs")
+  )
+    throw new NflError("INVALID_REQUEST", 400);
+  const season = await validSeason(input.season);
+  return missingAs(
+    requestScoreboard(
+      Object.fromEntries(
+        Object.entries({ season, seasonType, week, subdivision }).filter(
+          ([, v]) => v !== undefined,
+        ),
+      ) as CfbScoreboardInput,
+    ),
+    null,
+  );
+}
+
+async function game(id: string) {
+  "use cache";
+  const result = requireFootballResult(await read(api.cfb.game, { id }));
+  cacheLife(policy(result.season));
+  cacheTag(CFB_TAG, seasonTag(result.season));
+  return result;
+}
+const requestGame = cache(game);
+/** A game with its box score; null when no published season has it. */
+export async function getCfbGame(id: string) {
+  return missingAs(requestGame(validId(id)), null);
+}
+
+async function teams(season?: number) {
+  "use cache";
+  const result = requireFootballResult(await read(api.cfb.teams, seasonArg(season)));
+  cacheLife(policy(result.season));
+  tag(season, result.season);
+  return result;
+}
+const requestTeams = cache(teams);
+/** Division I teams by subdivision and conference, in standings order. */
+export async function getCfbTeams(season?: number) {
+  return missingAs(requestTeams(await validSeason(season)), null);
+}
+
+export type CfbPlayersInput = {
+  season?: number;
+  group?: string;
+  teamId?: string;
+  cursor?: string;
+  limit?: number;
+};
+async function players(input: CfbPlayersInput) {
+  "use cache";
+  const result = requireFootballResult(await read(api.cfb.players, input));
+  cacheLife(policy(result.season));
+  tag(input.season, result.season);
+  return result;
+}
+const requestPlayers = cache(players);
+/** FBS players by production, highest first; page with `cursor`. */
+export async function getCfbPlayers(input: CfbPlayersInput = {}) {
+  const { group, teamId, cursor, limit } = input;
+  if (
+    (group !== undefined && !(CFB_GROUPS as readonly string[]).includes(group)) ||
+    (cursor !== undefined && (cursor.length === 0 || cursor.length > 2048)) ||
+    (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > 50))
+  )
+    throw new NflError("INVALID_REQUEST", 400);
+  const season = await validSeason(input.season);
+  return missingAs(
+    requestPlayers(
+      Object.fromEntries(
+        Object.entries({
+          season,
+          group,
+          teamId: teamId === undefined ? undefined : validId(teamId),
+          cursor,
+          limit,
+        }).filter(([, v]) => v !== undefined),
+      ) as CfbPlayersInput,
+    ),
+    null,
+  );
+}
+
+async function snapshot() {
+  "use cache";
+  cacheLife(CURRENT_CACHE);
+  const result = requireFootballResult(await read(api.cfb.snapshot, {}));
+  tag(undefined, result.season);
+  return result;
+}
+/** Home-hub glance: latest week's FBS results, AP top five, top three leaders. */
+export async function getCfbSnapshot() {
+  return missingAs(snapshot(), null);
 }
