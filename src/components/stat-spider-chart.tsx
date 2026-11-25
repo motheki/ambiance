@@ -47,7 +47,7 @@ export default function StatSpiderChart({
           color: "var(--team-chart, var(--chart-1))",
         },
       }}
-      className="mx-auto aspect-square h-80 max-w-full"
+      className="mx-auto aspect-square h-full max-w-full"
       role="group"
       aria-label={`${label} radar chart`}
     >

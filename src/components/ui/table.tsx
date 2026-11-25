@@ -3,9 +3,53 @@
 import * as React from "react";
 import { cn } from "cn";
 
-function Table({ className, ...props }: React.ComponentProps<"table">) {
+/** Marks which horizontal edges hide more columns, for the edge fade. */
+function useOverflowEdges() {
+  const ref = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const update = () => {
+      const max = element.scrollWidth - element.clientWidth;
+      const start = Math.abs(element.scrollLeft);
+      element.toggleAttribute("data-overflow-start", max > 1 && start > 1);
+      element.toggleAttribute("data-overflow-end", max > 1 && start < max - 1);
+    };
+    update();
+    element.addEventListener("scroll", update, { passive: true });
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    if (element.firstElementChild) observer.observe(element.firstElementChild);
+    return () => {
+      element.removeEventListener("scroll", update);
+      observer.disconnect();
+    };
+  }, []);
+  return ref;
+}
+
+/**
+ * One table density for the whole site. Wide tables scroll horizontally inside
+ * their container with a fade on the clipped edge, and the first column stays
+ * pinned so every row keeps its label.
+ */
+function Table({
+  className,
+  stickyFirstColumn = true,
+  containerClassName,
+  ...props
+}: React.ComponentProps<"table"> & { stickyFirstColumn?: boolean; containerClassName?: string }) {
+  const ref = useOverflowEdges();
   return (
-    <div data-slot="table-container" className="relative w-full overflow-x-auto">
+    <div
+      ref={ref}
+      data-slot="table-container"
+      data-sticky-first={stickyFirstColumn || undefined}
+      className={cn(
+        "data-table relative w-full overflow-x-auto overscroll-x-contain",
+        containerClassName,
+      )}
+    >
       <table
         data-slot="table"
         className={cn("w-full caption-bottom text-sm", className)}
@@ -52,12 +96,18 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
   );
 }
 
-function TableHead({ className, ...props }: React.ComponentProps<"th">) {
+function TableHead({
+  className,
+  numeric = false,
+  ...props
+}: React.ComponentProps<"th"> & { numeric?: boolean }) {
   return (
     <th
       data-slot="table-head"
+      data-numeric={numeric || undefined}
       className={cn(
-        "h-10 px-2 text-left align-middle font-medium whitespace-nowrap text-foreground [&:has([role=checkbox])]:pr-0",
+        "h-9 px-3 text-left align-middle text-xs font-medium whitespace-nowrap text-muted-foreground first:pl-0 last:pr-0 [&:has([role=checkbox])]:pr-0",
+        numeric && "text-right",
         className,
       )}
       {...props}
@@ -65,11 +115,20 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
   );
 }
 
-function TableCell({ className, ...props }: React.ComponentProps<"td">) {
+function TableCell({
+  className,
+  numeric = false,
+  ...props
+}: React.ComponentProps<"td"> & { numeric?: boolean }) {
   return (
     <td
       data-slot="table-cell"
-      className={cn("p-2 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0", className)}
+      data-numeric={numeric || undefined}
+      className={cn(
+        "h-11 px-3 py-1.5 align-middle whitespace-nowrap first:pl-0 last:pr-0 [&:has([role=checkbox])]:pr-0",
+        numeric && "text-right tabular-nums",
+        className,
+      )}
       {...props}
     />
   );
@@ -79,7 +138,7 @@ function TableCaption({ className, ...props }: React.ComponentProps<"caption">) 
   return (
     <caption
       data-slot="table-caption"
-      className={cn("mt-4 text-sm text-muted-foreground", className)}
+      className={cn("mt-3 text-left text-xs text-muted-foreground", className)}
       {...props}
     />
   );

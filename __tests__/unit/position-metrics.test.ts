@@ -8,7 +8,8 @@ import {
   footballUnit,
 } from "../../src/lib/football/position-metrics";
 import { playerMetrics, playerGameSeries, careerSeries } from "../../src/components/nfl-series";
-import { number, height, metricNumber } from "../../src/components/nfl-ui";
+import { number, height } from "../../src/components/nfl-ui";
+import { formatMetric } from "../../src/lib/format";
 import { Metrics, PlayerTable, SeasonFallback } from "../../src/components/nfl-shared";
 import { player, playerProfile, metric } from "../fixtures/ui/football";
 
@@ -135,18 +136,20 @@ describe("position-specific presentation", () => {
 });
 
 describe("human-readable measurement formatting", () => {
-  test("raw numeric display text cannot bypass two-decimal precision", () => {
-    expect(number(1234.56789)).toBe("1,234.57");
+  test("raw numeric display text cannot bypass one-decimal precision", () => {
+    expect(number(1234.56789)).toBe("1,234.6");
     expect(number(-0.000001)).toBe("0");
-    expect(metricNumber(64.123456, "64.123456%")).toBe("64.12%");
-    expect(metricNumber(null, "1.123456/2.765432")).toBe("1.12/2.77");
+    expect(formatMetric({ key: "x", value: 64.123456, displayValue: "64.123456%" })).toBe("64.1%");
+    expect(formatMetric({ key: "x", value: null, displayValue: "1.123456/2.765432" })).toBe(
+      "1.1/2.8",
+    );
     const html = renderToStaticMarkup(
       h(Metrics, {
         metrics: [{ ...metric("rating", 99.123456), displayValue: "99.123456" }],
       }),
     );
-    expect(html).toContain("99.12");
-    expect(html).not.toContain("99.123456");
+    expect(html).toContain("99.1");
+    expect(html).not.toContain("99.12");
   });
   test("inches, feet strings, and floating-point artifacts share one height display", () => {
     expect(height("74.0")).toBe("6′ 2″");

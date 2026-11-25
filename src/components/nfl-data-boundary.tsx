@@ -4,7 +4,8 @@ import { notFound } from "next/navigation";
 import { getNflDirectory, getFootballToday } from "@/lib/nfl-server";
 import type { NflDirectory } from "@/lib/nfl-types";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
-import { NoData, PageHeading } from "@/components/nfl-shared";
+import { NoData } from "@/components/nfl-shared";
+import { PageHeader } from "@/components/layout/page-header";
 import { seasonValue } from "@/components/nfl-ui";
 export { NflLoading } from "@/components/nfl-shared";
 export type NflPageProps = {
@@ -21,7 +22,7 @@ export async function readSeason(searchParams: NflPageProps["searchParams"]) {
 export function NflUnavailable({ title = "Statistics unavailable" }: { title?: string }) {
   return (
     <section className="flex flex-col gap-6" data-testid="nfl-data-error">
-      <PageHeading title={title} />
+      <PageHeader title={title} />
       <Alert>
         <AlertTitle>Data is temporarily unavailable</AlertTitle>
         <AlertDescription>Please try again shortly.</AlertDescription>
@@ -51,11 +52,8 @@ export async function NflDataBoundary({
   if (!dataset)
     return (
       <>
-        <PageHeading title={title} />
-        <NoData
-          title="No season data available"
-          detail="Try a different season when more records are available."
-        />
+        <PageHeader title={title} />
+        <NoData title="No season data available" detail="Try another season." />
       </>
     );
   return <div data-testid={contentTestId}>{children(dataset, await getFootballToday())}</div>;
