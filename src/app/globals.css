@@ -443,8 +443,8 @@
   border-top: 1px solid var(--border);
   background: var(--background);
   /* Clear Safari's floating toolbar and the home indicator. */
-  padding-top: 1.25rem;
-  padding-bottom: calc(1.25rem + env(safe-area-inset-bottom));
+  padding-top: 2rem;
+  padding-bottom: calc(2rem + env(safe-area-inset-bottom));
 }
 .section-bar {
   position: sticky;
