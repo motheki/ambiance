@@ -13,4 +13,7 @@ crons.cron("current football source check", "50 * * * *", internal.nflverse.refr
 // Current college football season. Inert until an operator has imported a
 // season, and a no-op (no writes) while the modeled season is unchanged.
 crons.cron("daily college football refresh", "30 11 * * *", internal.cfb.ingest.daily, {});
+// College recruiting classes (the current and the just-signed class). Rankings
+// move daily at most; one read a day keeps the snapshot current.
+crons.cron("daily college recruiting refresh", "45 11 * * *", internal.cfb.recruiting.daily, {});
 export default crons;

@@ -15,6 +15,7 @@ const HOSTS = new Set([
   "sports.core.api.espn.com",
   "site.web.api.espn.com",
   "cdn.espn.com",
+  "api.on3.com",
   "github.com",
   "release-assets.githubusercontent.com",
   "objects.githubusercontent.com",

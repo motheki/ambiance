@@ -150,7 +150,7 @@ test("overview: featured games, the poll, leaders and condensed standings", () =
   expect(screen.getByRole("link", { name: "All teams" }).getAttribute("href")).toBe(
     "/college/teams?season=2025",
   );
-  expect(provenanceText()).toMatch(/sportsdataverse/);
+  expect(provenanceText()).toMatch(/Data from ESPN and cfbfastR/);
   expect(provenanceText()).toMatch(/Retrieved 2026-01-20 12:00 UTC/);
 });
 

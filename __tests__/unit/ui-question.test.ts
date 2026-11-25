@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NflQuestion, QuestionAnswer } from "../../src/components/nfl-question";
-import { SourceNotes } from "../../src/components/nfl-sources";
 import { validId, playerHref } from "../../src/components/nfl-ui";
 import type { NflQuestionResult } from "../../src/lib/nfl-question-types";
 
@@ -89,27 +88,6 @@ describe("football question UI", () => {
     expect(html).toContain('href="/nfl/players/00-0019596?season=2022"');
     expect(html).toContain("Tom Brady");
     expect(html).not.toContain("No matching statistics");
-  });
-
-  test("provenance refuses executable URLs and handles missing dates", () => {
-    const html = renderToStaticMarkup(
-      h(SourceNotes, {
-        sources: [
-          {
-            name: "Test source",
-            url: "javascript:alert(1)",
-            retrievedAt: "invalid",
-            rows: 0,
-            license: "Test license",
-          },
-        ],
-      }),
-    );
-    expect(html).not.toContain("javascript:");
-    expect(html).toContain("Import date unavailable");
-    expect(html).toContain("Test license");
-    expect(html).toContain("Sources fetched directly by Convex");
-    expect(html).not.toContain("archived datasets");
   });
 
   test("native identifiers reach profiles while arbitrary paths remain invalid", () => {

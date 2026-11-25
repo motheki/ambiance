@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { IntentLink as Link } from "@/components/intent-link";
 import { PageHeader } from "@/components/layout/page-header";
 import { SectionBar } from "@/components/layout/section-bar";
@@ -19,6 +19,7 @@ import { GroupedStatTable } from "@/components/nfl/stat-table";
 import { kickoff } from "@/components/nfl/game-bits";
 import { recordedColumns, type Lookup, type StatCategory } from "@/components/nfl/stat-columns";
 import { CfbEmpty, CfbProvenance } from "@/components/cfb-shared";
+import { INSIGHT_SECTIONS } from "@/components/game-insights-sections";
 import { cfbLogo, cfbPlayerHref, cfbTeamHref, cfbWeekName } from "@/components/cfb-ui";
 import { RankNumber } from "@/components/college/team-mark";
 import { CFB_CATEGORIES, cfbLookup, cfbStat, sumStats } from "@/components/college/stat-columns";
@@ -265,11 +266,18 @@ function ComparisonTable({ rows, away, home }: { rows: Comparison[]; away: strin
   );
 }
 
-function sideName(side: CfbGameSide) {
+export function sideName(side: CfbGameSide) {
   return side.abbreviation || side.name;
 }
 
-export function CfbGameProfile({ profile }: { profile: CfbGameProfile }) {
+export function CfbGameProfile({
+  profile,
+  insights,
+}: {
+  profile: CfbGameProfile;
+  /** Win probability and betting panels, streamed separately. */
+  insights?: ReactNode;
+}) {
   const { game, box, season } = profile;
   const sides = [
     { side: game.away, label: "Away", box: box?.away ?? null },
@@ -386,6 +394,7 @@ export function CfbGameProfile({ profile }: { profile: CfbGameProfile }) {
         label="Game sections"
         sections={[
           { id: "team-stats", label: "Team stats" },
+          ...(insights ? INSIGHT_SECTIONS : []),
           { id: "box-score", label: "Box score" },
         ]}
       />
@@ -417,6 +426,7 @@ export function CfbGameProfile({ profile }: { profile: CfbGameProfile }) {
           </CfbEmpty>
         )}
       </Panel>
+      {insights}
       {box ? (
         <SwitchPanel
           id="box-score"

@@ -17,6 +17,7 @@ import {
   week,
 } from "./cfb/schema";
 import { CFB_GROUPS } from "../src/lib/cfb/metrics";
+import { prospect, recruitTeam } from "./cfb/recruiting_model";
 
 /** Far above the number of seasons the sources cover (2004 onward). */
 const MAX_SEASONS = 64;
@@ -749,5 +750,34 @@ export const snapshot = query({
       };
     }
     return null;
+  },
+});
+
+/** One On3 recruiting class (the latest stored when `year` is omitted), with
+ * every stored class year for navigation. */
+export const recruitingClass = query({
+  args: { year: v.optional(v.number()) },
+  returns: v.union(
+    v.object({
+      year: v.number(),
+      years: v.array(v.number()),
+      retrievedAt: v.number(),
+      teams: v.array(recruitTeam),
+      prospects: v.array(prospect),
+    }),
+    v.null(),
+  ),
+  handler: async (ctx, args) => {
+    const classes = await ctx.db.query("cfbRecruiting").withIndex("by_year").order("desc").take(16);
+    const selected =
+      args.year === undefined ? classes[0] : classes.find((row) => row.year === args.year);
+    if (!selected) return null;
+    return {
+      year: selected.year,
+      years: classes.map((row) => row.year),
+      retrievedAt: selected.retrievedAt,
+      teams: selected.teams,
+      prospects: selected.prospects,
+    };
   },
 });

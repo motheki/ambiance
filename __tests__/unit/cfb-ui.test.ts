@@ -27,9 +27,12 @@ describe("college links", () => {
     expect(cfbSectionHref("", null)).toBe("/college");
     expect(cfbGameHref("401")).toBe("/college/games/401");
   });
-  test("college has the same five sections as the NFL", () => {
+  test("college has the NFL's five sections, then recruiting", () => {
     const [nfl, college] = LEAGUES;
-    expect(college.sections.map((s) => s.label)).toEqual(nfl.sections.map((s) => s.label));
+    expect(college.sections.map((s) => s.label)).toEqual([
+      ...nfl.sections.map((s) => s.label),
+      "Recruiting",
+    ]);
   });
   test("logos come from ESPN numeric ids only", () => {
     expect(cfbLogo("2641")).toBe("https://a.espncdn.com/i/teamlogos/ncaa/500/2641.png");
