@@ -666,14 +666,23 @@
 .segmented-item[data-checked] {
   color: var(--foreground);
 }
+/* ui-sdk measures the checked item and publishes its box as variables. */
 .segmented-indicator {
   position: absolute;
+  top: var(--segmented-control-indicator-top);
+  left: var(--segmented-control-indicator-left);
+  width: var(--segmented-control-indicator-width);
+  height: var(--segmented-control-indicator-height);
   border-radius: calc(var(--radius-md) - 2px);
   background: var(--card);
   box-shadow: var(--elevation-1);
-  transition:
-    left 160ms,
-    width 160ms;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .segmented-indicator {
+    transition:
+      left 160ms,
+      width 160ms;
+  }
 }
 
 /* ---------- Motion ----------

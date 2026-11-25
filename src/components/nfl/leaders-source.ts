@@ -1,14 +1,11 @@
 import "server-only";
-import { cacheLife, cacheTag } from "next/cache";
-import { answerNflQuestion } from "@/lib/nfl-question-server";
-import { footballCachePolicy, footballCacheTags } from "@/lib/football/cache-policy";
+import { getNflLeaders } from "@/lib/nfl-server";
 import type { StatKind } from "@/lib/format";
 
 /**
- * The leaders page reads through this one adapter. Today it asks the question
- * service for each board ("Sacks leaders in 2026"), which ranks every player
- * in the season; a dedicated leaders query can replace `readBoard` without
- * touching the page.
+ * The leaders pages read through this one adapter, backed by the leaders query
+ * (precomputed per season at publication, rate statistics among qualified
+ * players only). One cached read per season serves every board.
  */
 export type NflLeaderRow = {
   rank: number;
@@ -89,19 +86,33 @@ export const LEADER_GROUPS: NflLeaderGroup[] = [
   },
 ];
 
-async function cachedBoard(definition: BoardDefinition, season: number): Promise<NflLeaderBoard> {
-  "use cache";
-  // The question parser reads the clock; inside this scope that is part of the cached result.
-  cacheLife(footballCachePolicy(season));
-  cacheTag(...footballCacheTags(season));
-  const answer = await answerNflQuestion(`${definition.label} leaders in ${season}`, season);
-  const rows =
-    answer.kind !== "players" && answer.season === season && answer.metric.key === definition.key
-      ? answer.rows
-      : [];
-  return {
+/** Every board key the pages show, read in one leaders query per season. */
+const ALL_KEYS = [
+  ...new Set([
+    ...LEADER_GROUPS.flatMap((group) => group.boards.map((definition) => definition.key)),
+    "passingYards",
+    "rushingYards",
+    "receivingYards",
+    "sacks",
+  ]),
+];
+
+/** A failed read gives empty boards for this request only; failures are never cached. */
+async function readBoards(
+  definitions: BoardDefinition[],
+  season: number,
+): Promise<NflLeaderBoard[]> {
+  let categories: NonNullable<Awaited<ReturnType<typeof getNflLeaders>>>["categories"] = [];
+  try {
+    const leaders = await getNflLeaders({ season, keys: ALL_KEYS, limit: 10 });
+    categories = leaders?.season === season ? leaders.categories : [];
+  } catch {
+    categories = [];
+  }
+  const byKey = new Map(categories.map((category) => [category.key, category]));
+  return definitions.map((definition) => ({
     ...definition,
-    rows: rows.map((row) => ({
+    rows: (byKey.get(definition.key)?.rows ?? []).map((row) => ({
       rank: row.rank,
       playerId: row.playerId,
       name: row.name,
@@ -109,16 +120,7 @@ async function cachedBoard(definition: BoardDefinition, season: number): Promise
       position: row.position,
       value: row.value,
     })),
-  };
-}
-
-/** A failed board is empty for this request only; failures are never cached. */
-async function readBoard(definition: BoardDefinition, season: number): Promise<NflLeaderBoard> {
-  try {
-    return await cachedBoard(definition, season);
-  } catch {
-    return { ...definition, rows: [] };
-  }
+  }));
 }
 
 /** Boards for the given groups (all by default), each ranked highest first. */
@@ -130,19 +132,20 @@ export async function getNflLeaderBoards(
     LEADER_GROUPS.filter((group) => groups.includes(group.id)).map(async (group) => ({
       id: group.id,
       label: group.label,
-      boards: await Promise.all(group.boards.map((definition) => readBoard(definition, season))),
+      boards: await readBoards(group.boards, season),
     })),
   );
 }
 
 /** A few headline boards, for overview pages. */
 export async function getNflHeadlineBoards(season: number): Promise<NflLeaderBoard[]> {
-  return Promise.all(
+  return readBoards(
     [
       board("passingYards", "Passing yards"),
       board("rushingYards", "Rushing yards"),
       board("receivingYards", "Receiving yards"),
       board("sacks", "Sacks"),
-    ].map((definition) => readBoard(definition, season)),
+    ],
+    season,
   );
 }
