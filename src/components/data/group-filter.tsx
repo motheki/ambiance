@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Segmented } from "@/components/data/segmented";
+import { FilterBar } from "@/components/data/filter-bar";
 
 export type FilterGroup = {
   id: string;
@@ -32,21 +32,19 @@ export function GroupFilter({
   return (
     <div className="flex min-w-0 flex-col gap-4">
       {groups.length > 1 && (
-        <div className="no-scrollbar -mx-1 overflow-x-auto px-1 py-0.5">
-          <Segmented
-            label={label}
-            value={filter}
-            onValueChange={setFilter}
-            options={[
-              { value: "ALL", label: allLabel },
-              ...groups.map((group) => ({
-                value: group.id,
-                label: group.label,
-                title: group.title,
-              })),
-            ]}
-          />
-        </div>
+        <FilterBar
+          label={label}
+          value={filter}
+          onValueChange={setFilter}
+          options={[
+            { value: "ALL", label: allLabel },
+            ...groups.map((group) => ({
+              value: group.id,
+              label: group.label,
+              title: group.title,
+            })),
+          ]}
+        />
       )}
       {groups.map((group) => {
         const preview = filter === "ALL" && (group.count ?? 0) > PREVIEW_ROWS;
