@@ -29,11 +29,11 @@ import {
 import {
   fetchSuggestions,
   searchPageHref,
+  SUGGEST_DEBOUNCE_MS,
   SUGGEST_MIN_LENGTH,
   type SuggestLeague,
 } from "@/components/search/suggest";
 import { SuggestionRow, suggestionValue } from "@/components/search/suggestion-row";
-import { SUGGEST_DEBOUNCE_MS } from "@/components/search/typeahead";
 import { activeLeague } from "@/components/layout/nav-config";
 
 const SCOPES: { value: SuggestLeague; label: string }[] = [
@@ -129,7 +129,7 @@ export function SearchPalette() {
           onAction={close}
           className="flex min-h-0 flex-col"
         >
-          <div className="flex items-center gap-2 border-b border-border px-3">
+          <div className="flex items-center gap-2 border-b dotted-edge px-3">
             <Search aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
             <CommandInput
               aria-label="Search players and teams"

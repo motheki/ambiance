@@ -6,7 +6,6 @@ import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import type { NflTeam, PlayerSearchResult } from "@/lib/nfl-types";
 import { useNflSearch } from "@/components/use-nfl-search";
 import { PAGE_SIZE, POSITIONS } from "@/components/nfl-ui";
-import { SearchTypeahead } from "@/components/search/typeahead";
 import { PlayerStatsTable } from "@/components/nfl/player-table";
 import { Button } from "@/components/ui/button";
 import { FilterSelect, FilterSelectOption } from "@/components/ui/filter-select";
@@ -126,17 +125,9 @@ export function NflExplorer({
       id="player-explorer"
       aria-label="Player explorer"
       data-slot="card"
-      className="flex min-w-0 flex-col gap-3 rounded-xl bg-card p-3 shadow-elevation-1 ring-1 ring-foreground/10 sm:p-4"
+      className="flex min-w-0 flex-col gap-3 rounded-xl bg-card p-3 dotted-card sm:p-4"
     >
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_5.75rem] gap-2 sm:grid-cols-[minmax(0,1fr)_9rem_12rem_7.5rem]">
-        <SearchTypeahead
-          league="nfl"
-          label="Search players"
-          placeholder="Search players…"
-          defaultValue={initialQuery}
-          hiddenFields={{ season, position: position || undefined, team: team || undefined }}
-          className="col-span-3 sm:col-span-1"
-        />
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_5.75rem] gap-2 sm:grid-cols-[10rem_14rem_7.5rem]">
         <Filter
           label="Position"
           value={position}
@@ -195,7 +186,7 @@ export function NflExplorer({
         {initialQuery ? (
           <Link
             href={href({ season, position, team })}
-            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-secondary px-3 text-xs font-medium hover:bg-accent"
+            className="inline-flex h-8 items-center gap-1.5 rounded-full border dotted-edge bg-secondary px-3 text-xs font-medium hover:bg-accent"
             aria-label={`Clear search “${initialQuery}”`}
           >
             “{initialQuery}”

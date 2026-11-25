@@ -39,7 +39,7 @@ test("agents can choose filters, page results and navigate seasons", async () =>
   render(
     <NflExplorer initial={initial} season={2026} seasons={[2026, 2025]} teams={[home, away]} />,
   );
-  names(["Search players", "Position", "Team", "Season", "Previous", "Next"]);
+  names(["Position", "Team", "Season", "Previous", "Next"]);
   await change("Next", "press");
   await waitFor(() =>
     expect(fetcher).toHaveBeenLastCalledWith(

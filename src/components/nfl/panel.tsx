@@ -39,7 +39,7 @@ export function Panel({
       aria-labelledby={titleId}
       data-slot="card"
       className={cn(
-        "page-section flex min-w-0 flex-col gap-3 rounded-xl bg-card p-3 text-sm text-card-foreground shadow-elevation-1 ring-1 ring-foreground/10 sm:p-4",
+        "page-section flex min-w-0 flex-col gap-3 rounded-xl bg-card p-3 text-sm text-card-foreground dotted-card sm:p-4",
         className,
       )}
     >

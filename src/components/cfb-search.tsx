@@ -20,7 +20,7 @@ export type TeamIndex = Map<string, { abbreviation: string | null; logo: string 
 type Row = { key: string; get: Lookup; player: CfbBrowsePlayer; rank: number };
 
 const pagerButton =
-  "inline-flex size-9 items-center justify-center rounded-md border border-input bg-background text-foreground shadow-xs hover:bg-accent";
+  "inline-flex size-9 items-center justify-center rounded-md border border-dotted border-input bg-background text-foreground shadow-xs hover:bg-accent";
 
 /** One page of the season's players by production, with the group's stat line. */
 export function CfbPlayersTable({
@@ -186,7 +186,7 @@ export function CfbSearchResults({ result, query }: { result: CfbSearch; query: 
         <Link
           href={cfbSectionHref("players", season)}
           transitionTypes={["nav-lateral"]}
-          className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-secondary px-3 text-xs font-medium hover:bg-accent"
+          className="inline-flex h-8 items-center gap-1.5 rounded-full border dotted-edge bg-secondary px-3 text-xs font-medium hover:bg-accent"
           aria-label={`Clear search “${query}”`}
         >
           “{query}”
@@ -207,7 +207,7 @@ export function CfbSearchResults({ result, query }: { result: CfbSearch; query: 
               <ul className="flex flex-wrap gap-2">
                 {result.teams.map((team) => (
                   <li key={team.teamId}>
-                    <span className="inline-flex items-center gap-2 rounded-lg border border-border px-2.5">
+                    <span className="inline-flex items-center gap-2 rounded-lg border dotted-edge px-2.5">
                       <CfbTeamMark team={team} season={season} size="sm" className="font-medium" />
                       <span className="text-xs text-muted-foreground">
                         {team.conference} · {team.subdivision.toUpperCase()}
@@ -224,7 +224,7 @@ export function CfbSearchResults({ result, query }: { result: CfbSearch; query: 
                 {result.players.map((player) => (
                   <li
                     key={player.playerId}
-                    className="flex min-h-11 items-center justify-between gap-3 border-b border-border"
+                    className="flex min-h-11 items-center justify-between gap-3 border-b dotted-edge"
                   >
                     <Link
                       href={cfbPlayerHref(player.playerId, season)}

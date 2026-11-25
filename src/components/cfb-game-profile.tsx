@@ -312,7 +312,7 @@ export function CfbGameProfile({ profile }: { profile: CfbGameProfile }) {
       >
         <div
           id="score"
-          className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 rounded-xl bg-card p-3 shadow-elevation-1 ring-1 ring-foreground/10 sm:p-4"
+          className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 rounded-xl bg-card p-3 dotted-card sm:p-4"
         >
           {sides.map(({ side, label }, index) => {
             const body = (

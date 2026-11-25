@@ -83,7 +83,6 @@ async function Content({ searchParams }: CfbPageProps) {
       <CfbPlayerFilters
         season={season}
         seasons={directory.seasons}
-        query={q}
         group={group}
         team={teams.has(team) ? team : ""}
         groups={groups.map((value) => ({ value, label: value }))}

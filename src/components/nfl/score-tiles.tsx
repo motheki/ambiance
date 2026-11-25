@@ -60,7 +60,7 @@ export function ScoreTiles({
                   ? `Final: ${label}`
                   : `${label}, ${scored ? "in progress" : `scheduled ${status}`}`
               }
-              className="flex flex-col gap-1 rounded-lg border border-border bg-card px-3 py-2 shadow-elevation-1 transition-colors hover:bg-accent/50"
+              className="flex flex-col gap-1 rounded-lg border dotted-edge bg-card px-3 py-2 transition-colors hover:bg-accent/50"
             >
               {sides.map(({ id, score, other }) => {
                 const team = byId.get(id);
