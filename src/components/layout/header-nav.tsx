@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import {
   activeLeague,
   activeSection,
@@ -66,13 +66,26 @@ function SectionTabs({
   active?: string;
   season: string | null;
 }) {
+  const list = useRef<HTMLUListElement>(null);
+  // On a phone the row scrolls: bring the current section into view without
+  // moving the page.
+  useEffect(() => {
+    const row = list.current;
+    const tab = row?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!row || !tab || row.scrollWidth <= row.clientWidth) return;
+    const start =
+      tab.getBoundingClientRect().left - row.getBoundingClientRect().left + row.scrollLeft;
+    const end = start + tab.offsetWidth;
+    if (start < row.scrollLeft) row.scrollLeft = start;
+    else if (end > row.scrollLeft + row.clientWidth) row.scrollLeft = end - row.clientWidth;
+  }, [active]);
   return (
     <nav
       aria-label={`${league.label} sections`}
       data-league-tabs={league.id}
       className="league-tabs"
     >
-      <ul className="no-scrollbar flex h-full items-stretch gap-1 overflow-x-auto">
+      <ul ref={list} className="no-scrollbar flex h-full items-stretch gap-1 overflow-x-auto">
         {league.sections.map((section) => (
           <li key={section.id} className="flex shrink-0">
             <Link
