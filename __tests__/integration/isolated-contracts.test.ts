@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 
 // mock.module is process-global in Bun, and mock.restore does not undo it.
 // Keep the public route suite's store/cache mocks out of the other tests.
-test.each(["public-api", "convex-app-adapter"])(
+test.each(["public-api", "convex-app-adapter", "search-api"])(
   "%s: isolated Bun contract suite",
   (suite) => {
     const child = Bun.spawnSync(

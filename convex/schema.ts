@@ -4,6 +4,8 @@ import * as n from "./native";
 import * as c from "./compact";
 import { inertReceipt, maintenance } from "./nflverse/bootstrap_proof";
 import { cfbTables } from "./cfb/schema";
+import { searchTables } from "./search/schema";
+import { leaderMetric } from "./nflverse/leaders";
 import {
   sourceCheckpoint,
   sourceRevision,
@@ -14,6 +16,7 @@ import {
 // rows in the approved migration target; never reinterpret an old generation.
 export default defineSchema({
   ...cfbTables,
+  ...searchTables,
   footballSeasons: defineTable({
     season: v.number(),
     active: v.union(v.id("footballGenerations"), v.null()),
@@ -105,4 +108,19 @@ export default defineSchema({
   })
     .index("by_season_and_hash", ["season", "hash"])
     .index("by_generation_and_key", ["generation", "key"]),
+  // Rebuildable leaderboards of an active snapshot (nflverse/derived.ts).
+  footballLeaders: defineTable({
+    season: v.number(),
+    generation: v.id("footballGenerations"),
+    seasonType: v.number(),
+    metrics: v.array(leaderMetric),
+  }).index("by_season_and_type", ["season", "seasonType"]),
+  // Rebuildable percentile peer distributions of an active snapshot.
+  footballPeers: defineTable({
+    season: v.number(),
+    generation: v.id("footballGenerations"),
+    group: v.string(),
+    players: v.number(),
+    distributions: v.record(v.string(), v.array(v.number())),
+  }).index("by_season_and_group", ["season", "group"]),
 });

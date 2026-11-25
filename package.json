@@ -13,6 +13,7 @@
     "data:refresh": "node --import tsx scripts/convex/refresh.ts",
     "data:gaps": "node --import tsx scripts/convex/gaps.ts",
     "data:cfb": "node --import tsx scripts/convex/cfb-refresh.ts",
+    "data:search": "node --import tsx scripts/convex/search-backfill.ts",
     "test:convex": "vitest run",
     "test:ui": "vitest run --config vitest.ui.config.ts",
     "test:browser": "playwright test"

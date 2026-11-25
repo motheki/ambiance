@@ -35,6 +35,7 @@ const SCHEDULE = [
   "away_conference",
   "away_points",
   "notes",
+  "venue",
   "home_rank",
   "away_rank",
 ];
@@ -131,8 +132,14 @@ const TEAM_BOX = [
   "rushingYards",
   "firstDowns",
   "turnovers",
+  "fumblesLost",
+  "interceptions",
   "totalPenaltiesYards",
+  "completionAttempts",
+  "rushingAttempts",
   "thirdDownEff",
+  "fourthDownEff",
+  "possessionTime",
 ];
 
 type Loader = (options: {
@@ -169,8 +176,9 @@ async function acquirePoll(season: number, now: Date): Promise<CfbPoll | null> {
 }
 
 /** Download one season. Sequential on purpose, and the player box scores (by
- * far the largest table) go first: they are reduced to season totals while
- * nothing else is held, and the raw columns are released before the rest. */
+ * far the largest table) go first: they are reduced to season totals and
+ * per-game lines while nothing else is held, and the raw columns are released
+ * before the rest. */
 export async function acquireSeason(season: number, now = new Date()): Promise<SeasonInput> {
   const playerBox = aggregatePlayerBox(
     (await cfb.loadCfbPlayerBox({

@@ -8,7 +8,7 @@ import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { internalMutation, internalQuery, type MutationCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
-import { counts, leaderCategory, overview, player, team } from "./schema";
+import { counts, game, gameBox, leaderCategory, overview, player, team } from "./schema";
 
 /** A Node action runs for at most ten minutes; an older writer is dead. */
 export const LEASE_MS = 15 * 60 * 1000;
@@ -16,6 +16,9 @@ export const LEASE_MS = 15 * 60 * 1000;
  * schedule, so they are swept in smaller pages. */
 export const CLEANUP_PLAYERS = 400;
 export const CLEANUP_TEAMS = 50;
+export const CLEANUP_GAMES = 400;
+/** Box scores carry every player line of a game (~10–20 KB each). */
+export const CLEANUP_BOXES = 100;
 
 async function writing(ctx: MutationCtx, generation: Id<"cfbGenerations">) {
   const doc = await ctx.db.get("cfbGenerations", generation);
@@ -70,7 +73,7 @@ export const begin = internalMutation({
       startedAt: now,
       finishedAt: null,
       expected,
-      written: { teams: 0, players: 0 },
+      written: { teams: 0, players: 0, games: 0, boxes: 0 },
       bytes: 0,
     });
     return { outcome: "started" as const, generation };
@@ -126,6 +129,44 @@ export const writePlayers = internalMutation({
   },
 });
 
+export const writeGames = internalMutation({
+  args: {
+    generation: v.id("cfbGenerations"),
+    docs: v.array(game),
+    bytes: v.number(),
+  },
+  returns: v.null(),
+  handler: async (ctx, { generation, docs, bytes }) => {
+    const target = await writing(ctx, generation);
+    for (const doc of docs)
+      await ctx.db.insert("cfbGames", { generation, season: target.season, ...doc });
+    await ctx.db.patch("cfbGenerations", generation, {
+      written: { ...target.written, games: (target.written.games ?? 0) + docs.length },
+      bytes: target.bytes + bytes,
+    });
+    return null;
+  },
+});
+
+export const writeBoxes = internalMutation({
+  args: {
+    generation: v.id("cfbGenerations"),
+    docs: v.array(gameBox),
+    bytes: v.number(),
+  },
+  returns: v.null(),
+  handler: async (ctx, { generation, docs, bytes }) => {
+    const target = await writing(ctx, generation);
+    for (const doc of docs)
+      await ctx.db.insert("cfbGameBoxes", { generation, season: target.season, ...doc });
+    await ctx.db.patch("cfbGenerations", generation, {
+      written: { ...target.written, boxes: (target.written.boxes ?? 0) + docs.length },
+      bytes: target.bytes + bytes,
+    });
+    return null;
+  },
+});
+
 /** Write the season-level documents and flip the season to this generation. */
 export const publish = internalMutation({
   args: {
@@ -139,7 +180,9 @@ export const publish = internalMutation({
     const target = await writing(ctx, generation);
     if (
       target.written.teams !== target.expected.teams ||
-      target.written.players !== target.expected.players
+      target.written.players !== target.expected.players ||
+      (target.written.games ?? 0) !== (target.expected.games ?? 0) ||
+      (target.written.boxes ?? 0) !== (target.expected.boxes ?? 0)
     )
       throw new Error("CFB_GENERATION_INCOMPLETE");
     const now = Date.now();
@@ -154,6 +197,11 @@ export const publish = internalMutation({
       state: "active",
       finishedAt: now,
       bytes: target.bytes + bytes,
+    });
+    // Derived, rebuildable views (typeahead index) follow the publication.
+    await ctx.scheduler.runAfter(0, internal.search.sync.syncSeason, {
+      league: "college",
+      season,
     });
     const current = await ctx.db
       .query("cfbSeasons")
@@ -214,6 +262,22 @@ export const cleanup = internalMutation({
     for (const row of players) await ctx.db.delete("cfbPlayers", row._id);
     let more = players.length === CLEANUP_PLAYERS;
     if (!more) {
+      const boxes = await ctx.db
+        .query("cfbGameBoxes")
+        .withIndex("by_generation_and_game", (q) => q.eq("generation", generation))
+        .take(CLEANUP_BOXES);
+      for (const row of boxes) await ctx.db.delete("cfbGameBoxes", row._id);
+      more = boxes.length === CLEANUP_BOXES;
+    }
+    if (!more) {
+      const games = await ctx.db
+        .query("cfbGames")
+        .withIndex("by_generation_and_week", (q) => q.eq("generation", generation))
+        .take(CLEANUP_GAMES);
+      for (const row of games) await ctx.db.delete("cfbGames", row._id);
+      more = games.length === CLEANUP_GAMES;
+    }
+    if (!more) {
       const teams = await ctx.db
         .query("cfbTeams")
         .withIndex("by_generation_and_team", (q) => q.eq("generation", generation))
@@ -254,6 +318,8 @@ const generationStatus = v.object({
   finishedAt: v.union(v.number(), v.null()),
   teams: v.number(),
   players: v.number(),
+  games: v.number(),
+  boxes: v.number(),
   bytes: v.number(),
 });
 /** Operator view of one season: the published generation and any in flight. */
@@ -283,6 +349,8 @@ export const status = internalQuery({
       finishedAt: doc.finishedAt,
       teams: doc.written.teams,
       players: doc.written.players,
+      games: doc.written.games ?? 0,
+      boxes: doc.written.boxes ?? 0,
       bytes: doc.bytes,
     });
     return {

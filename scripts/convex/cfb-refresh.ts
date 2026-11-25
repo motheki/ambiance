@@ -115,6 +115,8 @@ async function remote<T>(code: string, action: () => Promise<T>): Promise<T> {
 const RESULT_NUMBERS = [
   "teams",
   "players",
+  "games",
+  "boxes",
   "documents",
   "bytes",
   "fbsGames",
@@ -169,6 +171,8 @@ function safeStatus(raw: unknown) {
             "finishedAt",
             "teams",
             "players",
+            "games",
+            "boxes",
             "bytes",
           ].map((key) => [key, scalar(status.active![key])]),
         )
