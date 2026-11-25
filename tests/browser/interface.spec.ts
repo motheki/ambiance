@@ -187,3 +187,46 @@ test("a route change never draws two pages at once", async ({ page }) => {
   await expect(page.getByTestId("team-content")).toBeVisible({ timeout: 30000 });
   expect(await page.evaluate(() => (window as unknown as { overlaps: number }).overlaps)).toBe(0);
 });
+
+test("college has its own five sections, keeps the season and fits a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/college?season=2025");
+  await expect(page.getByTestId("cfb-content")).toBeVisible({ timeout: 30000 });
+  await expect(page.locator(".league-link[aria-current]")).toHaveText("College");
+  const tabs = page.locator('[data-league-tabs="college"] .section-tab');
+  await expect(tabs).toHaveText(["Overview", "Players", "Teams", "Games", "Leaders"]);
+  await expect(tabs.nth(2)).toHaveAttribute("href", "/college/teams?season=2025");
+  // The poll keeps rank, team, record and points without clipping or scrolling.
+  const poll = page.getByRole("table", { name: /AP Top 25/ });
+  await expect(poll).toBeVisible();
+  expect(
+    await poll.evaluate((table) => {
+      const box = table.parentElement!;
+      return box.scrollWidth - box.clientWidth;
+    }),
+  ).toBeLessThanOrEqual(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await tabs.nth(3).click();
+  await expect(page.getByTestId("cfb-games-content")).toBeVisible({ timeout: 30000 });
+  await expect(page).toHaveURL(/\/college\/games\?season=2025/);
+  const game = page.locator('main a[href^="/college/games/"]').first();
+  await game.click();
+  await expect(page.getByTestId("cfb-game-content")).toBeVisible({ timeout: 30000 });
+  await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Games");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test("college profiles have a breadcrumb and a sticky section bar", async ({ page }) => {
+  await page.goto("/college/teams");
+  const team = page.locator('main a[href^="/college/teams/"]').first();
+  await expect(team).toBeVisible({ timeout: 30000 });
+  await team.click();
+  await expect(page.getByTestId("cfb-team-content")).toBeVisible({ timeout: 30000 });
+  await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Teams");
+  await page.getByRole("link", { name: "Roster", exact: true }).click();
+  await expect(page).toHaveURL(/#roster$/);
+  const player = page.locator('#roster a[href^="/college/players/"]').first();
+  await player.click();
+  await expect(page.getByTestId("cfb-player-content")).toBeVisible({ timeout: 30000 });
+  await expect(page.getByRole("region", { name: "Game log" })).toBeVisible({ timeout: 30000 });
+});
