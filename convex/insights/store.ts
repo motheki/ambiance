@@ -1,6 +1,7 @@
 import { v } from "convex/values";
-import { internalMutation, internalQuery } from "../_generated/server";
-import { insight, league } from "./model";
+import { internalMutation, internalQuery, type QueryCtx } from "../_generated/server";
+import { nflInsightTarget } from "../football";
+import { insight, league, type League } from "./model";
 
 const cachedDoc = v.object({
   espnId: v.union(v.string(), v.null()),
@@ -9,14 +10,19 @@ const cachedDoc = v.object({
   data: v.union(insight, v.null()),
 });
 
+/** The stored document for one game, if any. */
+export function storedInsight(ctx: QueryCtx, kind: League, gameId: string) {
+  return ctx.db
+    .query("gameInsights")
+    .withIndex("by_league_and_game", (q) => q.eq("league", kind).eq("gameId", gameId))
+    .unique();
+}
+
 export const cached = internalQuery({
   args: { league, gameId: v.string() },
   returns: v.union(cachedDoc, v.null()),
   handler: async (ctx, args) => {
-    const doc = await ctx.db
-      .query("gameInsights")
-      .withIndex("by_league_and_game", (q) => q.eq("league", args.league).eq("gameId", args.gameId))
-      .unique();
+    const doc = await storedInsight(ctx, args.league, args.gameId);
     return doc
       ? { espnId: doc.espnId, final: doc.final, fetchedAt: doc.fetchedAt, data: doc.data }
       : null;
@@ -33,10 +39,8 @@ export const save = internalMutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const existing = await ctx.db
-      .query("gameInsights")
-      .withIndex("by_league_and_game", (q) => q.eq("league", args.league).eq("gameId", args.gameId))
-      .unique();
+    const existing = await storedInsight(ctx, args.league, args.gameId);
+    // Replacing drops any pending refresh mark: this read answered it.
     const doc = { ...args, fetchedAt: Date.now() };
     if (existing) await ctx.db.replace("gameInsights", existing._id, doc);
     else await ctx.db.insert("gameInsights", doc);
@@ -45,22 +49,31 @@ export const save = internalMutation({
 });
 
 /** The facts the fetcher needs about a college game: ESPN's id is the game id. */
+export async function cfbInsightTarget(ctx: QueryCtx, id: string) {
+  if (!/^\d{1,12}$/.test(id)) return null;
+  const rows = await ctx.db
+    .query("cfbGames")
+    .withIndex("by_game", (q) => q.eq("gameId", id))
+    .take(8);
+  for (const row of rows) {
+    const season = await ctx.db
+      .query("cfbSeasons")
+      .withIndex("by_season", (q) => q.eq("season", row.season))
+      .unique();
+    if (season?.active === row.generation) return { espnId: row.gameId, final: row.completed };
+  }
+  return null;
+}
+
 export const cfbTarget = internalQuery({
   args: { id: v.string() },
   returns: v.union(v.object({ espnId: v.string(), final: v.boolean() }), v.null()),
-  handler: async (ctx, { id }) => {
-    if (!/^\d{1,12}$/.test(id)) return null;
-    const rows = await ctx.db
-      .query("cfbGames")
-      .withIndex("by_game", (q) => q.eq("gameId", id))
-      .take(8);
-    for (const row of rows) {
-      const season = await ctx.db
-        .query("cfbSeasons")
-        .withIndex("by_season", (q) => q.eq("season", row.season))
-        .unique();
-      if (season?.active === row.generation) return { espnId: row.gameId, final: row.completed };
-    }
-    return null;
-  },
+  handler: (ctx, { id }) => cfbInsightTarget(ctx, id),
 });
+
+/** Whether a published game has finished; null when it is not published here. */
+export async function insightFinal(ctx: QueryCtx, kind: League, id: string) {
+  if (id.length > 32) return null;
+  const target = kind === "cfb" ? await cfbInsightTarget(ctx, id) : await nflInsightTarget(ctx, id);
+  return target ? target.final : null;
+}
