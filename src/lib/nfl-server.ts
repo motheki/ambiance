@@ -166,6 +166,59 @@ export async function searchPlayers(input: PlayerSearchInput): Promise<PlayerSea
   );
 }
 
+export type NflLeadersInput = {
+  season?: number;
+  seasonType?: "REG" | "POST";
+  /** Question-metric keys; default the headline set. */
+  keys?: string[];
+  /** Rows per category, 1–25 (default 10). */
+  limit?: number;
+};
+async function leaders(input: NflLeadersInput) {
+  "use cache";
+  cacheTag(...footballCacheTags(input.season));
+  const result = requireFootballResult(await store.getLeaders(input));
+  cacheLife(footballCachePolicy(input.season === undefined ? undefined : result.season));
+  cacheTag(seasonTag(result.season));
+  return result;
+}
+const requestLeaders = cache(leaders);
+/** Season leaderboards (qualified minimums for rates); null without the season. */
+export async function getNflLeaders(input: NflLeadersInput = {}) {
+  const { seasonType, keys, limit } = input;
+  if (
+    (seasonType !== undefined && seasonType !== "REG" && seasonType !== "POST") ||
+    (keys !== undefined &&
+      (!Array.isArray(keys) ||
+        keys.length > 40 ||
+        keys.some((key) => typeof key !== "string" || !/^[A-Za-z]{1,40}$/.test(key)))) ||
+    (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > 25))
+  )
+    throw new NflError("INVALID_REQUEST", 400);
+  const season = await seasonArg(input.season);
+  return missingAs(
+    requestLeaders(
+      Object.fromEntries(
+        Object.entries({ season, seasonType, keys, limit }).filter(([, v]) => v !== undefined),
+      ) as NflLeadersInput,
+    ),
+    null,
+  );
+}
+
+async function snapshot() {
+  "use cache";
+  cacheLife(footballCachePolicy());
+  cacheTag(...footballCacheTags());
+  const result = requireFootballResult(await store.getSnapshot());
+  cacheTag(seasonTag(result.season));
+  return result;
+}
+/** Home-hub glance: latest week's results and top three of headline stats. */
+export async function getNflSnapshot() {
+  return missingAs(snapshot(), null);
+}
+
 // A short-lived UTC date keeps schedule labels fresh without blocking prefetches.
 export async function getFootballToday() {
   "use cache";

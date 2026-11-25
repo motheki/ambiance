@@ -5,6 +5,7 @@ import * as c from "./compact";
 import { inertReceipt, maintenance } from "./nflverse/bootstrap_proof";
 import { cfbTables } from "./cfb/schema";
 import { searchTables } from "./search/schema";
+import { leaderMetric } from "./nflverse/leaders";
 import {
   sourceCheckpoint,
   sourceRevision,
@@ -107,4 +108,11 @@ export default defineSchema({
   })
     .index("by_season_and_hash", ["season", "hash"])
     .index("by_generation_and_key", ["generation", "key"]),
+  // Rebuildable leaderboards of an active snapshot (nflverse/derived.ts).
+  footballLeaders: defineTable({
+    season: v.number(),
+    generation: v.id("footballGenerations"),
+    seasonType: v.number(),
+    metrics: v.array(leaderMetric),
+  }).index("by_season_and_type", ["season", "seasonType"]),
 });

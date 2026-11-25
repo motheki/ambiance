@@ -12,6 +12,7 @@ export type CfbScoreboard = NonNullable<FunctionReturnType<typeof api.cfb.scoreb
 export type CfbGameProfile = NonNullable<FunctionReturnType<typeof api.cfb.game>>;
 export type CfbTeamsDirectory = NonNullable<FunctionReturnType<typeof api.cfb.teams>>;
 export type CfbPlayersPage = NonNullable<FunctionReturnType<typeof api.cfb.players>>;
+export type CfbSnapshot = NonNullable<FunctionReturnType<typeof api.cfb.snapshot>>;
 
 export type CfbRecord = CfbTeamProfile["team"]["overall"];
 export type CfbPoll = NonNullable<CfbOverview["poll"]>;

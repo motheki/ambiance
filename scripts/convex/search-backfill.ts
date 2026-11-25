@@ -1,4 +1,4 @@
-/** Typeahead index backfill. Importing this module performs no auth or remote
+/** Derived-view backfill: the typeahead index and NFL leaderboards. Importing this module performs no auth or remote
  * I/O. Same conventions as scripts/convex/refresh.ts and cfb-refresh.ts:
  * explicit deployment, dry run by default, confirmed writes, a second
  * confirmation for production. Publication keeps the index current on its
@@ -10,7 +10,9 @@ import { adminClient } from "./client";
 import { OperatorError } from "./usage";
 import { internal } from "../../convex/_generated/api";
 
-export const HELP = `Usage: data:search --deployment <exact-name> [--league nfl|college|all] [--from <year>] [--to <year>] [mode]
+export const HELP = `Usage: data:search --deployment <exact-name> [--view search|stats] [--league nfl|college|all] [--from <year>] [--to <year>] [mode]
+Views: search (default) is the cross-league typeahead index; stats is the NFL
+  precomputed leaderboards (NFL only, --status unsupported).
 Modes (exclusive): --dry-run (default), --status, --write
   --dry-run: read each published season and report entities and transactions; no writes.
   --status: report each season's indexed membership; no season reads.
@@ -24,8 +26,10 @@ unchanged season writes nothing, so rerunning a range is safe.
 
 type League = "nfl" | "college";
 export type SyncResult = FunctionReturnType<typeof internal.search.sync.syncSeason>;
+export type BuildResult = FunctionReturnType<typeof internal.nflverse.derived.buildSeason>;
 export type SearchOperatorOptions = {
   deployment: string;
+  view: "search" | "stats";
   leagues: League[];
   from?: number;
   to?: number;
@@ -40,6 +44,7 @@ export type SearchOperatorSession = {
   type: string;
   seasons(league: League): Promise<number[]>;
   sync(args: { league: League; season: number; dryRun: boolean }): Promise<SyncResult>;
+  build(args: { season: number; dryRun: boolean }): Promise<BuildResult>;
   status(args: { league: League; season: number }): Promise<unknown>;
 };
 export type SearchOperatorDependencies = {
@@ -58,6 +63,9 @@ function validateOptions(options: SearchOperatorOptions) {
     !/^[a-z]+-[a-z]+-\d+$/.test(options.deployment) ||
     !["dry-run", "status", "write"].includes(options.mode) ||
     !options.leagues.length ||
+    !["search", "stats"].includes(options.view) ||
+    (options.view === "stats" &&
+      (options.mode === "status" || options.leagues.some((l) => l !== "nfl"))) ||
     (options.from !== undefined && options.to !== undefined && options.from > options.to)
   )
     throw new OperatorError("INVALID_OPERATOR_TARGET_OR_RANGE");
@@ -73,6 +81,7 @@ export function parseSearchArgs(args: string[]): SearchOperatorOptions | null {
       strict: true,
       options: {
         deployment: { type: "string" },
+        view: { type: "string" },
         league: { type: "string" },
         from: { type: "string" },
         to: { type: "string" },
@@ -91,10 +100,13 @@ export function parseSearchArgs(args: string[]): SearchOperatorOptions | null {
   if (values.help) return null;
   const modes = (["status", "dry-run", "write"] as const).filter((mode) => values[mode]);
   if (modes.length > 1) throw new OperatorError("MODES_ARE_EXCLUSIVE");
-  const league = values.league ?? "all";
+  const view = values.view ?? "search";
+  if (view !== "search" && view !== "stats") throw new OperatorError("INVALID_VIEW");
+  const league = values.league ?? (view === "stats" ? "nfl" : "all");
   if (!["all", "nfl", "college"].includes(league)) throw new OperatorError("INVALID_LEAGUE");
   const options: SearchOperatorOptions = {
     deployment: values.deployment ?? "",
+    view,
     leagues: league === "all" ? ["nfl", "college"] : [league as League],
     from: year(values.from),
     to: year(values.to),
@@ -143,6 +155,29 @@ function observation(raw: SyncResult, league: League, season: number, dryRun: bo
     counts: Object.fromEntries(COUNTS.map((key) => [key, raw.counts[key]])),
   };
 }
+/** Echo only validated public fields of a stats build result. */
+function built(raw: BuildResult, season: number, dryRun: boolean) {
+  const result = raw as unknown as Record<string, unknown> | null;
+  if (
+    !result ||
+    result.season !== season ||
+    !(dryRun ? ["planned", "missing"] : ["built", "missing"]).includes(result.outcome as string) ||
+    (result.generation !== null && typeof result.generation !== "string") ||
+    ["leaders", "ms"].some(
+      (key) => !Number.isSafeInteger(result[key]) || (result[key] as number) < 0,
+    )
+  )
+    throw new OperatorError(
+      result?.outcome === "stale" ? "SEASON_REPUBLISHED_DURING_SYNC" : "INVALID_BUILD_RESULT",
+    );
+  return {
+    season,
+    outcome: raw.outcome,
+    generation: raw.generation,
+    leaders: raw.leaders,
+    ms: raw.ms,
+  };
+}
 function safeStatus(raw: unknown) {
   const status = raw as Record<string, unknown> | null;
   if (
@@ -188,6 +223,7 @@ export async function runSearchOperator(
   }
   deps.emit({
     target: `${session.type}:${session.deployment}`,
+    view: options.view,
     mode: options.mode,
     leagues: options.leagues,
     seasons: targets.length,
@@ -203,6 +239,14 @@ export async function runSearchOperator(
           await remote("STATUS_READ_FAILED", () => session.status({ league, season })),
         );
         deps.emit({ league, season, status });
+      } else if (options.view === "stats") {
+        const dryRun = options.mode !== "write";
+        const result = built(
+          await remote("BUILD_FAILED", () => session.build({ season, dryRun })),
+          season,
+          dryRun,
+        );
+        deps.emit({ league, season, result });
       } else {
         const dryRun = options.mode !== "write";
         const result = observation(
@@ -251,6 +295,7 @@ export function createSearchSession({
     type,
     seasons: (league) => client.query(internal.search.sync.seasons, { league }),
     sync: (args) => client.action(internal.search.sync.syncSeason, args),
+    build: (args) => client.action(internal.nflverse.derived.buildSeason, args),
     status: (args) => client.query(internal.search.sync.status, args),
   };
 }
