@@ -1,16 +1,13 @@
 import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
-import { Search } from "lucide-react";
 import { IntentLink as Link } from "@/components/intent-link";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
 import { EntityAvatar, PageHeading } from "@/components/nfl-shared";
+import { PageSkeleton } from "@/components/layout/page-skeleton";
+import { SearchTypeahead } from "@/components/search/typeahead";
 import { cfbHref, cfbSeasonValue, cfbTeamHref, retrievedText } from "@/components/cfb-ui";
 
-export const CFB_EYEBROW = "COLLEGE FOOTBALL / THE NUMBERS";
 export type CfbPageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
@@ -29,31 +26,14 @@ export async function readCfbSeason(
 }
 
 export function CfbHeading({ title, children }: { title: string; children?: ReactNode }) {
-  return (
-    <PageHeading title={title} eyebrow={CFB_EYEBROW}>
-      {children}
-    </PageHeading>
-  );
+  return <PageHeading title={title}>{children}</PageHeading>;
 }
 
 export function CfbLoading({ title }: { title: string }) {
   return (
-    <section
-      data-testid="cfb-loading"
-      aria-label={`Loading ${title}`}
-      className="flex flex-col gap-6"
-    >
-      <CfbHeading title={title} />
-      <p role="status" className="text-sm text-muted-foreground">
-        Loading statistics…
-      </p>
-      <div aria-hidden="true" className="grid gap-4 sm:grid-cols-3">
-        <Skeleton className="h-32" />
-        <Skeleton className="h-32" />
-        <Skeleton className="h-32" />
-      </div>
-      <Skeleton aria-hidden="true" className="h-72 w-full" />
-    </section>
+    <div data-testid="cfb-loading">
+      <PageSkeleton label={`Loading ${title}`} />
+    </div>
   );
 }
 
@@ -90,33 +70,17 @@ export function CfbNavigation({ season }: { season: number }) {
   );
 }
 
-/** A plain GET form: search works without client-side JavaScript. */
+/** Suggests players and teams while typing; a GET form without JavaScript. */
 export function CfbSearchForm({ season, query = "" }: { season: number; query?: string }) {
   return (
-    <form
-      action="/college/search"
-      method="get"
-      role="search"
-      className="flex w-full max-w-md gap-2"
-    >
-      <input type="hidden" name="season" value={season} />
-      <label htmlFor="cfb-search" className="sr-only">
-        Find a college player or team
-      </label>
-      <Input
-        id="cfb-search"
-        name="q"
-        type="search"
-        defaultValue={query}
-        minLength={2}
-        maxLength={64}
-        required
-        placeholder="Find a player or team…"
-      />
-      <Button type="submit" variant="outline">
-        <Search aria-hidden="true" /> Search
-      </Button>
-    </form>
+    <SearchTypeahead
+      league="college"
+      label="Find a college player or team"
+      placeholder="Find a player or team…"
+      defaultValue={query}
+      hiddenFields={{ season }}
+      className="max-w-md"
+    />
   );
 }
 

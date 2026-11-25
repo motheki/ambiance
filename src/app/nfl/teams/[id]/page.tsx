@@ -1,4 +1,4 @@
-import { PageTransition, DataReveal } from "@/components/page-transition";
+import { DataReveal } from "@/components/page-transition";
 import { notFound } from "next/navigation";
 import { getTeamProfile, getFootballToday } from "@/lib/nfl-server";
 import { getNflTeams } from "@/lib/nfl-teams-server";
@@ -50,12 +50,10 @@ async function TeamContent({ params, searchParams }: Props) {
 }
 export default function TeamPage(props: Props) {
   return (
-    <PageTransition>
-      <div data-testid="team-shell">
-        <DataReveal fallback={<NflLoading title="Team profile" />}>
-          <TeamContent {...props} />
-        </DataReveal>
-      </div>
-    </PageTransition>
+    <div data-testid="team-shell">
+      <DataReveal fallback={<NflLoading title="Team profile" />}>
+        <TeamContent {...props} />
+      </DataReveal>
+    </div>
   );
 }

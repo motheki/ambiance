@@ -1,6 +1,6 @@
 import { getFootballToday } from "@/lib/nfl-server";
 import { notFound } from "next/navigation";
-import { DataReveal, PageTransition } from "@/components/page-transition";
+import { DataReveal } from "@/components/page-transition";
 import { CfbPlayerProfile } from "@/components/cfb-player-profile";
 import {
   CfbLoading,
@@ -34,12 +34,10 @@ async function Content({ params, searchParams }: Props) {
 
 export default function CollegePlayerPage(props: Props) {
   return (
-    <PageTransition>
-      <div data-testid="cfb-player-shell">
-        <DataReveal fallback={<CfbLoading title="Player profile" />}>
-          <Content {...props} />
-        </DataReveal>
-      </div>
-    </PageTransition>
+    <div data-testid="cfb-player-shell">
+      <DataReveal fallback={<CfbLoading title="Player profile" />}>
+        <Content {...props} />
+      </DataReveal>
+    </div>
   );
 }
