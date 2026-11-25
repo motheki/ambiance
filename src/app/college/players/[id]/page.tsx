@@ -1,7 +1,9 @@
-import { getFootballToday } from "@/lib/nfl-server";
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
+import { getFootballToday } from "@/lib/nfl-server";
 import { DataReveal } from "@/components/page-transition";
 import { CfbPlayerProfile } from "@/components/cfb-player-profile";
+import { CfbGameLog, CfbGameLogSkeleton, type GameLogEntry } from "@/components/college/game-log";
 import {
   CfbLoading,
   CfbUnavailable,
@@ -9,10 +11,43 @@ import {
   type CfbPageProps,
 } from "@/components/cfb-shared";
 import { isCfbId } from "@/components/cfb-ui";
-import { getCfbPlayer } from "@/lib/cfb-server";
+import { getCfbGame, getCfbPlayer, getCfbTeam } from "@/lib/cfb-server";
 
 export const metadata = { title: "College player profile" };
 type Props = CfbPageProps & { params: Promise<{ id: string }> };
+
+/**
+ * The player's line in each completed team game, read from the game box
+ * scores. Each game is cached on its own and shared by every player of both
+ * teams, so this streams in after the profile without blocking it.
+ */
+async function GameLog({
+  playerId,
+  teamId,
+  season,
+  group,
+  name,
+}: {
+  playerId: string;
+  teamId: string;
+  season: number;
+  group: string | null;
+  name: string;
+}) {
+  const team = await getCfbTeam(teamId, season).catch(() => null);
+  if (!team) return null;
+  const games = team.team.schedule.filter((game) => game.completed);
+  const boxes = await Promise.all(games.map((game) => getCfbGame(game.gameId).catch(() => null)));
+  const entries: GameLogEntry[] = games.map((game, index) => {
+    const box = boxes[index]?.box;
+    const side = box ? (box.home.teamId === teamId ? box.home : box.away) : null;
+    return {
+      game,
+      stats: side?.players.find((player) => player.playerId === playerId)?.stats ?? null,
+    };
+  });
+  return <CfbGameLog entries={entries} season={season} group={group} name={name} />;
+}
 
 async function Content({ params, searchParams }: Props) {
   const season = await readCfbSeason(searchParams, getFootballToday());
@@ -25,9 +60,25 @@ async function Content({ params, searchParams }: Props) {
     return <CfbUnavailable title="Player profile" />;
   }
   if (!profile) notFound();
+  const { player } = profile;
   return (
     <div data-testid="cfb-player-content">
-      <CfbPlayerProfile profile={profile} />
+      <CfbPlayerProfile
+        profile={profile}
+        gameLog={
+          profile.team ? (
+            <Suspense fallback={<CfbGameLogSkeleton />}>
+              <GameLog
+                playerId={player.playerId}
+                teamId={player.teamId}
+                season={profile.season}
+                group={player.group}
+                name={player.name}
+              />
+            </Suspense>
+          ) : undefined
+        }
+      />
     </div>
   );
 }
