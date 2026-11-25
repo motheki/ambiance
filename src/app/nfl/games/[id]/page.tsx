@@ -5,6 +5,7 @@ import { NflGameProfile } from "@/components/nfl-game-profile";
 import { NflUnavailable } from "@/components/nfl-data-boundary";
 import { NflLoading } from "@/components/nfl-shared";
 import { validId } from "@/components/nfl-ui";
+import { GameInsights, GameInsightsLoading } from "@/components/game-insights";
 export const metadata = { title: "Game details" };
 type Props = { params: Promise<{ id: string }> };
 async function GameContent({ params }: Props) {
@@ -17,9 +18,26 @@ async function GameContent({ params }: Props) {
     return <NflUnavailable title="Game details" />;
   }
   if (!profile) notFound();
+  const { game } = profile;
+  const side = (teamId: string, score: number | null) => {
+    const team = profile.teams.find((t) => t.id === teamId);
+    return { abbreviation: team?.abbreviation ?? team?.name ?? teamId, score };
+  };
   return (
     <div data-testid="game-content">
-      <NflGameProfile profile={profile} />
+      <NflGameProfile
+        profile={profile}
+        insights={
+          <DataReveal fallback={<GameInsightsLoading />}>
+            <GameInsights
+              league="nfl"
+              id={game.id}
+              home={side(game.homeTeam, game.homeScore)}
+              away={side(game.awayTeam, game.awayScore)}
+            />
+          </DataReveal>
+        }
+      />
     </div>
   );
 }

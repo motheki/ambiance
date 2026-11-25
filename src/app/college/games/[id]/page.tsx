@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { DataReveal } from "@/components/page-transition";
-import { CfbGameProfile } from "@/components/cfb-game-profile";
+import { CfbGameProfile, sideName } from "@/components/cfb-game-profile";
+import { GameInsights, GameInsightsLoading } from "@/components/game-insights";
 import { CfbLoading, CfbUnavailable } from "@/components/cfb-shared";
 import { isCfbId } from "@/components/cfb-ui";
 import { getCfbGame } from "@/lib/cfb-server";
@@ -20,7 +21,19 @@ async function Content({ params }: Props) {
   if (!profile) notFound();
   return (
     <div data-testid="cfb-game-content">
-      <CfbGameProfile profile={profile} />
+      <CfbGameProfile
+        profile={profile}
+        insights={
+          <DataReveal fallback={<GameInsightsLoading />}>
+            <GameInsights
+              league="cfb"
+              id={profile.game.gameId}
+              home={{ abbreviation: sideName(profile.game.home), score: profile.game.home.points }}
+              away={{ abbreviation: sideName(profile.game.away), score: profile.game.away.points }}
+            />
+          </DataReveal>
+        }
+      />
     </div>
   );
 }
