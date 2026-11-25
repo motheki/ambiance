@@ -7,7 +7,7 @@ import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { mutation, query } from "../_generated/server";
 import { insight, insightTtl, league } from "./model";
-import { insightData, insightFinal, insightFound, storedInsight } from "./store";
+import { insightData, insightFinal, storedInsight } from "./store";
 
 /** How long a queued refresh holds off another; longer than the read's timeout. */
 export const REFRESH_PENDING_MS = 2 * 60_000;
@@ -47,7 +47,7 @@ export const refresh = mutation({
     if (!doc) return null;
     const now = Date.now();
     const fresh =
-      doc.final === final && now - doc.fetchedAt < insightTtl(doc.final, insightFound(doc));
+      doc.final === final && now - doc.fetchedAt < insightTtl(doc.final, doc.packed !== null);
     const queued =
       doc.refreshRequestedAt !== undefined && now - doc.refreshRequestedAt < REFRESH_PENDING_MS;
     if (fresh || queued) return null;

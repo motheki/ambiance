@@ -373,11 +373,7 @@ export const cfbTables = {
     generation,
     season: v.number(),
     gameId: v.string(),
-    // Written packed. `home` and `away` are how documents written before
-    // packing still rest until cfb/migrate:packBoxes has rewritten them.
-    packed: v.optional(v.bytes()),
-    home: v.optional(boxSide),
-    away: v.optional(boxSide),
+    packed: v.bytes(),
   }).index("by_generation_and_game", ["generation", "gameId"]),
   /** One On3 recruiting snapshot per class year, replaced on refresh. */
   cfbRecruiting: defineTable(recruitingClassFields).index("by_year", ["year"]),
