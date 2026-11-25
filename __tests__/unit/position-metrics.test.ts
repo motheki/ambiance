@@ -7,10 +7,18 @@ import {
   positionGroup,
   footballUnit,
 } from "../../src/lib/football/position-metrics";
-import { playerMetrics, playerGameSeries, careerSeries } from "../../src/components/nfl-series";
 import { number, height } from "../../src/components/nfl-ui";
 import { formatMetric } from "../../src/lib/format";
-import { Metrics, PlayerTable, SeasonFallback } from "../../src/components/nfl-shared";
+import { Metrics } from "../../src/components/nfl-shared";
+import { SeasonFallbackNotice } from "../../src/components/nfl/notice";
+import { PlayerStatsTable, keyLine } from "../../src/components/nfl/player-table";
+import {
+  categoriesFor,
+  keyStats,
+  lineStats,
+  metricLookup,
+  playerLookup,
+} from "../../src/components/nfl/stat-columns";
 import { player, playerProfile, metric } from "../fixtures/ui/football";
 
 describe("position-specific presentation", () => {
@@ -68,26 +76,36 @@ describe("position-specific presentation", () => {
     expect(contextMetrics(rows).map((m) => m.category)).toEqual(["combine", "draft"]);
     expect(relevantMetrics(rows, "UNK").some((m) => m.category === "combine")).toBe(false);
   });
-  test("player headlines and charts omit irrelevant position metrics", () => {
+  test("player headlines and stat lines omit irrelevant position metrics", () => {
     const qb = { ...player, receivingYards: 7, receivingTds: 1 };
-    expect(playerMetrics(qb).some((m) => m.key === "receivingYards")).toBe(false);
-    expect(careerSeries([qb], "QB").some((series) => series.key === "receivingYards")).toBe(false);
-    expect(playerMetrics({ ...player, position: "K" }, mixed).map((m) => m.key)).toEqual([
-      "games",
-      "fieldGoalsMade",
+    expect(keyStats("QB").some(({ category }) => category.id === "receiving")).toBe(false);
+    expect(lineStats("QB").some(({ category }) => category.id === "receiving")).toBe(false);
+    expect(keyLine(qb, playerLookup(qb))).not.toContain("Rec");
+    expect(keyStats("K").map(({ column }) => column.id)).toEqual([
+      "fgm",
+      "fga",
+      "fgp",
+      "xpm",
+      "xpa",
     ]);
-    const profile = {
-      ...playerProfile,
-      gameStats: [{ ...playerProfile.gameStats[0], metrics: mixed }],
-    };
-    expect(playerGameSeries(profile).map((series) => series.key)).toEqual([
-      "passing:passingYards",
-      "rushing:rushingYards",
+    // Off-role production is shown when it happened, never as a row of zeros.
+    const get = metricLookup(mixed);
+    expect(categoriesFor("QB", [get]).map((category) => category.id)).toEqual([
+      "passing",
+      "rushing",
+      "receiving",
+      "defense",
+      "punting",
     ]);
-    const html = renderToStaticMarkup(h(PlayerTable, { players: [qb], season: 2026 }));
-    expect(html).toContain("Season production");
-    expect(html).toContain("Passing yards");
-    expect(html).not.toContain("Receiving yards");
+    expect(categoriesFor("QB", [metricLookup([metric("receivingYards", 0, "receiving")])])).toEqual(
+      [],
+    );
+    const html = renderToStaticMarkup(
+      h(PlayerStatsTable, { players: [qb], season: 2026, label: "Test players" }),
+    );
+    expect(html).toContain("Key stats");
+    expect(html).toContain("335 Pass yds");
+    expect(html).not.toContain("Rec yds");
   });
   test("career cards retain totals using the metric category contract", () => {
     const html = renderToStaticMarkup(
@@ -120,18 +138,21 @@ describe("position-specific presentation", () => {
       position: "K",
       summaryMetrics: summaries,
     };
-    expect(playerMetrics(defender).map((m) => m.key)).toEqual(["games", "soloTackles"]);
-    expect(playerMetrics(kicker).map((m) => m.key)).toEqual(["games", "fieldGoalsMade"]);
-    expect(
-      playerMetrics({ ...player, summaryMetrics: summaries }).some((m) => m.key === "soloTackles"),
-    ).toBe(false);
+    expect(keyLine(defender, playerLookup(defender))).toBe("82 Tackles");
+    expect(keyLine(kicker, playerLookup(kicker))).toBe("31 FG made");
     const html = renderToStaticMarkup(
-      h(PlayerTable, { players: [defender, kicker], season: 2026 }),
+      h(PlayerStatsTable, { players: [defender, kicker], season: 2026, label: "Test roster" }),
     );
-    expect(html).toContain("82");
-    expect(html).toContain("31");
-    expect(html).not.toContain("View position statistics");
-    expect(html).not.toContain("Passing yards");
+    expect(html).toContain("82 Tackles");
+    expect(html).toContain("31 FG made");
+    expect(html).not.toContain("Pass yds");
+    // Given a position, the columns become that role's stat line.
+    const linebackers = renderToStaticMarkup(
+      h(PlayerStatsTable, { players: [defender], season: 2026, position: "LB", label: "LBs" }),
+    );
+    expect(linebackers).toContain('title="Solo tackles"');
+    expect(linebackers).toContain(">82<");
+    expect(linebackers).not.toContain("Key stats");
   });
 });
 
@@ -163,10 +184,10 @@ describe("human-readable measurement formatting", () => {
   });
   test("a season fallback is visible and names both seasons", () => {
     const html = renderToStaticMarkup(
-      h(SeasonFallback, { value: { requested: 2026, selected: 2023 } }),
+      h(SeasonFallbackNotice, { value: { requested: 2026, selected: 2023 } }),
     );
     expect(html).toContain("Showing 2023");
-    expect(html).toContain("requested 2026 season");
-    expect(html).toContain('role="alert"');
+    expect(html).toContain("no 2026 records");
+    expect(html).toContain('role="note"');
   });
 });
