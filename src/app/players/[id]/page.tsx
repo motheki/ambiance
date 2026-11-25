@@ -1,6 +1,6 @@
 import { PageTransition, DataReveal } from "@/components/page-transition";
 import { notFound } from "next/navigation";
-import { getPlayerProfile, getFootballToday } from "@/lib/nfl-server";
+import { getPlayerProfile, getFootballToday, getPositionPeers } from "@/lib/nfl-server";
 import { getNflTeams } from "@/lib/nfl-teams-server";
 import { NflPlayerProfile } from "@/components/nfl-player-profile";
 import { NflUnavailable, readSeason, type NflPageProps } from "@/components/nfl-data-boundary";
@@ -24,6 +24,10 @@ async function PlayerContent({ params, searchParams }: Props) {
   }
   if (!profile) notFound();
   let teams;
+  // The percentile profile is an enhancement: its failure never hides the profile.
+  const peersRequest = getPositionPeers(profile.player.season, profile.player.position).catch(
+    () => null,
+  );
   try {
     teams =
       requestedTeams && season === profile.player.season
@@ -34,7 +38,12 @@ async function PlayerContent({ params, searchParams }: Props) {
   }
   return (
     <div data-testid="player-content">
-      <NflPlayerProfile profile={profile} teams={teams} asOfDate={await getFootballToday()} />
+      <NflPlayerProfile
+        profile={profile}
+        teams={teams}
+        asOfDate={await getFootballToday()}
+        peers={await peersRequest}
+      />
     </div>
   );
 }

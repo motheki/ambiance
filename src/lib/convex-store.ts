@@ -51,6 +51,8 @@ export function createConvexNflStore() {
       read(api.football.playerProfile, { id, ...seasonArg(season) }),
     getTeamProfile: (id: string, season?: number) =>
       read(api.football.teamProfile, { id, ...seasonArg(season) }),
+    getPositionPeers: (season: number, group: string) =>
+      read(api.football.positionPeers, { season, group }),
     getGameProfile: (id: string) => read(api.football.gameProfile, { id }),
     getGamePlays: (input: GamePlaysInput) => read(api.football.gamePlays, input),
     searchPlayers: (input: PlayerSearchInput) =>
