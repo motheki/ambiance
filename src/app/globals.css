@@ -24,6 +24,9 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--primary);
+  --shadow-elevation-1: var(--elevation-1);
+  --shadow-elevation-2: var(--elevation-2);
+  --shadow-elevation-3: var(--elevation-3);
   --radius-sm: 0.5rem;
   --radius-md: 0.625rem;
   --radius-lg: 0.875rem;
@@ -58,9 +61,9 @@
   --muted: #e2d3bd;
   --muted-foreground: #5b5146;
   --accent: #ddc8a9;
-  --destructive: oklch(0.577 0.245 27.325);
+  --destructive: #a8321f;
   --border: #ddd0bd;
-  --input: #8f7a62;
+  --input: #7f6a53;
   --background: #eadfcf;
   --foreground: #29231b;
   --card-foreground: #29231b;
@@ -82,6 +85,21 @@
   --sidebar-accent-foreground: #493b2b;
   --sidebar-border: #ddd0bd;
   --sidebar-ring: #8d643a;
+  /* Depth: cards sit flat or at level 1, sticky bars at 2, overlays at 3. */
+  --shadow-color: 41 35 27;
+  --elevation-1:
+    0 1px 0 rgb(var(--shadow-color) / 0.04), 0 1px 3px -1px rgb(var(--shadow-color) / 0.12);
+  --elevation-2:
+    0 1px 2px rgb(var(--shadow-color) / 0.06), 0 6px 16px -6px rgb(var(--shadow-color) / 0.2);
+  --elevation-3:
+    0 2px 6px -2px rgb(var(--shadow-color) / 0.14),
+    0 24px 48px -12px rgb(var(--shadow-color) / 0.32);
+  --edge-highlight: transparent;
+  /* Opaque enough that muted text keeps 4.5:1 over any blurred content. */
+  --surface-glass: color-mix(in srgb, var(--card) 88%, transparent);
+  --glass-blur: 18px;
+  --header-height: 6rem;
+  --section-bar-height: 2.75rem;
 }
 
 @layer base {
@@ -143,25 +161,83 @@
     --chart-3: #c9a6cd;
     --chart-4: #a2bbd6;
     --chart-5: #eca58c;
+    --shadow-color: 0 0 0;
+    --elevation-1: 0 1px 2px rgb(0 0 0 / 0.3);
+    --elevation-2: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 20px -6px rgb(0 0 0 / 0.5);
+    --elevation-3: 0 2px 6px -2px rgb(0 0 0 / 0.4), 0 24px 56px -12px rgb(0 0 0 / 0.7);
+    /* Dark surfaces read depth from a lit top edge more than from shadow. */
+    --edge-highlight: rgb(255 248 236 / 0.06);
+    --surface-glass: color-mix(in srgb, var(--card) 86%, transparent);
   }
 }
 
-/* Team identity never replaces foreground text tokens. */
+/* Team identity is decoration. Raw team colors only tint backgrounds; anything
+   drawn as text, a border or a chart stroke uses --team-accent, whose lightness
+   is clamped per theme so any club color keeps at least 3:1 (usually 4.5:1). */
 .team-surface {
   --team-color: var(--primary);
   --team-secondary: var(--team-color);
-  --team-chart: color-mix(in srgb, var(--team-color) 55%, var(--foreground));
+  --team-chart: color-mix(in srgb, var(--team-color) 30%, var(--foreground));
+  --team-accent: var(--team-chart);
+}
+@supports (color: oklch(from red l c h)) {
+  .team-surface {
+    --team-accent: oklch(from var(--team-color) min(l, 0.5) min(c, 0.17) h);
+    --team-chart: var(--team-accent);
+  }
+  @media (prefers-color-scheme: dark) {
+    .team-surface {
+      --team-accent: oklch(from var(--team-color) max(l, 0.78) min(c, 0.13) h);
+    }
+  }
 }
 .profile-card {
   background-image: radial-gradient(
     ellipse at 100% 0%,
-    color-mix(in srgb, var(--team-color) 14%, transparent),
+    color-mix(in srgb, var(--team-color) 12%, transparent),
     transparent 65%
   );
-  border-top: 4px solid var(--team-color);
+  border-top: 3px solid var(--team-accent);
 }
 .team-card {
-  border-top: 3px solid var(--team-color);
+  border-top: 3px solid var(--team-accent);
+}
+
+/* Translucent, blurred surfaces for sticky bars, popovers and the palette. */
+.surface-glass {
+  background-color: var(--card);
+  box-shadow:
+    inset 0 1px 0 var(--edge-highlight),
+    var(--elevation-2);
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .surface-glass {
+    background-color: var(--surface-glass);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.4);
+    backdrop-filter: blur(var(--glass-blur)) saturate(1.4);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .surface-glass {
+    background-color: var(--card);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+.elevation-1 {
+  box-shadow:
+    inset 0 1px 0 var(--edge-highlight),
+    var(--elevation-1);
+}
+.elevation-2 {
+  box-shadow:
+    inset 0 1px 0 var(--edge-highlight),
+    var(--elevation-2);
+}
+.elevation-3 {
+  box-shadow:
+    inset 0 1px 0 var(--edge-highlight),
+    var(--elevation-3);
 }
 .brand-dark {
   display: none;
@@ -317,7 +393,7 @@
     border-radius: var(--radius-lg);
     background: var(--card);
     color: var(--foreground);
-    box-shadow: 0 12px 32px #211c1726;
+    box-shadow: var(--elevation-3);
   }
   .filter-select-item {
     display: flex;
