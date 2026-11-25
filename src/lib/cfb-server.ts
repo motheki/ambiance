@@ -257,3 +257,20 @@ async function snapshot() {
 export async function getCfbSnapshot() {
   return missingAs(snapshot(), null);
 }
+
+const RECRUITING_CACHE = { stale: 300, revalidate: 3600, expire: 86400 };
+async function recruiting(year?: number) {
+  "use cache";
+  cacheLife(RECRUITING_CACHE);
+  cacheTag(CFB_TAG, "cfb:recruiting");
+  return requireFootballResult(
+    await read(api.cfb.recruitingClass, year === undefined ? {} : { year }),
+  );
+}
+const requestRecruiting = cache(recruiting);
+/** One recruiting class (the latest stored without `year`); null when absent. */
+export async function getCfbRecruiting(year?: number) {
+  if (year !== undefined && (!Number.isInteger(year) || year < 2000 || year > 2100))
+    throw new NflError("INVALID_REQUEST", 400);
+  return missingAs(requestRecruiting(year), null);
+}

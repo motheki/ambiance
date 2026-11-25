@@ -7,10 +7,15 @@ export function SeasonPicker({
   pathname,
   seasons,
   selected,
+  label = "Season",
+  param = "season",
 }: {
   pathname: string;
   seasons: number[];
   selected?: number;
+  /** For year lists that are not seasons, such as recruiting classes. */
+  label?: string;
+  param?: string;
 }) {
   const router = useRouter();
   const id = useId();
@@ -19,7 +24,7 @@ export function SeasonPicker({
   if (values.length <= 1) {
     return (
       <p className="flex min-h-11 items-center gap-2 text-sm">
-        <span className="text-muted-foreground">Season</span>
+        <span className="text-muted-foreground">{label}</span>
         <span className="font-medium">{values[0] ?? "Unavailable"}</span>
       </p>
     );
@@ -27,14 +32,14 @@ export function SeasonPicker({
   return (
     <FieldGroup className="w-48 max-w-full shrink-0">
       <Field orientation="horizontal">
-        <FieldLabel htmlFor={id}>Season</FieldLabel>
+        <FieldLabel htmlFor={id}>{label}</FieldLabel>
         <FilterSelect
           id={id}
           value={selected ?? ""}
           disabled={pending || !values.length}
           onValueChange={(value) =>
             startTransition(() =>
-              router.push(`${pathname}?season=${value}`, {
+              router.push(`${pathname}?${param}=${value}`, {
                 transitionTypes: ["nav-lateral"],
               }),
             )

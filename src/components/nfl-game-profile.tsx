@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { IntentLink as Link } from "@/components/intent-link";
 import { PageHeader } from "@/components/layout/page-header";
 import { SectionBar } from "@/components/layout/section-bar";
@@ -8,6 +8,7 @@ import { formatCount } from "@/lib/format";
 import { comparePlayers } from "@/components/nfl-order";
 import type { GameProfile, NflTeam } from "@/lib/nfl-types";
 import { NflGamePlays } from "@/components/nfl-game-plays";
+import { INSIGHT_SECTIONS } from "@/components/game-insights-sections";
 import { gameStatus, playerHref, teamHref, teamName } from "@/components/nfl-ui";
 import { Panel } from "@/components/nfl/panel";
 import { SwitchPanel } from "@/components/nfl/switch-panel";
@@ -256,7 +257,14 @@ function ComparisonTable({
   );
 }
 
-export function NflGameProfile({ profile: p }: { profile: GameProfile }) {
+export function NflGameProfile({
+  profile: p,
+  insights,
+}: {
+  profile: GameProfile;
+  /** Win probability and betting panels, streamed separately. */
+  insights?: ReactNode;
+}) {
   const g = p.game;
   const sides: Side[] = [
     {
@@ -376,6 +384,7 @@ export function NflGameProfile({ profile: p }: { profile: GameProfile }) {
         label="Game sections"
         sections={[
           { id: "team-stats", label: "Team stats" },
+          ...(insights ? INSIGHT_SECTIONS : []),
           { id: "player-box-score", label: "Box score" },
           { id: "play-by-play", label: "Plays" },
         ]}
@@ -408,6 +417,7 @@ export function NflGameProfile({ profile: p }: { profile: GameProfile }) {
           </p>
         )}
       </Panel>
+      {insights}
       <SwitchPanel
         id="player-box-score"
         title="Box score"

@@ -5,6 +5,7 @@ import * as c from "./compact";
 import { inertReceipt, maintenance } from "./nflverse/bootstrap_proof";
 import { cfbTables } from "./cfb/schema";
 import { searchTables } from "./search/schema";
+import { insightTables } from "./insights/schema";
 import { leaderMetric } from "./nflverse/leaders";
 import {
   sourceCheckpoint,
@@ -17,6 +18,7 @@ import {
 export default defineSchema({
   ...cfbTables,
   ...searchTables,
+  ...insightTables,
   footballSeasons: defineTable({
     season: v.number(),
     active: v.union(v.id("footballGenerations"), v.null()),
