@@ -40,7 +40,10 @@ async function GameLog({
   const boxes = await Promise.all(games.map((game) => getCfbGame(game.gameId).catch(() => null)));
   const entries: GameLogEntry[] = games.map((game, index) => {
     const box = boxes[index]?.box;
-    const side = box ? (box.home.teamId === teamId ? box.home : box.away) : null;
+    // A box score that lists neither side as this team cannot place the player:
+    // that is "no box", never a false DNP.
+    const side =
+      box?.home.teamId === teamId ? box.home : box?.away.teamId === teamId ? box.away : null;
     return {
       game,
       stats: side?.players.find((player) => player.playerId === playerId)?.stats ?? null,
