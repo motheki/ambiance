@@ -81,6 +81,6 @@ export function parseCfbWeek(
   value: string,
 ): { seasonType: "regular" | "postseason"; week: number } | undefined {
   const match = /^(post-)?(\d{1,2})$/.exec(value);
-  if (!match) return undefined;
+  if (!match || Number(match[2]) > 30) return undefined;
   return { seasonType: match[1] ? "postseason" : "regular", week: Number(match[2]) };
 }
