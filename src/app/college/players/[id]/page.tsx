@@ -44,6 +44,7 @@ async function GameLog({
     return {
       game,
       stats: side?.players.find((player) => player.playerId === playerId)?.stats ?? null,
+      boxScore: side !== null,
     };
   });
   return <CfbGameLog entries={entries} season={season} group={group} name={name} />;

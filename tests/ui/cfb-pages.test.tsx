@@ -169,6 +169,21 @@ test("an overview without a poll or games says so in one line", () => {
   expect(screen.getByText("No games this week")).toBeTruthy();
 });
 
+test("a failed section reads as unavailable, never as an empty week or season", () => {
+  render(
+    <CfbLanding
+      overview={overview}
+      scoreboard={null}
+      leaders={null}
+      unavailable={{ scoreboard: true, leaders: true }}
+    />,
+  );
+  expect(screen.getByText("Games are unavailable right now")).toBeTruthy();
+  expect(screen.getByText("Leaders are unavailable right now")).toBeTruthy();
+  expect(screen.queryByText("No games this week")).toBeNull();
+  expect(screen.queryByText("No statistics recorded yet")).toBeNull();
+});
+
 test("featured order puts ranked games first, then kickoff", () => {
   const tiles = featuredOrder(scoreboard.games).map((game) => game.gameId);
   expect(tiles.indexOf("1001")).toBeLessThan(tiles.indexOf("1005"));
@@ -347,7 +362,7 @@ test("a lineman has no percentile profile or statistics, stated plainly", () => 
   expect(screen.getByText("No career statistics recorded")).toBeTruthy();
 });
 
-test("the game log lists every completed game and marks games without a line", () => {
+test("the game log marks DNP only when the box score exists without the player's line", () => {
   const player = model.players.find((p) => p.playerId === "101")!;
   const schedule = model.teams.find((t) => t.teamId === "1")!.schedule.filter((g) => g.completed);
   render(
@@ -355,6 +370,8 @@ test("the game log lists every completed game and marks games without a line", (
       entries={schedule.map((game, index) => ({
         game,
         stats: index === 0 ? player.stats : null,
+        // The third game's box score is unpublished: unknown, not DNP.
+        boxScore: index !== 2,
       }))}
       season={2025}
       group="QB"
@@ -367,6 +384,10 @@ test("the game log lists every completed game and marks games without a line", (
   expect(rows.length).toBe(schedule.length);
   expect(rows[0].textContent).toContain("400");
   expect(within(rows[1]).getByTitle("Did not play")).toBeTruthy();
+  if (rows[2]) {
+    expect(within(rows[2]).queryByTitle("Did not play")).toBeNull();
+    expect(within(rows[2]).getByTitle("Box score unavailable")).toBeTruthy();
+  }
   expect(screen.getByText(/2025 · 1 played/)).toBeTruthy();
 });
 
