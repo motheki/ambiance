@@ -30,7 +30,7 @@ export function MetricList({
       {metrics.map((metric, index) => (
         <div
           key={`${metric.category}-${metric.key}-${index}`}
-          className="flex min-h-9 items-center justify-between gap-3 border-b border-border text-sm"
+          className="flex min-h-9 items-center justify-between gap-3 border-b dotted-edge text-sm"
         >
           <dt className="min-w-0 text-muted-foreground">{metricLabel(metric)}</dt>
           <dd className="font-medium tabular-nums">{metricText(metric)}</dd>

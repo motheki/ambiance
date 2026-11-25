@@ -1,12 +1,12 @@
 import type { Metadata, Viewport } from "next";
-import { Geist } from "next/font/google";
+import { Geist_Mono } from "next/font/google";
 import { UiAgent } from "@/components/ui-agent";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { RouteTransition } from "@/components/page-transition";
 import { cn } from "@/lib/utils";
 import "./globals.css";
-const geist = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
+const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" });
 export const metadata: Metadata = {
   title: { default: "Ambiance · NFL and college football statistics", template: "%s · Ambiance" },
   description:
@@ -22,7 +22,7 @@ export const viewport: Viewport = {
 };
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={cn("font-sans", geist.variable)}>
+    <html lang="en" className={cn("font-sans", geistMono.variable)}>
       <body className="flex min-h-dvh flex-col font-sans">
         <UiAgent />
         <SiteHeader />

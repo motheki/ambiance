@@ -61,7 +61,7 @@ async function Results({ searchParams }: Props) {
               }
             >
               {rows.length ? (
-                <ul className="flex flex-col divide-y divide-border rounded-lg border border-border bg-card">
+                <ul className="flex flex-col divide-y divide-border rounded-lg dotted-card bg-card">
                   {rows.map((s) => (
                     <li key={`${s.kind}:${s.id}`}>
                       <Link

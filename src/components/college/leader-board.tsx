@@ -34,7 +34,7 @@ export function CfbLeaderBoard({
     <section
       aria-label={`${category.label} leaders`}
       data-slot="card"
-      className="flex min-w-0 flex-col gap-1 rounded-xl bg-card px-3 pt-2.5 pb-1 shadow-elevation-1 ring-1 ring-foreground/10"
+      className="flex min-w-0 flex-col gap-1 rounded-xl bg-card px-3 pt-2.5 pb-1 dotted-card"
     >
       <div className="flex min-h-7 items-center justify-between gap-2">
         <Heading className="text-sm font-semibold">{category.label}</Heading>

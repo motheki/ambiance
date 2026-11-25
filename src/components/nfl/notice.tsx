@@ -16,7 +16,7 @@ export function Notice({
   return (
     <p
       role="note"
-      className="inline-flex w-fit max-w-full items-center gap-1.5 rounded-md border border-border bg-card/60 py-0.5 pr-1 pl-2 text-xs text-muted-foreground"
+      className="inline-flex w-fit max-w-full items-center gap-1.5 rounded-md border dotted-edge bg-card/60 py-0.5 pr-1 pl-2 text-xs text-muted-foreground"
     >
       <CircleAlert aria-hidden="true" className="size-3.5 shrink-0" />
       <span className="min-w-0">{children}</span>

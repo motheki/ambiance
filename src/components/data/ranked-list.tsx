@@ -51,7 +51,7 @@ export function RankedList({
           </>
         );
         return (
-          <li key={row.key} className="border-b border-border last:border-0">
+          <li key={row.key} className="border-b dotted-edge last:border-0">
             {row.href ? (
               <Link
                 href={row.href}

@@ -60,7 +60,7 @@ export function ConferenceGrid({
             id={compact ? undefined : id}
             aria-labelledby={`${id}-title`}
             data-slot="card"
-            className="page-section flex min-w-0 flex-col gap-1 rounded-xl bg-card px-3 pt-2.5 pb-1 shadow-elevation-1 ring-1 ring-foreground/10"
+            className="page-section flex min-w-0 flex-col gap-1 rounded-xl bg-card px-3 pt-2.5 pb-1 dotted-card"
           >
             <Heading id={`${id}-title`} className="flex items-baseline justify-between gap-2">
               <span className="text-sm font-semibold">{conference.name}</span>

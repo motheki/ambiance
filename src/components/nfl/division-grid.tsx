@@ -47,7 +47,7 @@ export function DivisionGrid({
           key={table.division}
           aria-labelledby={`division-${table.division.replace(/\W+/g, "-")}`}
           data-slot="card"
-          className="flex min-w-0 flex-col gap-1 rounded-xl bg-card px-3 pt-2.5 pb-1 shadow-elevation-1 ring-1 ring-foreground/10"
+          className="flex min-w-0 flex-col gap-1 rounded-xl bg-card px-3 pt-2.5 pb-1 dotted-card"
         >
           <Heading
             id={`division-${table.division.replace(/\W+/g, "-")}`}
