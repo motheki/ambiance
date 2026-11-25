@@ -7,6 +7,7 @@ import { runRefresh } from "./refresh_runner";
 import { nflSeason, DEFAULT_PLAYERS } from "../../__tests__/fixtures/nfl-season";
 import { ranked, storedLeaderMetrics } from "./leaders";
 import { packJson } from "../pack";
+import { MAX_SEASONS } from "../native";
 import { answer } from "../questions";
 
 const modules = import.meta.glob([
@@ -52,6 +53,46 @@ test("ranks are competition ranks", () => {
   });
   expect(ranked([row(9), row(7), row(7), row(5)], 4).map((r) => r.rank)).toEqual([1, 2, 2, 4]);
   expect(ranked([row(9), row(7), row(7)], 2)).toHaveLength(2);
+});
+
+describe("season catalog", () => {
+  const listed = (t: Test) =>
+    t.run(async (ctx) => (await ctx.db.query("footballCatalog").first())?.seasons ?? null);
+
+  test("lists seasons newest first whatever order they were published in", async () => {
+    const t = makeTest();
+    // The newer season first, then an older one, then the newer one again.
+    const newer = await publish(t, 2025);
+    const older = await publish(t, 2024);
+    expect(await listed(t)).toEqual([
+      { season: 2025, active: newer },
+      { season: 2024, active: older },
+    ]);
+    expect(await t.query(api.football.seasons, {})).toEqual([2025, 2024]);
+    const again = await publish(t, 2025, PLAYERS.slice(0, 2));
+    expect(again).not.toBe(newer);
+    expect(await listed(t)).toEqual([
+      { season: 2025, active: again },
+      { season: 2024, active: older },
+    ]);
+    // Read through the catalog, an omitted season is the newest one.
+    expect((await t.query(api.football.leaders, {}))?.season).toBe(2025);
+  });
+
+  test("a catalog listing more seasons than supported is refused, not truncated", async () => {
+    const t = makeTest();
+    const generation = await publish(t, 2025);
+    await t.run(async (ctx) => {
+      const catalog = (await ctx.db.query("footballCatalog").first())!;
+      await ctx.db.patch("footballCatalog", catalog._id, {
+        seasons: Array.from({ length: MAX_SEASONS + 1 }, (_, i) => ({
+          season: 2025 - i,
+          active: generation,
+        })),
+      });
+    });
+    await expect(t.query(api.football.seasons, {})).rejects.toThrow("SEASON_LIMIT");
+  });
 });
 
 describe("NFL leaders", () => {
