@@ -12,6 +12,7 @@ import {
 } from "@/components/cfb-shared";
 import { isCfbId } from "@/components/cfb-ui";
 import { getCfbGame, getCfbPlayer, getCfbTeam } from "@/lib/cfb-server";
+import { teamChartColor } from "@/lib/football/team-colors";
 
 export const metadata = { title: "College player profile" };
 type Props = CfbPageProps & { params: Promise<{ id: string }> };
@@ -69,6 +70,7 @@ async function Content({ params, searchParams }: Props) {
     <div data-testid="cfb-player-content">
       <CfbPlayerProfile
         profile={profile}
+        chart={await teamChartColor("cfb", player.teamId)}
         gameLog={
           profile.team ? (
             <Suspense fallback={<CfbGameLogSkeleton />}>

@@ -211,21 +211,28 @@
     }
   }
 }
-/* Two clubs side by side (head to head) get the same clamping per side. */
-.team-pair {
-  --away-chart: color-mix(in srgb, var(--away-color) 30%, var(--foreground));
-  --home-chart: color-mix(in srgb, var(--home-color) 30%, var(--foreground));
+/* A club with a known brand gets its real colors instead of the clamp: one
+   picked for each theme (3:1 on the card), set inline as --team-light/-dark. */
+.team-brand {
+  --team-chart: var(--team-light);
+  --team-accent: var(--team-light);
 }
-@supports (color: oklch(from red l c h)) {
-  .team-pair {
-    --away-chart: oklch(from var(--away-color) min(l, 0.5) min(c, 0.17) h);
-    --home-chart: oklch(from var(--home-color) min(l, 0.5) min(c, 0.17) h);
+@media (prefers-color-scheme: dark) {
+  .team-brand {
+    --team-chart: var(--team-dark);
+    --team-accent: var(--team-dark);
   }
-  @media (prefers-color-scheme: dark) {
-    .team-pair {
-      --away-chart: oklch(from var(--away-color) max(l, 0.78) min(c, 0.13) h);
-      --home-chart: oklch(from var(--home-color) max(l, 0.78) min(c, 0.13) h);
-    }
+}
+/* Two clubs on one chart (a game). Their colors are picked together so they
+   stay apart even when the primaries match; unknown clubs keep the neutral pair. */
+.team-pair {
+  --away-chart: var(--away-light, var(--chart-4));
+  --home-chart: var(--home-light, var(--chart-1));
+}
+@media (prefers-color-scheme: dark) {
+  .team-pair {
+    --away-chart: var(--away-dark, var(--chart-4));
+    --home-chart: var(--home-dark, var(--chart-1));
   }
 }
 .profile-card {

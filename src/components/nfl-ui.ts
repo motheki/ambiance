@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import type { NflGame, NflTeam } from "@/lib/nfl-types";
+import type { MatchupColors, ThemeColor } from "@/lib/football/team-colors";
 import { isFootballId } from "@/lib/football/ids";
 import { formatNumber } from "@/lib/format";
 import { safeImageUrl } from "@/components/data/image-url";
@@ -60,12 +61,39 @@ export function hexColor(value?: string | null): string | undefined {
   const hex = value.replace(/^#/, "");
   return /^[a-f\d]{6}$/i.test(hex) ? `#${hex.toUpperCase()}` : undefined;
 }
-export function teamStyle(team?: NflTeam | null): CSSProperties {
+/** The per-theme chart color picked for a club, for a `.team-brand` surface. */
+export function chartStyle(chart?: ThemeColor | null): CSSProperties {
+  const light = hexColor(chart?.light);
+  const dark = hexColor(chart?.dark);
+  return light && dark ? ({ "--team-light": light, "--team-dark": dark } as CSSProperties) : {};
+}
+export function teamStyle(team?: NflTeam | null, chart?: ThemeColor | null): CSSProperties {
   const color = hexColor(team?.color);
-  return color
+  return {
+    ...(color && {
+      "--team-color": color,
+      "--team-secondary": hexColor(team?.alternateColor) ?? color,
+    }),
+    ...chartStyle(chart),
+  } as CSSProperties;
+}
+/** Both clubs' chart colors for a `.team-pair`; without them it stays neutral. */
+export function matchupStyle(colors?: MatchupColors | null): CSSProperties {
+  const sides = colors
+    ? [
+        hexColor(colors.home.light),
+        hexColor(colors.home.dark),
+        hexColor(colors.away.light),
+        hexColor(colors.away.dark),
+      ]
+    : [];
+  const [homeLight, homeDark, awayLight, awayDark] = sides;
+  return homeLight && homeDark && awayLight && awayDark
     ? ({
-        "--team-color": color,
-        "--team-secondary": hexColor(team?.alternateColor) ?? color,
+        "--home-light": homeLight,
+        "--home-dark": homeDark,
+        "--away-light": awayLight,
+        "--away-dark": awayDark,
       } as CSSProperties)
     : {};
 }

@@ -38,6 +38,9 @@ import {
   cfbTeamStyle,
   recordOrDash,
 } from "@/components/cfb-ui";
+import type { ThemeColor } from "@/lib/football/team-colors";
+import { cn } from "@/lib/utils";
+
 import { CfbTeamMark } from "@/components/college/team-mark";
 import { CfbWeekLabel, SiteMark } from "@/components/college/game-bits";
 import { BOARD_GRID, CfbLeaderBoard } from "@/components/college/leader-board";
@@ -327,10 +330,13 @@ function Roster({
 export function CfbTeamProfile({
   profile,
   recruiting,
+  chart,
 }: {
   profile: CfbTeamProfile;
   /** The team's recruiting class panel, when one is published. */
   recruiting?: ReactNode;
+  /** The club's chart color per theme; the clamped team color without it. */
+  chart?: ThemeColor | null;
 }) {
   const { team, season } = profile;
   const fbs = team.subdivision === "fbs";
@@ -374,7 +380,10 @@ export function CfbTeamProfile({
     ...(history.length ? [{ id: "history", label: "History" }] : []),
   ];
   return (
-    <div className="team-surface flex flex-col gap-4" style={cfbTeamStyle(team)}>
+    <div
+      className={cn("team-surface flex flex-col gap-4", chart && "team-brand")}
+      style={cfbTeamStyle(team, chart)}
+    >
       <PageHeader
         breadcrumbs={[...sectionCrumbs("college", "teams", season), { label: team.name }]}
         title={team.name}

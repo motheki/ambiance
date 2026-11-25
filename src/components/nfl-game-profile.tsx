@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { IntentLink as Link } from "@/components/intent-link";
 import { PageHeader } from "@/components/layout/page-header";
 import { SectionBar } from "@/components/layout/section-bar";
@@ -9,7 +9,8 @@ import { comparePlayers } from "@/components/nfl-order";
 import type { GameProfile, NflTeam } from "@/lib/nfl-types";
 import { NflGamePlays } from "@/components/nfl-game-plays";
 import { INSIGHT_SECTIONS } from "@/components/game-insights-sections";
-import { gameStatus, playerHref, teamHref, teamName } from "@/components/nfl-ui";
+import { gameStatus, matchupStyle, playerHref, teamHref, teamName } from "@/components/nfl-ui";
+import type { MatchupColors } from "@/lib/football/team-colors";
 import { Panel } from "@/components/nfl/panel";
 import { SwitchPanel } from "@/components/nfl/switch-panel";
 import { GroupedStatTable } from "@/components/nfl/stat-table";
@@ -260,8 +261,11 @@ function ComparisonTable({
 export function NflGameProfile({
   profile: p,
   insights,
+  colors,
 }: {
   profile: GameProfile;
+  /** Chart colors for the two clubs; the neutral pair without them. */
+  colors?: MatchupColors | null;
   /** Win probability and betting panels, streamed separately. */
   insights?: ReactNode;
 }) {
@@ -306,12 +310,8 @@ export function NflGameProfile({
   const unassigned = playerStats.filter(
     ({ player }) => !sides.some(({ id }) => id === player.team),
   );
-  const pairStyle = {
-    "--away-chart": "var(--chart-4)",
-    "--home-chart": "var(--chart-1)",
-  } as CSSProperties;
   return (
-    <div className="flex flex-col gap-4">
+    <div className="team-pair flex flex-col gap-4" style={matchupStyle(colors)}>
       <PageHeader
         breadcrumbs={[
           ...sectionCrumbs("nfl", "games", g.season),
@@ -396,7 +396,7 @@ export function NflGameProfile({
         infoLabel="About team stats"
       >
         {comparison.length ? (
-          <div style={pairStyle} className="grid gap-x-8 lg:grid-cols-2">
+          <div className="grid gap-x-8 lg:grid-cols-2">
             {[
               comparison.slice(0, Math.ceil(comparison.length / 2)),
               comparison.slice(Math.ceil(comparison.length / 2)),
