@@ -8,6 +8,12 @@
  * @module
  */
 
+import type * as cfb from "../cfb.js";
+import type * as cfb_acquire from "../cfb/acquire.js";
+import type * as cfb_ingest from "../cfb/ingest.js";
+import type * as cfb_model from "../cfb/model.js";
+import type * as cfb_publish from "../cfb/publish.js";
+import type * as cfb_store from "../cfb/store.js";
 import type * as compact from "../compact.js";
 import type * as content_codec from "../content_codec.js";
 import type * as content_encoding from "../content_encoding.js";
@@ -30,11 +36,24 @@ import type * as nflverse_storage from "../nflverse/storage.js";
 import type * as player_bloom from "../player_bloom.js";
 import type * as questions from "../questions.js";
 import type * as read from "../read.js";
+import type * as sdv_client from "../sdv/client.js";
+import type * as sdv_espn from "../sdv/espn.js";
+import type * as sdv_espn_rows from "../sdv/espn_rows.js";
 import type * as validators from "../validators.js";
 
-import type { ApiFromModules, FilterApi, FunctionReference } from "convex/server";
+import type {
+  ApiFromModules,
+  FilterApi,
+  FunctionReference,
+} from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  cfb: typeof cfb;
+  "cfb/acquire": typeof cfb_acquire;
+  "cfb/ingest": typeof cfb_ingest;
+  "cfb/model": typeof cfb_model;
+  "cfb/publish": typeof cfb_publish;
+  "cfb/store": typeof cfb_store;
   compact: typeof compact;
   content_codec: typeof content_codec;
   content_encoding: typeof content_encoding;
@@ -57,6 +76,9 @@ declare const fullApi: ApiFromModules<{
   player_bloom: typeof player_bloom;
   questions: typeof questions;
   read: typeof read;
+  "sdv/client": typeof sdv_client;
+  "sdv/espn": typeof sdv_espn;
+  "sdv/espn_rows": typeof sdv_espn_rows;
   validators: typeof validators;
 }>;
 
@@ -68,7 +90,10 @@ declare const fullApi: ApiFromModules<{
  * const myFunctionReference = api.myModule.myFunction;
  * ```
  */
-export declare const api: FilterApi<typeof fullApi, FunctionReference<any, "public">>;
+export declare const api: FilterApi<
+  typeof fullApi,
+  FunctionReference<any, "public">
+>;
 
 /**
  * A utility for referencing Convex functions in your app's internal API.
@@ -78,6 +103,9 @@ export declare const api: FilterApi<typeof fullApi, FunctionReference<any, "publ
  * const myFunctionReference = internal.myModule.myFunction;
  * ```
  */
-export declare const internal: FilterApi<typeof fullApi, FunctionReference<any, "internal">>;
+export declare const internal: FilterApi<
+  typeof fullApi,
+  FunctionReference<any, "internal">
+>;
 
 export declare const components: {};

@@ -37,6 +37,16 @@ const nextConfig: NextConfig = {
         hostname: "a.espncdn.com",
         pathname: "/i/headshots/nfl/**",
       },
+      {
+        protocol: "https",
+        hostname: "a.espncdn.com",
+        pathname: "/i/teamlogos/ncaa/**",
+      },
+      {
+        protocol: "https",
+        hostname: "a.espncdn.com",
+        pathname: "/i/headshots/college-football/**",
+      },
     ],
     minimumCacheTTL: 86400,
   },

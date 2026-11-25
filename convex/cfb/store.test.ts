@@ -1,0 +1,426 @@
+/// <reference types="vite/client" />
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { convexTest } from "convex-test";
+import schema from "../schema";
+import { api, internal } from "../_generated/api";
+import { cfbFixture, rankingsPage, schedule } from "../../__tests__/fixtures/cfb-season";
+import { aggregatePlayerBox, modelPoll, modelSeason, type SeasonModel } from "./model";
+import { measure, publishModel, PLAYER_BATCH, TEAM_BATCH } from "./publish";
+import { LEASE_MS } from "./store";
+
+const modules = import.meta.glob([
+  "/convex/**/*.ts",
+  "/convex/_generated/*.js",
+  "!/convex/**/*.test.ts",
+  // Node-only acquisition: never loaded by these tests.
+  "!/convex/cfb/acquire.ts",
+  "!/convex/cfb/ingest.ts",
+]);
+const makeTest = () => convexTest(schema, modules);
+type Test = ReturnType<typeof makeTest>;
+type Ctx = Parameters<typeof publishModel>[0];
+type Mutate = (reference: unknown, args: { docs?: unknown[] }) => Promise<unknown>;
+const mutate = (t: Test) => t.mutation as unknown as Mutate;
+/** An action context backed by the test deployment, optionally intercepted. */
+const ctx = (t: Test, intercept?: (run: Mutate) => Mutate): Ctx => ({
+  runMutation: (intercept ? intercept(mutate(t)) : mutate(t)) as unknown as Ctx["runMutation"],
+});
+const season = (overrides: Parameters<typeof cfbFixture>[0] = {}) =>
+  modelSeason(cfbFixture({ poll: modelPoll(rankingsPage), ...overrides }));
+/** The same season after one more result: Gamma beats Beta. */
+const updated = () =>
+  season({
+    schedule: schedule.map((row) =>
+      row.game_id === "1009" ? { ...row, completed: true, home_points: 31, away_points: 3 } : row,
+    ),
+  });
+const tables = ["cfbTeams", "cfbPlayers", "cfbOverviews", "cfbLeaders", "cfbGenerations"] as const;
+const counts = (t: Test) =>
+  t.run(async (db) =>
+    Object.fromEntries(
+      await Promise.all(
+        tables.map(async (table) => [table, (await db.db.query(table).collect()).length] as const),
+      ),
+    ),
+  );
+const drain = async (t: Test) => {
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+};
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-01-20T12:00:00Z"));
+});
+afterEach(() => vi.useRealTimers());
+
+describe("publication", () => {
+  test("a dry run measures the season and writes nothing", async () => {
+    const t = makeTest();
+    const model = season();
+    const plan = await publishModel(ctx(t), model, true);
+    expect(plan).toMatchObject({
+      outcome: "planned",
+      generation: null,
+      teams: 6,
+      players: model.players.length,
+      documents: 6 + model.players.length + 2,
+      poll: "AP Top 25 · Final Rankings",
+      fbsGames: 7,
+    });
+    expect(plan.bytes).toBeGreaterThan(1000);
+    expect(plan.fingerprint).toMatch(/^[a-f0-9]{64}$/);
+    expect(await counts(t)).toEqual({
+      cfbTeams: 0,
+      cfbPlayers: 0,
+      cfbOverviews: 0,
+      cfbLeaders: 0,
+      cfbGenerations: 0,
+    });
+    expect(await t.query(api.cfb.seasons, {})).toEqual([]);
+  });
+
+  test("the fingerprint tracks modeled content, not the run", async () => {
+    expect((await measure(season())).fingerprint).toBe((await measure(season())).fingerprint);
+    expect((await measure(updated())).fingerprint).not.toBe((await measure(season())).fingerprint);
+  });
+
+  test("an unchanged refresh is a no-op that only records the check", async () => {
+    const t = makeTest();
+    const first = await publishModel(ctx(t), season(), false);
+    expect(first.outcome).toBe("published");
+    const before = await counts(t);
+    const published = (await t.query(api.cfb.overview, {}))!.retrievedAt;
+    vi.setSystemTime(new Date("2026-01-21T12:00:00Z"));
+    const second = await publishModel(ctx(t), season(), false);
+    expect(second).toMatchObject({
+      outcome: "noop",
+      generation: first.generation,
+    });
+    expect(await counts(t)).toEqual(before);
+    // The check time moves forward a day; the data did not change.
+    const checked = (await t.query(api.cfb.overview, {}))!.retrievedAt;
+    expect(Math.abs(checked - (published + 86_400_000))).toBeLessThan(1000);
+  });
+
+  test("a changed season flips to the new generation and the old one is deleted", async () => {
+    const t = makeTest();
+    const first = await publishModel(ctx(t), season(), false);
+    const model = updated();
+    const second = await publishModel(ctx(t), model, false);
+    expect(second.outcome).toBe("published");
+    expect(second.generation).not.toBe(first.generation);
+    // Readers see the new season immediately, before cleanup has run.
+    const gamma = await t.query(api.cfb.team, { id: "3" });
+    expect(gamma!.team.overall).toEqual({ wins: 1, losses: 2, ties: 0 });
+    expect((await counts(t)).cfbGenerations).toBe(2);
+    await drain(t);
+    expect(await counts(t)).toEqual({
+      cfbTeams: 6,
+      cfbPlayers: model.players.length,
+      cfbOverviews: 1,
+      cfbLeaders: 1,
+      cfbGenerations: 1,
+    });
+    const status = await t.query(internal.cfb.store.status, { season: 2025 });
+    expect(status.active).toMatchObject({
+      generation: second.generation,
+      state: "active",
+      teams: 6,
+    });
+    expect(status.writing).toEqual([]);
+  });
+
+  test("a refresh that fails mid-write never becomes visible and is cleaned up", async () => {
+    const t = makeTest();
+    await publishModel(ctx(t), season(), false);
+    const before = await t.query(api.cfb.team, { id: "3" });
+    let calls = 0;
+    const failing = ctx(t, (run) => async (reference, args) => {
+      // begin, one team batch, then the player batch fails.
+      if (++calls === 3) {
+        // The half-written generation exists, yet readers still see the old season.
+        expect((await counts(t)).cfbTeams).toBe(12);
+        expect(await t.query(api.cfb.team, { id: "3" })).toEqual(before);
+        throw new Error("write failed");
+      }
+      return run(reference, args);
+    });
+    await expect(publishModel(failing, updated(), false)).rejects.toThrow("write failed");
+    expect(await t.query(api.cfb.team, { id: "3" })).toEqual(before);
+    await drain(t);
+    const after = await counts(t);
+    expect(after).toMatchObject({
+      cfbTeams: 6,
+      cfbGenerations: 1,
+      cfbOverviews: 1,
+    });
+    // The season can be refreshed again straight away.
+    expect((await publishModel(ctx(t), updated(), false)).outcome).toBe("published");
+  });
+
+  test("publish refuses a generation whose batches did not all arrive", async () => {
+    const t = makeTest();
+    const model = season();
+    const started = await t.mutation(internal.cfb.store.begin, {
+      season: 2025,
+      fingerprint: "f",
+      expected: { teams: model.teams.length, players: model.players.length },
+    });
+    if (started.outcome !== "started") throw new Error("expected a new generation");
+    await t.mutation(internal.cfb.store.writeTeams, {
+      generation: started.generation,
+      docs: model.teams,
+      bytes: 1,
+    });
+    await expect(
+      t.mutation(internal.cfb.store.publish, {
+        generation: started.generation,
+        overview: model.overview,
+        leaders: model.leaders,
+        bytes: 1,
+      }),
+    ).rejects.toThrow("CFB_GENERATION_INCOMPLETE");
+    expect(await t.query(api.cfb.seasons, {})).toEqual([]);
+  });
+
+  test("a live writer holds the season; an expired one is abandoned and swept", async () => {
+    const t = makeTest();
+    const expected = { teams: 1, players: 0 };
+    const first = await t.mutation(internal.cfb.store.begin, {
+      season: 2025,
+      fingerprint: "a",
+      expected,
+    });
+    expect(first.outcome).toBe("started");
+    expect(
+      await t.mutation(internal.cfb.store.begin, {
+        season: 2025,
+        fingerprint: "b",
+        expected,
+      }),
+    ).toEqual({
+      outcome: "busy",
+    });
+    await expect(publishModel(ctx(t), season(), false)).rejects.toThrow("CFB_REFRESH_IN_PROGRESS");
+    // Another season is independent.
+    expect(
+      (
+        await t.mutation(internal.cfb.store.begin, {
+          season: 2024,
+          fingerprint: "a",
+          expected,
+        })
+      ).outcome,
+    ).toBe("started");
+    vi.advanceTimersByTime(LEASE_MS + 1);
+    expect((await publishModel(ctx(t), season(), false)).outcome).toBe("published");
+    await drain(t);
+    const status = await t.query(internal.cfb.store.status, { season: 2025 });
+    expect(status.writing).toEqual([]);
+    // A writer that lost its lease can no longer write or publish.
+    if (first.outcome !== "started") throw new Error("expected a new generation");
+    await expect(
+      t.mutation(internal.cfb.store.writePlayers, {
+        generation: first.generation,
+        docs: [],
+        bytes: 0,
+      }),
+    ).rejects.toThrow("CFB_GENERATION_NOT_WRITABLE");
+  });
+
+  test("cleanup never deletes a published or in-flight generation", async () => {
+    const t = makeTest();
+    const result = await publishModel(ctx(t), season(), false);
+    const before = await counts(t);
+    await t.mutation(internal.cfb.store.cleanup, {
+      generation: result.generation as never,
+    });
+    expect(await counts(t)).toEqual(before);
+  });
+
+  test("large seasons are written in bounded batches and swept in bounded pages", async () => {
+    const t = makeTest();
+    const model = season();
+    const clone = (count: number): SeasonModel => ({
+      ...model,
+      teams: Array.from({ length: TEAM_BATCH * 2 + 3 }, (_, i) => ({
+        ...model.teams[0],
+        teamId: String(1000 + i),
+      })),
+      players: Array.from({ length: count }, (_, i) => ({
+        ...model.players[0],
+        playerId: String(5000 + i),
+      })),
+    });
+    const sizes: number[] = [];
+    const recording = ctx(t, (run) => (reference, args) => {
+      if (args.docs) sizes.push(args.docs.length);
+      return run(reference, args);
+    });
+    await publishModel(recording, clone(PLAYER_BATCH * 2 + 5), false);
+    expect(sizes).toEqual([TEAM_BATCH, TEAM_BATCH, 3, PLAYER_BATCH, PLAYER_BATCH, 5]);
+    await publishModel(ctx(t), clone(7), false);
+    await drain(t);
+    expect(await counts(t)).toMatchObject({
+      cfbTeams: TEAM_BATCH * 2 + 3,
+      cfbPlayers: 7,
+      cfbGenerations: 1,
+    });
+  });
+
+  test("a season with results but no box scores is rejected as a failed download", async () => {
+    const t = makeTest();
+    await expect(
+      publishModel(ctx(t), season({ playerBox: aggregatePlayerBox({}) }), false),
+    ).rejects.toThrow("CFB_BOX_SCORES_UNAVAILABLE");
+    expect(await counts(t)).toMatchObject({ cfbGenerations: 0 });
+  });
+
+  test("the daily job's guard is false until a season has been published", async () => {
+    const t = makeTest();
+    expect(await t.query(internal.cfb.store.tracked, {})).toBe(false);
+    await publishModel(ctx(t), season(), false);
+    expect(await t.query(internal.cfb.store.tracked, {})).toBe(true);
+  });
+});
+
+describe("public queries", () => {
+  const setup = async () => {
+    const t = makeTest();
+    await publishModel(ctx(t), { ...season(), season: 2024 }, false);
+    await publishModel(ctx(t), updated(), false);
+    await drain(t);
+    return t;
+  };
+
+  test("seasons are listed newest first and default to the latest", async () => {
+    const t = await setup();
+    expect(await t.query(api.cfb.seasons, {})).toEqual([2025, 2024]);
+    const latest = (await t.query(api.cfb.overview, {}))!;
+    expect(latest).toMatchObject({ season: 2025, seasons: [2025, 2024] });
+    expect(Math.abs(latest.retrievedAt - Date.parse("2026-01-20T12:00:00Z"))).toBeLessThan(1000);
+    expect((await t.query(api.cfb.overview, { season: 2024 }))!.season).toBe(2024);
+    expect(await t.query(api.cfb.overview, { season: 2019 })).toBeNull();
+    expect(await t.query(api.cfb.leaders, { season: 2019 })).toBeNull();
+  });
+
+  test("overview carries the poll and standings, FBS apart from FCS", async () => {
+    const t = await setup();
+    const overview = (await t.query(api.cfb.overview, { season: 2025 }))!;
+    expect(overview.poll).toMatchObject({ name: "AP Top 25", final: true });
+    expect(overview.poll!.ranks[0]).toMatchObject({
+      rank: 1,
+      teamId: "1",
+      record: "5-0",
+    });
+    expect(overview.fbs[0]).toMatchObject({ name: "Big Test" });
+    expect(overview.fbs[0].teams.map((team) => team.name)).toEqual(["Alpha", "Gamma", "Beta"]);
+    expect(overview.fcs.map((c) => c.name)).toEqual(["Small Conf"]);
+    expect(overview).not.toHaveProperty("generation");
+    expect(overview).not.toHaveProperty("_id");
+  });
+
+  test("leaders return ranked categories for the season", async () => {
+    const t = await setup();
+    const leaders = (await t.query(api.cfb.leaders, {}))!;
+    expect(leaders.season).toBe(2025);
+    expect(leaders.categories.find((c) => c.key === "rushYds")!.rows[0]).toMatchObject({
+      name: "Bob Runner",
+      value: 180,
+    });
+  });
+
+  test("team profile: record, schedule, roster and season history", async () => {
+    const t = await setup();
+    const profile = (await t.query(api.cfb.team, { id: "1" }))!;
+    expect(profile).toMatchObject({ season: 2025, seasons: [2025, 2024] });
+    expect(profile.team).toMatchObject({
+      name: "Alpha",
+      overall: { wins: 5, losses: 0, ties: 0 },
+    });
+    expect(profile.team.schedule).toHaveLength(5);
+    expect(profile.roster.find((p) => p.playerId === "101")).toMatchObject({
+      name: "Ann Passer",
+      position: "QB",
+      games: 2,
+      stats: { passing: { yds: 400 } },
+    });
+    expect(profile.roster.find((p) => p.playerId === "106")).toMatchObject({
+      games: 0,
+      stats: {},
+    });
+    expect(profile.history.map((h) => [h.season, h.overall.wins, h.conference])).toEqual([
+      [2025, 5, "Big Test"],
+      [2024, 5, "Big Test"],
+    ]);
+    // Gamma's record differs between the seasons.
+    const gamma = (await t.query(api.cfb.team, { id: "3", season: 2024 }))!;
+    expect(gamma.team.overall.wins).toBe(0);
+    expect(gamma.history.map((h) => h.overall.wins)).toEqual([1, 0]);
+  });
+
+  test("player profile: season statistics, percentiles, team and career", async () => {
+    const t = await setup();
+    const profile = (await t.query(api.cfb.player, { id: "101" }))!;
+    expect(profile).toMatchObject({ season: 2025, seasons: [2025, 2024] });
+    expect(profile.player).toMatchObject({
+      name: "Ann Passer",
+      group: "QB",
+      peers: 13,
+    });
+    expect(profile.player.spider.find((a) => a.key === "passYdsG")).toMatchObject({ value: 200 });
+    expect(profile.team).toMatchObject({
+      teamId: "1",
+      name: "Alpha",
+      conference: "Big Test",
+      subdivision: "fbs",
+    });
+    expect(profile.career.map((c) => [c.season, c.team, c.stats.passing?.yds])).toEqual([
+      [2025, "Alpha", 400],
+      [2024, "Alpha", 400],
+    ]);
+  });
+
+  test("unknown, malformed and out-of-season identifiers return null", async () => {
+    const t = await setup();
+    for (const id of ["999999", "abc", "", "1; drop", "1".repeat(13)]) {
+      expect(await t.query(api.cfb.team, { id })).toBeNull();
+      expect(await t.query(api.cfb.player, { id })).toBeNull();
+    }
+    expect(await t.query(api.cfb.team, { id: "1", season: 2019 })).toBeNull();
+    expect(await t.query(api.cfb.player, { id: "101", season: 2019 })).toBeNull();
+    // FCS players are not imported, so there is no profile to return.
+    expect(await t.query(api.cfb.player, { id: "501" })).toBeNull();
+  });
+
+  test("search finds players and teams by name within the season", async () => {
+    const t = await setup();
+    const found = (await t.query(api.cfb.search, { query: "passer" }))!;
+    expect(found.players).toEqual([
+      {
+        playerId: "101",
+        name: "Ann Passer",
+        teamId: "1",
+        team: "Alpha",
+        position: "QB",
+        headshot: expect.stringContaining("/101.png"),
+      },
+    ]);
+    const teams = (await t.query(api.cfb.search, {
+      query: "Alpha",
+      season: 2024,
+    }))!;
+    expect(teams.season).toBe(2024);
+    expect(teams.teams).toEqual([
+      {
+        teamId: "1",
+        name: "Alpha",
+        logo: expect.any(String),
+        conference: "Big Test",
+        subdivision: "fbs",
+      },
+    ]);
+    expect((await t.query(api.cfb.search, { query: "a" }))!.players).toEqual([]);
+    expect(await t.query(api.cfb.search, { query: "passer", season: 2019 })).toBeNull();
+  });
+});
