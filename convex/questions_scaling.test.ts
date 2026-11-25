@@ -366,14 +366,15 @@ test("107 compressed seasons: career resolution avoids first-name fanout without
     id: "NE",
     season: 2016,
   });
-  // Before 1999 the source-season franchise IDs must NOT merge into modern NE.
-  expect(team?.seasons).toEqual(Array.from({ length: 28 }, (_, i) => 2026 - i));
+  // From the 1970 merger the season-aware crosswalk joins the franchise's
+  // seasons; before it, source-season IDs must NOT merge into modern NE.
+  expect(team?.seasons).toEqual(Array.from({ length: 57 }, (_, i) => 2026 - i));
   expect(team?.season).toBe(2016);
   const historical = await t.query(api.football.teamProfile, {
-    id: "historical-1987-NE",
-    season: 1987,
+    id: "historical-1969-NE",
+    season: 1969,
   });
-  expect(historical?.seasons).toEqual([1987]);
+  expect(historical?.seasons).toEqual([1969]);
 }, 120_000);
 
 test("modern 3,000-player compressed season returns the identical public career response", async () => {

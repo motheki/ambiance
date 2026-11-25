@@ -281,7 +281,7 @@ describe("lossless historical observations", () => {
     },
   );
 
-  test("1970 LA and STL remain separate source teams; old rosters do not imply game or metric coverage", async () => {
+  test("1970 LA, STL and BAL are their own franchises, an unknown code stays a source team; old rosters do not imply game or metric coverage", async () => {
     const asset = seasonAssets(1970, false).find((a) => a.dataset === "rosters")!;
     const rows = ["LA", "STL", "BAL", "C-P"].map((team) => ({
       season: "1970",
@@ -312,12 +312,10 @@ describe("lossless historical observations", () => {
         teams: [{ team_abbr: "STL", team_name: "Los Angeles Rams" }],
       }),
     );
-    expect(result.teams.map((t) => t.team.id)).toEqual([
-      "historical-1970-BAL",
-      "historical-1970-C-P",
-      "historical-1970-LA",
-      "historical-1970-STL",
-    ]);
+    // 1970 BAL is the Colts (11), LA the Rams (14) and STL the Cardinals (22):
+    // the season-aware crosswalk, never today's meaning of the same code.
+    expect(result.teams.map((t) => t.team.id)).toEqual(["11", "14", "22", "historical-1970-C-P"]);
+    expect(result.teams.map((t) => t.team.abbreviation)).toEqual(["IND", "LA", "ARI", "C-P"]);
     expect(
       result.teams.every(
         (t) =>
@@ -341,5 +339,26 @@ describe("lossless historical observations", () => {
       ),
     ).toBe(true);
     expect(result.statistics).toEqual({});
+    // Only a team record observed for this very season may name a historical team.
+    const named = buildSeason(
+      input(1970, {
+        rosters,
+        teams: [
+          {
+            season: "1970",
+            team_abbr: "STL",
+            team_name: "St. Louis Cardinals",
+            team_color: "97233F",
+          },
+          { season: "1971", team_abbr: "LA", team_name: "Wrong season" },
+        ],
+      }),
+    );
+    expect(named.teams.map((t) => [t.team.id, t.team.name, t.team.color])).toEqual([
+      ["11", "BAL (source team)", null],
+      ["14", "LA (source team)", null],
+      ["22", "St. Louis Cardinals", "97233F"],
+      ["historical-1970-C-P", "C-P (source team)", null],
+    ]);
   });
 });

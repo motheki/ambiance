@@ -243,11 +243,15 @@ function* projectSeason(
     }
     if (!teams.has(id)) {
       const abbr = text(raw)!.toUpperCase();
-      // The current colors/logos directory cannot label historical roster codes.
+      // The current colors/logos directory cannot label historical roster codes;
+      // only a team record observed for this very season may name one.
+      const seasonal = teamRows.get(abbr);
       const row =
         year < 1999
-          ? undefined
-          : (teamRows.get(abbr) ?? [...teamRows.values()].find((t) => teamId(t.team_abbr) === id));
+          ? text(seasonal?.season) !== null && number(seasonal?.season) === year
+            ? seasonal
+            : undefined
+          : (seasonal ?? [...teamRows.values()].find((t) => teamId(t.team_abbr) === id));
       teams.set(id, {
         id,
         name: text(row?.team_name) ?? `${abbr} (source team)`,
@@ -299,7 +303,7 @@ function* projectSeason(
       homeScore,
       awayScore,
       completed,
-      status: completed ? "Final" : "Scheduled / result unavailable",
+      status: completed ? "Final" : (text(row.status) ?? "Scheduled / result unavailable"),
     };
     insertUnique(gameMap, native, game, "schedule game_id");
     for (const team of [homeTeam, awayTeam]) {
@@ -376,8 +380,15 @@ function* projectSeason(
       "name",
     ].some((key) => text(row[key])?.toLowerCase() === "team");
     // Even a populated unsupported ID (e.g. 2000 XX-0000001) is retained as
-    // evidence, never turned into a player or resolved by a similar name.
-    const id = teamPlayer ? null : gsisId(row.player_id);
+    // evidence, never turned into a player or resolved by a similar name. An
+    // ESPN box score line names its athlete by ESPN id, which resolves through
+    // the same crosswalk as every roster and directory record.
+    const id = teamPlayer
+      ? null
+      : (gsisId(row.player_id) ??
+        (espnId(row.espn_id) !== null && text(row.player_id) === `espn-${espnId(row.espn_id)}`
+          ? identity.resolve({ espn_id: row.espn_id })
+          : null));
     const rawTeam = text(row.team) ?? text(row.recent_team);
     const team = rawTeam === null ? null : observeTeam(rawTeam, true)!;
     // A blank team needs an explicit valid game_id. Do not infer its side from an
