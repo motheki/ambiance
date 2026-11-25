@@ -10,6 +10,7 @@ import {
 } from "@/components/cfb-shared";
 import { isCfbId } from "@/components/cfb-ui";
 import { getCfbRecruiting, getCfbTeam } from "@/lib/cfb-server";
+import { teamChartColor } from "@/lib/football/team-colors";
 import { TeamRecruiting } from "@/components/college/recruiting";
 
 export const metadata = { title: "College team profile" };
@@ -44,7 +45,11 @@ async function Content({ params, searchParams }: Props) {
       recruiting.prospects.some((p) => p.commit?.teamId === profile.team.teamId));
   return (
     <div data-testid="cfb-team-content">
-      <CfbTeamProfile profile={profile} recruiting={hasClass ? panel : undefined} />
+      <CfbTeamProfile
+        profile={profile}
+        recruiting={hasClass ? panel : undefined}
+        chart={await teamChartColor("cfb", profile.team.teamId)}
+      />
     </div>
   );
 }

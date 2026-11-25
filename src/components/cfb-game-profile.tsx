@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { IntentLink as Link } from "@/components/intent-link";
 import { PageHeader } from "@/components/layout/page-header";
 import { SectionBar } from "@/components/layout/section-bar";
@@ -21,6 +21,8 @@ import { recordedColumns, type Lookup, type StatCategory } from "@/components/nf
 import { CfbEmpty } from "@/components/cfb-shared";
 import { INSIGHT_SECTIONS } from "@/components/game-insights-sections";
 import { cfbLogo, cfbPlayerHref, cfbTeamHref, cfbWeekName } from "@/components/cfb-ui";
+import { matchupStyle } from "@/components/nfl-ui";
+import type { MatchupColors } from "@/lib/football/team-colors";
 import { RankNumber } from "@/components/college/team-mark";
 import { CFB_CATEGORIES, cfbLookup, cfbStat, sumStats } from "@/components/college/stat-columns";
 import { formatCount, formatPercent, MISSING } from "@/lib/format";
@@ -273,8 +275,11 @@ export function sideName(side: CfbGameSide) {
 export function CfbGameProfile({
   profile,
   insights,
+  colors,
 }: {
   profile: CfbGameProfile;
+  /** Chart colors for the two clubs; the neutral pair without them. */
+  colors?: MatchupColors | null;
   /** Win probability and betting panels, streamed separately. */
   insights?: ReactNode;
 }) {
@@ -294,13 +299,9 @@ export function CfbGameProfile({
   const joiner = game.neutral ? "vs" : "at";
   const comparison = comparisonRows(away.box?.totals ?? null, home.box?.totals ?? null);
   const status = game.completed ? "Final" : scored ? "In progress" : "Scheduled";
-  const pairStyle = {
-    "--away-chart": "var(--chart-4)",
-    "--home-chart": "var(--chart-1)",
-  } as CSSProperties;
   const week = game.week === null ? null : cfbWeekName(game.seasonType, game.week);
   return (
-    <div className="flex flex-col gap-4">
+    <div className="team-pair flex flex-col gap-4" style={matchupStyle(colors)}>
       <PageHeader
         breadcrumbs={[
           ...sectionCrumbs("college", "games", season),
@@ -405,7 +406,7 @@ export function CfbGameProfile({
         infoLabel="About team stats"
       >
         {comparison.length ? (
-          <div style={pairStyle} className="grid gap-x-8 lg:grid-cols-2">
+          <div className="grid gap-x-8 lg:grid-cols-2">
             {[
               comparison.slice(0, Math.ceil(comparison.length / 2)),
               comparison.slice(Math.ceil(comparison.length / 2)),

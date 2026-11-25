@@ -18,6 +18,9 @@ import { GroupedStatTable, StatLineTables } from "@/components/nfl/stat-table";
 import { recordedColumns, type Lookup, type StatRef } from "@/components/nfl/stat-columns";
 import { CfbEmpty, CfbNote } from "@/components/cfb-shared";
 import { cfbPlayerHref, cfbTeamStyle } from "@/components/cfb-ui";
+import type { ThemeColor } from "@/lib/football/team-colors";
+import { cn } from "@/lib/utils";
+
 import { CfbTeamMark } from "@/components/college/team-mark";
 import {
   categoriesFor,
@@ -111,10 +114,13 @@ function Bio({ items }: { items: (string | null | undefined)[] }) {
 export function CfbPlayerProfile({
   profile,
   gameLog,
+  chart,
 }: {
   profile: CfbPlayerProfile;
   /** The streamed game log panel; the page supplies it inside its own Suspense boundary. */
   gameLog?: ReactNode;
+  /** The club's chart color per theme; the clamped team color without it. */
+  chart?: ThemeColor | null;
 }) {
   const { player, season, team } = profile;
   const group = player.group as CfbGroup | null;
@@ -157,7 +163,10 @@ export function CfbPlayerProfile({
     ...(gameLog ? [{ id: "games", label: "Game log" }] : []),
   ];
   return (
-    <div className="team-surface flex flex-col gap-4" style={cfbTeamStyle(team)}>
+    <div
+      className={cn("team-surface flex flex-col gap-4", chart && "team-brand")}
+      style={cfbTeamStyle(team, chart)}
+    >
       <PageHeader
         breadcrumbs={[...sectionCrumbs("college", "players", season), { label: player.name }]}
         title={player.name}
