@@ -29,15 +29,16 @@ export function ViewSwitch({
   className?: string;
 }) {
   const [active, setActive] = useState(defaultView ?? views[0]?.id ?? "");
+  // `views` is a new array each render; only the first id decides the URL.
+  const first = views[0]?.id;
   useEffect(() => {
     if (!param) return;
     const url = new URL(location.href);
-    const first = views[0]?.id;
     if ((url.searchParams.get(param) ?? first) === active) return;
     if (active === first) url.searchParams.delete(param);
     else url.searchParams.set(param, active);
     history.replaceState(history.state, "", `${url.pathname}${url.search}${url.hash}`);
-  }, [active, param, views]);
+  }, [active, param, first]);
   const current = views.find((view) => view.id === active) ?? views[0];
   return (
     <div className={cn("flex min-w-0 flex-col gap-3", className)}>
