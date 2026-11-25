@@ -7,7 +7,7 @@ import { api, internal } from "../_generated/api";
 import * as c from "../compact";
 import { runDaily, runManual, dailyPolicy, type DailyDependencies } from "./refresh";
 import * as sources from "./source";
-import { runRefresh, type RefreshContext } from "./refresh_runner";
+import { derivedInput, runRefresh, type RefreshContext } from "./refresh_runner";
 import { buildSeason, type SeasonInput } from "./model";
 import { compactProjection } from "./compact_projection";
 import {
@@ -633,4 +633,75 @@ test("lease watchdog fails abandoned staging and cleanup drains without a financ
   expect(run?.cleanupJob).toBeUndefined();
   expect((await h.state()).pending).toBeNull();
   expect(await h.ledger()).toBeNull();
+});
+
+test("a final score carries the derived views over; a statistic rebuilds them", async () => {
+  const h = harness();
+  const builds = async () =>
+    (await h.t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect())).filter(
+      (job) => job.name === "nflverse/derived:buildSeason",
+    ).length;
+  const derived = () =>
+    h.t.run(async (ctx) => [
+      ...(await ctx.db.query("footballLeaders").collect()),
+      ...(await ctx.db.query("footballPeers").collect()),
+    ]);
+  await h.run();
+  expect(await builds()).toBe(1);
+  await h.t.finishAllScheduledFunctions(vi.runAllTimers);
+  const first = (await h.state()).active;
+  const built = await derived();
+  expect(built.length).toBeGreaterThan(0);
+  expect(built.every((doc) => doc.generation === first)).toBe(true);
+
+  // Only the game changed: nothing the leaders or peers are computed from.
+  h.data.input.schedules[0].home_score = "3";
+  h.data.source = source('"v2"');
+  expect((await h.run()).outcome).toBe("published");
+  const second = (await h.state()).active;
+  expect(second).not.toBe(first);
+  expect(await builds()).toBe(1);
+  const carried = await derived();
+  expect(carried.map((doc) => doc._id)).toEqual(built.map((doc) => doc._id));
+  expect(carried.every((doc) => doc.generation === second)).toBe(true);
+  expect((await h.t.query(api.football.gameProfile, { id: gameId }))?.game.homeScore).toBe(3);
+  await h.t.finishAllScheduledFunctions(vi.runAllTimers);
+
+  // A statistic changed: the views are rebuilt for the new snapshot.
+  h.data.input.playerStats[0].passing_yards = "250";
+  h.data.source = source('"v3"');
+  expect((await h.run()).outcome).toBe("published");
+  expect(await builds()).toBe(2);
+  await h.t.finishAllScheduledFunctions(vi.runAllTimers);
+  const third = (await h.state()).active;
+  expect((await derived()).every((doc) => doc.generation === third)).toBe(true);
+});
+
+test("views that were not current for the replaced snapshot are rebuilt, not carried", async () => {
+  const h = harness();
+  await h.run();
+  // The first build never ran, so there is nothing current to carry.
+  h.data.input.schedules[0].home_score = "3";
+  h.data.source = source('"v2"');
+  expect((await h.run()).outcome).toBe("published");
+  const jobs = await h.t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+  expect(jobs.filter((job) => job.name === "nflverse/derived:buildSeason")).toHaveLength(2);
+});
+
+test("only content a final score rewrites is left out of the derived inputs", () => {
+  for (const key of ["@root", "@index/7", "g/2026_01_KC_BUF", "t/12", "plays/2026_01_KC_BUF/0"])
+    expect(derivedInput(key)).toBe(false);
+  expect(derivedInput("directory/games")).toBe(false);
+  expect(derivedInput("directory/games/0")).toBe(false);
+  for (const key of [
+    "directory/players/99",
+    "directory/players/99/0",
+    "totals/99/0",
+    "details/3",
+    "roster/12/0",
+    "box/2026_01_KC_BUF/0",
+    "directory/gamesX",
+    "some/new/family",
+  ])
+    expect(derivedInput(key)).toBe(true);
 });

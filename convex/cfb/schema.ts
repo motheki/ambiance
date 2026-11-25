@@ -292,6 +292,9 @@ export const boxSide = v.object({
 export const gameBoxFields = { gameId: v.string(), home: boxSide, away: boxSide };
 export const gameBox = v.object(gameBoxFields);
 export type CfbGameBoxDoc = Infer<typeof gameBox>;
+/** How a box score rests: both sides as deflated JSON (see ../pack). A box is
+ * only ever read whole, by game, and is by far the largest college document. */
+export type CfbBoxSides = Pick<CfbGameBoxDoc, "home" | "away">;
 
 export const counts = v.object({
   teams: v.number(),
@@ -303,12 +306,24 @@ export const counts = v.object({
 
 const generation = v.id("cfbGenerations");
 
+/** What the active generation was built from, so a later check can ask whether
+ * upstream changed before downloading it: the validator of every release asset,
+ * a digest of the poll (which has no validator), and the model that read them. */
+export const seasonSource = v.object({
+  generation,
+  model: v.number(),
+  assets: v.array(v.object({ url: v.string(), etag: v.string() })),
+  poll: v.string(),
+});
+
 export const cfbTables = {
   cfbSeasons: defineTable({
     season: v.number(),
     active: v.union(generation, v.null()),
     /** Last time upstream was confirmed to match the active generation. */
     checkedAt: v.number(),
+    /** Absent until a refresh has recorded it; the check then downloads. */
+    source: v.optional(seasonSource),
   }).index("by_season", ["season"]),
   cfbGenerations: defineTable({
     season: v.number(),
@@ -354,10 +369,16 @@ export const cfbTables = {
   cfbGames: defineTable({ generation, season: v.number(), ...gameFields })
     .index("by_generation_and_week", ["generation", "seasonType", "week"])
     .index("by_game", ["gameId"]),
-  cfbGameBoxes: defineTable({ generation, season: v.number(), ...gameBoxFields }).index(
-    "by_generation_and_game",
-    ["generation", "gameId"],
-  ),
+  cfbGameBoxes: defineTable({
+    generation,
+    season: v.number(),
+    gameId: v.string(),
+    // Written packed. `home` and `away` are how documents written before
+    // packing still rest until cfb/migrate:packBoxes has rewritten them.
+    packed: v.optional(v.bytes()),
+    home: v.optional(boxSide),
+    away: v.optional(boxSide),
+  }).index("by_generation_and_game", ["generation", "gameId"]),
   /** One On3 recruiting snapshot per class year, replaced on refresh. */
   cfbRecruiting: defineTable(recruitingClassFields).index("by_year", ["year"]),
 };

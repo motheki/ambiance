@@ -7,8 +7,20 @@ import sdv, { configure } from "sportsdataverse";
  * the action's injected fetch, abort signal, host allow-list and size cap apply
  * to the library's own requests. Offline tests inject a fetch; nothing here
  * reads credentials, and no request carries any. */
-type Scope = { fetcher: typeof fetch; signal?: AbortSignal };
+/** What one acquisition read, so a later run can ask whether any of it changed
+ * without downloading it again: the validator of every release asset, and the
+ * hosts of every other request (which have no validator to compare). */
+export type SourceRecord = {
+  assets: Map<string, string | null>;
+  otherHosts: Set<string>;
+};
+export const sourceRecord = (): SourceRecord => ({ assets: new Map(), otherHosts: new Set() });
+type Scope = { fetcher: typeof fetch; signal?: AbortSignal; record?: SourceRecord };
 const scope = new AsyncLocalStorage<Scope>();
+/** Release assets are requested from here and served by GitHub's asset CDN. */
+const ASSET_HOST = "github.com";
+/** A strong validator identifies the asset's bytes; a weak one does not. */
+const strong = (etag: string | null): etag is string => !!etag && /^"[^"]+"$/.test(etag);
 
 const HOSTS = new Set([
   "site.api.espn.com",
@@ -112,6 +124,14 @@ async function transport(request: TransportRequest) {
   }
   const headers: Record<string, string> = {};
   response.headers.forEach((value, key) => (headers[key.toLowerCase()] = value));
+  if (current.record) {
+    if (url.hostname !== ASSET_HOST) current.record.otherHosts.add(url.hostname);
+    else {
+      const etag = response.headers.get("etag");
+      // Anything but a complete, strongly validated file cannot be compared later.
+      current.record.assets.set(url.href, response.status === 200 && strong(etag) ? etag : null);
+    }
+  }
   const bytes = await body(response);
   let data: unknown = bytes;
   if (request.responseType !== "arraybuffer") {
@@ -138,8 +158,44 @@ export function withSdv<T>(
   fetcher: typeof fetch,
   signal: AbortSignal | undefined,
   run: () => Promise<T>,
+  record?: SourceRecord,
 ) {
-  return scope.run({ fetcher, signal }, run);
+  return scope.run({ fetcher, signal, record }, run);
+}
+/** Whether every recorded release asset still has the validator it had when it
+ * was downloaded. Header-only: one HEAD per redirect hop, each hop checked
+ * against the allow-list first. Anything unexpected answers "changed", which
+ * costs a full refresh and never a missed one. */
+export async function assetsUnchanged(
+  assets: readonly { url: string; etag: string }[],
+  fetcher: typeof fetch,
+  signal: AbortSignal,
+): Promise<boolean> {
+  if (!assets.length) return false;
+  for (const asset of assets) {
+    if (!strong(asset.etag) || new URL(asset.url).hostname !== ASSET_HOST) return false;
+    let target = asset.url;
+    for (let hop = 0; ; hop++) {
+      allowed(target);
+      const response = await fetcher(target, {
+        method: "HEAD",
+        redirect: "manual",
+        credentials: "omit",
+        cache: "no-store",
+        signal,
+      });
+      await response.body?.cancel();
+      if (REDIRECTS.has(response.status)) {
+        const location = response.headers.get("location");
+        if (!location || hop === MAX_REDIRECTS) return false;
+        target = new URL(location, target).href;
+        continue;
+      }
+      if (response.status !== 200 || response.headers.get("etag") !== asset.etag) return false;
+      break;
+    }
+  }
+  return true;
 }
 export { sdv };
 

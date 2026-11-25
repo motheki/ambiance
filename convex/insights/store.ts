@@ -1,7 +1,19 @@
 import { v } from "convex/values";
+import type { Doc } from "../_generated/dataModel";
 import { internalMutation, internalQuery, type QueryCtx } from "../_generated/server";
 import { nflInsightTarget } from "../football";
-import { insight, league, type League } from "./model";
+import { packJson, unpackJson } from "../pack";
+import { insight, league, type Insight, type League } from "./model";
+
+/** The insight a stored document holds; null when ESPN held nothing. */
+export function insightData(doc: Doc<"gameInsights">): Insight | null {
+  if (doc.packed !== undefined) return doc.packed ? unpackJson<Insight>(doc.packed) : null;
+  return doc.data ?? null;
+}
+
+/** Whether ESPN held anything for the game, without unpacking it. */
+export const insightFound = (doc: Doc<"gameInsights">) =>
+  doc.packed !== undefined ? doc.packed !== null : (doc.data ?? null) !== null;
 
 const cachedDoc = v.object({
   espnId: v.union(v.string(), v.null()),
@@ -24,7 +36,7 @@ export const cached = internalQuery({
   handler: async (ctx, args) => {
     const doc = await storedInsight(ctx, args.league, args.gameId);
     return doc
-      ? { espnId: doc.espnId, final: doc.final, fetchedAt: doc.fetchedAt, data: doc.data }
+      ? { espnId: doc.espnId, final: doc.final, fetchedAt: doc.fetchedAt, data: insightData(doc) }
       : null;
   },
 });
@@ -41,7 +53,8 @@ export const save = internalMutation({
   handler: async (ctx, args) => {
     const existing = await storedInsight(ctx, args.league, args.gameId);
     // Replacing drops any pending refresh mark: this read answered it.
-    const doc = { ...args, fetchedAt: Date.now() };
+    const { data, ...game } = args;
+    const doc = { ...game, packed: data ? packJson(data) : null, fetchedAt: Date.now() };
     if (existing) await ctx.db.replace("gameInsights", existing._id, doc);
     else await ctx.db.insert("gameInsights", doc);
     return null;
