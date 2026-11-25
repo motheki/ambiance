@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { NflPlayer } from "@/lib/nfl-types";
 import { Segmented } from "@/components/data/segmented";
+import { PREVIEW_ROWS } from "@/components/data/group-filter";
 import { orderPlayers } from "@/components/nfl-order";
 import {
   PlayerStatsTable,
@@ -44,23 +45,40 @@ export function TeamRoster({
           ]}
         />
       </div>
-      {shown.map((group) => (
-        <section key={group.id} aria-label={`${teamName} ${group.label}`} className="flex flex-col">
-          <h3 className="flex items-baseline gap-2 text-xs font-semibold">
-            {group.label}
-            <span className="font-normal text-muted-foreground tabular-nums">
-              {group.players.length}
-            </span>
-          </h3>
-          <PlayerStatsTable
-            players={group.players}
-            season={season}
-            position={group.id === "OTHER" ? null : group.players[0].position}
-            label={`${teamName} ${group.label}`}
-            compact
-          />
-        </section>
-      ))}
+      {shown.map((group) => {
+        const preview = filter === "ALL" && group.players.length > PREVIEW_ROWS;
+        return (
+          <section
+            key={group.id}
+            aria-label={`${teamName} ${group.label}`}
+            data-preview={preview || undefined}
+            className="flex flex-col"
+          >
+            <h3 className="flex items-baseline gap-2 text-xs font-semibold">
+              {group.label}
+              <span className="font-normal text-muted-foreground tabular-nums">
+                {group.players.length}
+              </span>
+            </h3>
+            <PlayerStatsTable
+              players={group.players}
+              season={season}
+              position={group.id === "OTHER" ? null : group.players[0].position}
+              label={`${teamName} ${group.label}`}
+              compact
+            />
+            {preview && (
+              <button
+                type="button"
+                onClick={() => setFilter(group.id)}
+                className="mt-1 inline-flex min-h-9 items-center self-start rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+              >
+                All {group.players.length} · {group.label}
+              </button>
+            )}
+          </section>
+        );
+      })}
     </div>
   );
 }

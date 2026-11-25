@@ -1,5 +1,6 @@
 import { BarChart3, Table2 } from "lucide-react";
 import { IntentLink as Link } from "@/components/intent-link";
+import { RowPreview } from "@/components/data/row-preview";
 import { PageHeader } from "@/components/layout/page-header";
 import { SectionBar } from "@/components/layout/section-bar";
 import { sectionCrumbs } from "@/components/layout/nav-config";
@@ -248,6 +249,7 @@ function Roster({
       id,
       label: id === "OTHER" ? "Other" : id,
       title: `${label} (${players.length})`,
+      count: players.length,
       content: (
         <section aria-label={`${teamName} ${label}`} className="flex flex-col">
           <h3 className="flex items-baseline gap-2 text-xs font-semibold">
@@ -526,80 +528,82 @@ export function CfbTeamProfile({ profile }: { profile: CfbTeamProfile }) {
               label: VIEW_ICONS.table,
               title: "Table",
               content: (
-                <Table aria-label={`${team.name} season history`}>
-                  <TableHeader>
-                    <TableRow className="hover:bg-transparent">
-                      <TableHead scope="col">Season</TableHead>
-                      <TableHead scope="col">Conference</TableHead>
-                      <TableHead scope="col" numeric>
-                        <abbr title="Overall record" className="no-underline">
-                          W-L
-                        </abbr>
-                      </TableHead>
-                      <TableHead scope="col" numeric>
-                        <abbr title="Conference record" className="no-underline">
-                          CONF
-                        </abbr>
-                      </TableHead>
-                      <TableHead scope="col" numeric>
-                        <abbr title="Points for" className="no-underline">
-                          PF
-                        </abbr>
-                      </TableHead>
-                      <TableHead scope="col" numeric>
-                        <abbr title="Points against" className="no-underline">
-                          PA
-                        </abbr>
-                      </TableHead>
-                      <TableHead scope="col" numeric>
-                        <abbr title="Point differential" className="no-underline">
-                          DIFF
-                        </abbr>
-                      </TableHead>
-                      <TableHead scope="col" numeric>
-                        <abbr title="Latest AP rank of the season" className="no-underline">
-                          AP
-                        </abbr>
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {history.map((entry) => (
-                      <TableRow key={entry.season}>
-                        <TableHead scope="row" className="font-normal">
-                          <Link
-                            href={cfbTeamHref(team.teamId, entry.season)}
-                            transitionTypes={["nav-lateral"]}
-                            aria-current={entry.season === season ? "page" : undefined}
-                            className="inline-flex min-h-8 items-center font-medium text-foreground tabular-nums hover:underline aria-[current=page]:underline"
-                          >
-                            {entry.season}
-                          </Link>
+                <RowPreview count={history.length} noun="seasons">
+                  <Table aria-label={`${team.name} season history`}>
+                    <TableHeader>
+                      <TableRow className="hover:bg-transparent">
+                        <TableHead scope="col">Season</TableHead>
+                        <TableHead scope="col">Conference</TableHead>
+                        <TableHead scope="col" numeric>
+                          <abbr title="Overall record" className="no-underline">
+                            W-L
+                          </abbr>
                         </TableHead>
-                        <TableCell>
-                          {entry.conference}
-                          <span className="ml-1.5 text-xs text-muted-foreground">
-                            {entry.subdivision.toUpperCase()}
-                          </span>
-                        </TableCell>
-                        <TableCell numeric>{recordOrDash(entry.overall)}</TableCell>
-                        <TableCell numeric>{recordOrDash(entry.conferenceRecord)}</TableCell>
-                        <TableCell numeric>
-                          {entry.games ? formatCount(entry.pointsFor) : MISSING}
-                        </TableCell>
-                        <TableCell numeric>
-                          {entry.games ? formatCount(entry.pointsAgainst) : MISSING}
-                        </TableCell>
-                        <TableCell numeric>
-                          {entry.games ? signed(entry.pointsFor - entry.pointsAgainst) : MISSING}
-                        </TableCell>
-                        <TableCell numeric>
-                          {entry.rank === null ? MISSING : `#${entry.rank}`}
-                        </TableCell>
+                        <TableHead scope="col" numeric>
+                          <abbr title="Conference record" className="no-underline">
+                            CONF
+                          </abbr>
+                        </TableHead>
+                        <TableHead scope="col" numeric>
+                          <abbr title="Points for" className="no-underline">
+                            PF
+                          </abbr>
+                        </TableHead>
+                        <TableHead scope="col" numeric>
+                          <abbr title="Points against" className="no-underline">
+                            PA
+                          </abbr>
+                        </TableHead>
+                        <TableHead scope="col" numeric>
+                          <abbr title="Point differential" className="no-underline">
+                            DIFF
+                          </abbr>
+                        </TableHead>
+                        <TableHead scope="col" numeric>
+                          <abbr title="Latest AP rank of the season" className="no-underline">
+                            AP
+                          </abbr>
+                        </TableHead>
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                    </TableHeader>
+                    <TableBody>
+                      {history.map((entry) => (
+                        <TableRow key={entry.season}>
+                          <TableHead scope="row" className="font-normal">
+                            <Link
+                              href={cfbTeamHref(team.teamId, entry.season)}
+                              transitionTypes={["nav-lateral"]}
+                              aria-current={entry.season === season ? "page" : undefined}
+                              className="inline-flex min-h-8 items-center font-medium text-foreground tabular-nums hover:underline aria-[current=page]:underline"
+                            >
+                              {entry.season}
+                            </Link>
+                          </TableHead>
+                          <TableCell>
+                            {entry.conference}
+                            <span className="ml-1.5 text-xs text-muted-foreground">
+                              {entry.subdivision.toUpperCase()}
+                            </span>
+                          </TableCell>
+                          <TableCell numeric>{recordOrDash(entry.overall)}</TableCell>
+                          <TableCell numeric>{recordOrDash(entry.conferenceRecord)}</TableCell>
+                          <TableCell numeric>
+                            {entry.games ? formatCount(entry.pointsFor) : MISSING}
+                          </TableCell>
+                          <TableCell numeric>
+                            {entry.games ? formatCount(entry.pointsAgainst) : MISSING}
+                          </TableCell>
+                          <TableCell numeric>
+                            {entry.games ? signed(entry.pointsFor - entry.pointsAgainst) : MISSING}
+                          </TableCell>
+                          <TableCell numeric>
+                            {entry.rank === null ? MISSING : `#${entry.rank}`}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </RowPreview>
               ),
             },
             {
