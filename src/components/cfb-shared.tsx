@@ -1,12 +1,10 @@
 import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
-import { IntentLink as Link } from "@/components/intent-link";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
-import { EntityAvatar, PageHeading } from "@/components/nfl-shared";
+import { PageHeader } from "@/components/layout/page-header";
 import { PageSkeleton } from "@/components/layout/page-skeleton";
-import { SearchTypeahead } from "@/components/search/typeahead";
-import { cfbHref, cfbSeasonValue, cfbTeamHref, retrievedText } from "@/components/cfb-ui";
+import { InfoTip } from "@/components/layout/info-tip";
+import { cfbSeasonValue, retrievedText } from "@/components/cfb-ui";
 
 export type CfbPageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -25,22 +23,23 @@ export async function readCfbSeason(
   }
 }
 
-export function CfbHeading({ title, children }: { title: string; children?: ReactNode }) {
-  return <PageHeading title={title}>{children}</PageHeading>;
+/** A single query-string value, trimmed and bounded. */
+export function param(value: string | string[] | undefined, max = 64): string {
+  return typeof value === "string" ? value.trim().slice(0, max) : "";
 }
 
-export function CfbLoading({ title }: { title: string }) {
+export function CfbLoading({ title, header = true }: { title: string; header?: boolean }) {
   return (
     <div data-testid="cfb-loading">
-      <PageSkeleton label={`Loading ${title}`} />
+      <PageSkeleton label={`Loading ${title}`} header={header} />
     </div>
   );
 }
 
 export function CfbUnavailable({ title }: { title: string }) {
   return (
-    <section className="flex flex-col gap-6" data-testid="cfb-data-error">
-      <CfbHeading title={title} />
+    <section className="flex flex-col gap-4" data-testid="cfb-data-error">
+      <PageHeader title={title} />
       <Alert>
         <AlertTitle>Data is temporarily unavailable</AlertTitle>
         <AlertDescription>Please try again shortly.</AlertDescription>
@@ -49,85 +48,14 @@ export function CfbUnavailable({ title }: { title: string }) {
   );
 }
 
-/** Section links shared by the landing, leaders and search pages. */
-export function CfbNavigation({ season }: { season: number }) {
-  return (
-    <nav aria-label="College football sections" className="flex flex-wrap gap-2">
-      {[
-        { href: cfbHref(season), label: "Rankings & conferences" },
-        { href: cfbHref(season, "/leaders"), label: "Stat leaders" },
-      ].map(({ href, label }) => (
-        <Link
-          key={href}
-          href={href}
-          transitionTypes={["nav-lateral"]}
-          className="inline-flex min-h-11 items-center rounded-lg border border-input bg-card px-4 text-sm font-medium hover:bg-accent"
-        >
-          {label}
-        </Link>
-      ))}
-    </nav>
-  );
+export function CfbEmpty({ children }: { children: ReactNode }) {
+  return <p className="py-6 text-center text-sm text-muted-foreground">{children}</p>;
 }
 
-/** Suggests players and teams while typing; a GET form without JavaScript. */
-export function CfbSearchForm({ season, query = "" }: { season: number; query?: string }) {
-  return (
-    <SearchTypeahead
-      league="college"
-      label="Find a college player or team"
-      placeholder="Find a player or team…"
-      defaultValue={query}
-      hiddenFields={{ season }}
-      className="max-w-md"
-    />
-  );
-}
-
-export function CfbRank({ rank }: { rank: number | null | undefined }) {
-  if (typeof rank !== "number") return null;
-  return (
-    <Badge variant="outline" className="tabular-nums">
-      <span className="sr-only">Ranked </span>#{rank}
-    </Badge>
-  );
-}
-
-export function CfbTeamLink({
-  team,
-  season,
-  linked = true,
-}: {
-  team: {
-    teamId: string;
-    name: string;
-    logo?: string | null;
-    rank?: number | null;
-  };
-  season: number;
-  linked?: boolean;
-}) {
-  const body = (
-    <>
-      <EntityAvatar decorative name={team.name} src={team.logo} />
-      <span>{team.name}</span>
-      <CfbRank rank={team.rank} />
-    </>
-  );
-  return linked ? (
-    <Link
-      href={cfbTeamHref(team.teamId, season)}
-      transitionTypes={["nav-forward"]}
-      className="flex min-h-11 w-fit items-center gap-3 font-medium hover:underline"
-    >
-      {body}
-    </Link>
-  ) : (
-    <span className="flex min-h-11 w-fit items-center gap-3">{body}</span>
-  );
-}
-
-/** Every college page states where its numbers came from and when. */
+/**
+ * Where a college page's numbers came from, as one quiet line: the source and
+ * retrieval time, with page-specific caveats behind the info button.
+ */
 export function CfbProvenance({
   retrievedAt,
   children,
@@ -136,12 +64,23 @@ export function CfbProvenance({
   children?: ReactNode;
 }) {
   return (
-    <p data-testid="cfb-provenance" className="text-xs text-muted-foreground">
-      {children}
-      {children ? " " : ""}Source: sportsdataverse — ESPN box scores, rosters and rankings, with
-      cfbfastR / CollegeFootballData release data for schedules and membership. Retrieved{" "}
-      <time dateTime={new Date(retrievedAt).toISOString()}>{retrievedText(retrievedAt)}</time>. A
-      dash means unavailable, not zero.
+    <p
+      data-testid="cfb-provenance"
+      className="flex flex-wrap items-center gap-x-1 text-xs text-muted-foreground"
+    >
+      <span>
+        Source: sportsdataverse (ESPN, cfbfastR) · Retrieved{" "}
+        <time dateTime={new Date(retrievedAt).toISOString()}>{retrievedText(retrievedAt)}</time>
+      </span>
+      <InfoTip label="About this data">
+        <span className="flex flex-col gap-2">
+          {children && <span>{children}</span>}
+          <span>
+            ESPN box scores, rosters and rankings, with cfbfastR / CollegeFootballData release data
+            for schedules and conference membership. A dash means unavailable, not zero.
+          </span>
+        </span>
+      </InfoTip>
     </p>
   );
 }

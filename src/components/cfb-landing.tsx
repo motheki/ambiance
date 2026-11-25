@@ -1,206 +1,136 @@
-import { formatCfbStat } from "@/lib/format";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Table,
-  TableBody,
-  TableCaption,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { NoData } from "@/components/nfl-shared";
+import type { ReactNode } from "react";
+import { IntentLink as Link } from "@/components/intent-link";
+import { PageHeader } from "@/components/layout/page-header";
+import { Section } from "@/components/layout/section";
 import { SeasonPicker } from "@/components/season-picker";
-import {
-  CfbHeading,
-  CfbNavigation,
-  CfbProvenance,
-  CfbSearchForm,
-  CfbTeamLink,
-} from "@/components/cfb-shared";
-import { cfbTeamStyle, recordOrDash } from "@/components/cfb-ui";
+import { Panel } from "@/components/nfl/panel";
+import { CfbEmpty, CfbProvenance } from "@/components/cfb-shared";
+import { cfbSectionHref, cfbWeekName, cfbWeekParam } from "@/components/cfb-ui";
+import { CfbScoreTiles, featuredOrder } from "@/components/college/score-tiles";
+import { PollTable } from "@/components/college/poll-table";
+import { ConferenceGrid } from "@/components/college/conference-grid";
+import { CfbLeaderBoard } from "@/components/college/leader-board";
+import type { CfbLeaders, CfbOverview, CfbScoreboard } from "@/lib/cfb-types";
 
-import type { CfbConference, CfbOverview, CfbPoll } from "@/lib/cfb-types";
+const HEADLINES = ["passYds", "rushYds", "recYds", "tackles", "sacks", "defInt"];
+const FEATURED = 10;
 
-function Poll({ poll, season }: { poll: CfbPoll | null; season: number }) {
+function More({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <Card id="rankings">
-      <CardHeader>
-        <CardTitle>
-          <h2>AP Top 25</h2>
-        </CardTitle>
-        <CardDescription>
-          {poll
-            ? `${season} · ${poll.label}${poll.final ? "" : " · Latest available poll"}`
-            : `${season} season`}
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        {poll ? (
-          <Table>
-            <TableCaption>
-              {poll.name} · {poll.label} · Records as published with the poll
-            </TableCaption>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="text-right">Rank</TableHead>
-                <TableHead>Team</TableHead>
-                <TableHead>Record</TableHead>
-                <TableHead className="text-right">Points</TableHead>
-                <TableHead className="text-right">1st</TableHead>
-                <TableHead className="text-right">Previous</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {poll.ranks.map((entry) => (
-                <TableRow key={entry.rank + entry.name}>
-                  <TableCell className="text-right font-semibold tabular-nums">
-                    {entry.rank}
-                  </TableCell>
-                  <TableCell>
-                    <CfbTeamLink
-                      season={season}
-                      linked={entry.teamId !== null}
-                      team={{
-                        teamId: entry.teamId ?? "",
-                        name: entry.name,
-                        logo: entry.teamId
-                          ? `https://a.espncdn.com/i/teamlogos/ncaa/500/${entry.teamId}.png`
-                          : null,
-                      }}
-                    />
-                  </TableCell>
-                  <TableCell className="tabular-nums">{entry.record ?? "—"}</TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {formatCfbStat(entry.points)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {entry.firstPlaceVotes ? formatCfbStat(entry.firstPlaceVotes) : "—"}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {entry.previousRank ?? "NR"}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        ) : (
-          <NoData
-            title="AP poll unavailable"
-            detail="No AP Top 25 was published by the source for this season."
-          />
-        )}
-      </CardContent>
-    </Card>
+    <Link
+      href={href}
+      transitionTypes={["nav-lateral"]}
+      className="inline-flex min-h-9 items-center text-sm font-medium underline-offset-4 hover:underline"
+    >
+      {children}
+    </Link>
   );
 }
 
-function Conference({ conference, season }: { conference: CfbConference; season: number }) {
-  return (
-    <Card className="team-surface team-card" style={cfbTeamStyle(conference.teams[0])}>
-      <CardHeader>
-        <CardTitle>
-          <h3>{conference.name}</h3>
-        </CardTitle>
-        <CardDescription>
-          {conference.teams.length} teams · Ordered by conference record
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Team</TableHead>
-              <TableHead className="text-right">Conf</TableHead>
-              <TableHead className="text-right">Overall</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {conference.teams.map((team) => (
-              <TableRow key={team.teamId}>
-                <TableCell>
-                  <CfbTeamLink team={team} season={season} />
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {recordOrDash(team.conferenceRecord)}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {recordOrDash(team.overall)}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </CardContent>
-    </Card>
-  );
-}
-
-function Subdivision({
-  id,
-  title,
-  description,
-  conferences,
-  season,
+/** The college overview: this week's featured games, the poll, leaders and standings. */
+export function CfbLanding({
+  overview,
+  scoreboard,
+  leaders,
 }: {
-  id: string;
-  title: string;
-  description: string;
-  conferences: CfbConference[];
-  season: number;
+  overview: CfbOverview;
+  scoreboard?: CfbScoreboard | null;
+  leaders?: CfbLeaders | null;
 }) {
-  return (
-    <section id={id} aria-labelledby={`${id}-heading`} className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1 border-b border-border pb-3">
-        <h2 id={`${id}-heading`} className="text-2xl font-semibold tracking-tight">
-          {title}
-        </h2>
-        <p className="text-sm text-muted-foreground">{description}</p>
-      </div>
-      {conferences.length ? (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {conferences.map((conference) => (
-            <Conference key={conference.name} conference={conference} season={season} />
-          ))}
-        </div>
-      ) : (
-        <NoData title="No conferences available" />
-      )}
-    </section>
-  );
-}
-
-export function CfbLanding({ overview }: { overview: CfbOverview }) {
   const { season } = overview;
-  const teams = (conferences: CfbConference[]) =>
-    conferences.reduce((total, conference) => total + conference.teams.length, 0);
+  const games = scoreboard ? featuredOrder(scoreboard.games) : [];
+  const finals = games.filter((game) => game.completed).length;
+  const boards = HEADLINES.flatMap(
+    (key) => leaders?.categories.filter((category) => category.key === key) ?? [],
+  );
+  const week = scoreboard ? cfbWeekName(scoreboard.seasonType, scoreboard.week) : null;
   return (
-    <div className="flex flex-col gap-7">
-      <CfbHeading title="College football.">
-        <SeasonPicker pathname="/college" selected={season} seasons={overview.seasons} />
-      </CfbHeading>
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <CfbNavigation season={season} />
-        <CfbSearchForm season={season} />
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="College football"
+        meta={<span>{season} season · FBS</span>}
+        actions={<SeasonPicker pathname="/college" selected={season} seasons={overview.seasons} />}
+      />
+      <Section
+        id="results"
+        title={finals ? "Latest results" : "Up next"}
+        description={week ?? undefined}
+        actions={
+          <More
+            href={cfbSectionHref(
+              "games",
+              season,
+              scoreboard ? { week: cfbWeekParam(scoreboard.seasonType, scoreboard.week) } : {},
+            )}
+          >
+            All {scoreboard ? scoreboard.games.length : ""} games
+          </More>
+        }
+      >
+        {games.length ? (
+          <CfbScoreTiles games={games.slice(0, FEATURED)} />
+        ) : (
+          <CfbEmpty>No games this week</CfbEmpty>
+        )}
+      </Section>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,30rem)_minmax(0,1fr)]">
+        <Panel
+          id="rankings"
+          title="AP Top 25"
+          meta={overview.poll?.label}
+          info={
+            overview.poll
+              ? "Records are as published with the poll. The latest poll of the season is shown."
+              : undefined
+          }
+          infoLabel="About the poll"
+        >
+          {overview.poll ? (
+            <PollTable poll={overview.poll} season={season} />
+          ) : (
+            <CfbEmpty>No AP poll published for {season}</CfbEmpty>
+          )}
+        </Panel>
+        <Section
+          id="leaders"
+          title="Leaders"
+          description="FBS · bowls and playoffs included"
+          actions={<More href={cfbSectionHref("leaders", season)}>All leaders</More>}
+        >
+          {boards.length ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {boards.map((category) => (
+                <CfbLeaderBoard key={category.key} category={category} season={season} />
+              ))}
+            </div>
+          ) : (
+            <CfbEmpty>No statistics recorded yet</CfbEmpty>
+          )}
+        </Section>
       </div>
-      <Poll poll={overview.poll} season={season} />
-      <Subdivision
-        id="fbs"
-        title="FBS conferences"
-        description={`Football Bowl Subdivision · ${teams(overview.fbs)} teams · Conference records exclude championship games`}
-        conferences={overview.fbs}
-        season={season}
-      />
-      <Subdivision
-        id="fcs"
-        title="FCS conferences"
-        description={`Football Championship Subdivision · ${teams(overview.fcs)} teams · Records and schedules only: rosters and player statistics are imported for FBS programs`}
-        conferences={overview.fcs}
-        season={season}
-      />
+      <Section
+        id="standings"
+        title="Standings"
+        description="FBS conferences"
+        actions={<More href={cfbSectionHref("teams", season)}>All teams</More>}
+      >
+        {overview.fbs.length ? (
+          <ConferenceGrid
+            conferences={overview.fbs}
+            season={season}
+            compact
+            limit={5}
+            moreHref={cfbSectionHref("teams", season)}
+            headingLevel={3}
+          />
+        ) : (
+          <CfbEmpty>No conferences available</CfbEmpty>
+        )}
+      </Section>
       <CfbProvenance retrievedAt={overview.retrievedAt}>
         ESPN box scores cover {overview.fbsBoxScoreGames} of {overview.fbsGames} completed FBS games
-        in {season}. Divisions II and III appear only as opponents.
+        in {season}. Conference records exclude championship games. Divisions II and III appear only
+        as opponents.
       </CfbProvenance>
     </div>
   );
