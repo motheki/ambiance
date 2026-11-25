@@ -9,6 +9,9 @@ import { EntityImage } from "@/components/data/entity-image";
 import type { NflGame, NflTeam, TeamProfile } from "@/lib/nfl-types";
 import { SeasonPicker } from "@/components/season-picker";
 import { gameHref, teamStyle } from "@/components/nfl-ui";
+import type { ThemeColor } from "@/lib/football/team-colors";
+import { cn } from "@/lib/utils";
+
 import { formatCount, formatPercent, formatRecord, formatStat } from "@/lib/format";
 import { Panel } from "@/components/nfl/panel";
 import { SwitchPanel } from "@/components/nfl/switch-panel";
@@ -78,6 +81,7 @@ export function NflTeamProfile({
   seasons,
   asOfDate,
   leagueGames,
+  chart,
 }: {
   profile: TeamProfile;
   teams: NflTeam[];
@@ -85,6 +89,8 @@ export function NflTeamProfile({
   asOfDate?: string;
   /** Every game of the season, for the division standing; absent when unavailable. */
   leagueGames?: NflGame[] | null;
+  /** The club's chart color per theme; the clamped team color without it. */
+  chart?: ThemeColor | null;
 }) {
   const byId = new Map(teams.map((team) => [team.id, team]));
   const table = standings(teams.length ? teams : [p.team], leagueGames ?? p.games);
@@ -152,7 +158,10 @@ export function NflTeamProfile({
     category.columns.some((column) => column.value(totals) !== null),
   );
   return (
-    <div className="team-surface flex flex-col gap-4" style={teamStyle(p.team)}>
+    <div
+      className={cn("team-surface flex flex-col gap-4", chart && "team-brand")}
+      style={teamStyle(p.team, chart)}
+    >
       <PageHeader
         breadcrumbs={[...sectionCrumbs("nfl", "teams", p.season), { label: p.team.name }]}
         title={p.team.name}

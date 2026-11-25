@@ -1,6 +1,8 @@
 import { DataReveal } from "@/components/page-transition";
 import { notFound } from "next/navigation";
 import { getGameProfile } from "@/lib/nfl-server";
+import { matchupChartColors } from "@/lib/football/team-colors";
+
 import { NflGameProfile } from "@/components/nfl-game-profile";
 import { NflUnavailable } from "@/components/nfl-data-boundary";
 import { NflLoading } from "@/components/nfl-shared";
@@ -27,6 +29,7 @@ async function GameContent({ params }: Props) {
     <div data-testid="game-content">
       <NflGameProfile
         profile={profile}
+        colors={await matchupChartColors("nfl", game.homeTeam, game.awayTeam)}
         insights={
           <DataReveal fallback={<GameInsightsLoading />}>
             <GameInsights

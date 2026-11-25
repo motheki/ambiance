@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
-import { hexColor } from "@/components/nfl-ui";
+import { chartStyle, hexColor } from "@/components/nfl-ui";
+import type { ThemeColor } from "@/lib/football/team-colors";
 import { isCfbSeason } from "@/lib/cfb/season";
 import type { CfbRecord } from "@/lib/cfb-types";
 
@@ -55,14 +56,16 @@ export function recordOrDash(record: CfbRecord): string {
 }
 export function cfbTeamStyle(
   team?: { color: string | null; alternateColor?: string | null } | null,
+  chart?: ThemeColor | null,
 ) {
   const color = hexColor(team?.color);
-  return color
-    ? ({
-        "--team-color": color,
-        "--team-secondary": hexColor(team?.alternateColor) ?? color,
-      } as CSSProperties)
-    : {};
+  return {
+    ...(color && {
+      "--team-color": color,
+      "--team-secondary": hexColor(team?.alternateColor) ?? color,
+    }),
+    ...chartStyle(chart),
+  } as CSSProperties;
 }
 /** "Week 13"; the postseason says so, since its week numbers restart. */
 export function cfbWeekName(seasonType: "regular" | "postseason", week: number): string {
