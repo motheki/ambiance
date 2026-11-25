@@ -341,6 +341,9 @@
   display: none;
   order: 10;
   flex-basis: 100%;
+  /* A flex item defaults to its content's width; without this the tab row
+     widens the page on phones instead of scrolling inside itself. */
+  min-width: 0;
   height: 2.5rem;
   margin-inline: -0.25rem;
 }
@@ -351,10 +354,11 @@
   display: block;
 }
 .section-tab {
+  --tab-pad: 0.5rem;
   position: relative;
   display: inline-flex;
   align-items: center;
-  padding-inline: 0.625rem;
+  padding-inline: var(--tab-pad);
   font-size: 0.875rem;
   font-weight: 500;
   white-space: nowrap;
@@ -370,7 +374,7 @@
 .section-tab[aria-current="page"]::after {
   content: "";
   position: absolute;
-  inset-inline: 0.625rem;
+  inset-inline: var(--tab-pad);
   bottom: 0;
   height: 2px;
   border-radius: 2px;
@@ -411,6 +415,9 @@
     flex-wrap: nowrap;
     column-gap: 1.25rem;
     padding-inline: max(2.5rem, env(safe-area-inset-left)) max(2.5rem, env(safe-area-inset-right));
+  }
+  .section-tab {
+    --tab-pad: 0.625rem;
   }
   .league-tabs {
     order: 0;
