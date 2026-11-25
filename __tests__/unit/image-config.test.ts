@@ -4,6 +4,7 @@ import nextConfig from "../../next.config";
 import { getImgProps } from "next/dist/shared/lib/get-img-props";
 import { imageConfigDefault, prepareImageConfig } from "next/dist/shared/lib/image-config";
 import { EntityAvatar } from "../../src/components/nfl-shared";
+import { ENTITY_IMAGE_SIZES } from "../../src/components/data/entity-image";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -32,7 +33,7 @@ describe("NFL image optimization", () => {
     expect(nextConfig.images?.minimumCacheTTL).toBe(86400);
   });
 
-  test("fixed-size avatars bound widths and defer thumbnails while loading profile portraits eagerly", () => {
+  test("fixed-size images bound widths and defer thumbnails while loading profile portraits eagerly", () => {
     const src = "https://a.espncdn.com/i/teamlogos/nfl/500/tb.png";
     const { props } = getImgProps(
       { src, alt: "Test", width: 40, height: 40, sizes: "40px", quality: 75 },
@@ -50,9 +51,16 @@ describe("NFL image optimization", () => {
     for (const large of [false, true]) {
       const html = renderToStaticMarkup(h(EntityAvatar, { src, name: "Test", large }));
       expect(html).toContain(`loading="${large ? "eager" : "lazy"}"`);
-      expect(html).toContain(large ? "(min-width: 640px) 128px, 96px" : 'sizes="40px"');
-      expect(html).toContain(`width="${large ? 128 : 40}"`);
+      expect(html).toContain(`sizes="${large ? 96 : 40}px"`);
+      expect(html).toContain(`width="${large ? 96 : 40}"`);
     }
+    // Every size of the scale fits the configured variants at 2x.
+    for (const px of Object.values(ENTITY_IMAGE_SIZES))
+      expect(
+        [...(nextConfig.images?.imageSizes ?? []), ...(nextConfig.images?.deviceSizes ?? [])].some(
+          (width) => width >= px * 2,
+        ),
+      ).toBe(true);
   });
 
   test.each([
