@@ -34,6 +34,8 @@ export const LEAGUES: League[] = [
     sections: [
       { id: "overview", label: "Overview", href: "/college" },
       { id: "players", label: "Players", href: "/college/players" },
+      { id: "teams", label: "Teams", href: "/college/teams" },
+      { id: "games", label: "Games", href: "/college/games" },
       { id: "leaders", label: "Leaders", href: "/college/leaders" },
     ],
   },
