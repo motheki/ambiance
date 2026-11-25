@@ -1,13 +1,11 @@
 import "server-only";
-import { IntentLink as Link } from "@/components/intent-link";
 import { searchPlayers } from "@/lib/nfl-server";
 import type { NflGame, NflPlayer, NflTeam } from "@/lib/nfl-types";
-import { EntityImage } from "@/components/data/entity-image";
 import { RankedList } from "@/components/data/ranked-list";
 import { defaultGameWeeks, splitGames } from "@/components/nfl-order";
-import { gameHref, gameWeekLabel, playerHref } from "@/components/nfl-ui";
-import { formatCount, MISSING } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { gameWeekLabel, playerHref } from "@/components/nfl-ui";
+export { ScoreTiles } from "@/components/nfl/score-tiles";
+import { formatCount } from "@/lib/format";
 
 const LEADERS = [
   { key: "passingYards", label: "Passing yards", short: "Pass yds", position: "QB" },
@@ -95,66 +93,4 @@ export function nextGames(games: NflGame[], asOfDate: string) {
     label: schedule.week ? gameWeekLabel(schedule.type, Number(schedule.week)) : null,
     games: week,
   };
-}
-
-export function ScoreTiles({
-  games,
-  teams,
-  className,
-}: {
-  games: NflGame[];
-  teams: NflTeam[];
-  className?: string;
-}) {
-  const byId = new Map(teams.map((team) => [team.id, team]));
-  return (
-    <ul
-      className={cn(
-        "grid grid-cols-[repeat(auto-fill,minmax(min(13rem,100%),1fr))] gap-2",
-        className,
-      )}
-    >
-      {games.map((game) => {
-        const sides = [
-          { id: game.awayTeam, score: game.awayScore, other: game.homeScore },
-          { id: game.homeTeam, score: game.homeScore, other: game.awayScore },
-        ];
-        const label = sides
-          .map(({ id, score }) => `${byId.get(id)?.name ?? id} ${score ?? "unavailable"}`)
-          .join(", ");
-        return (
-          <li key={game.id}>
-            <Link
-              href={gameHref(game.id)}
-              transitionTypes={["nav-forward"]}
-              aria-label={game.completed ? `Final: ${label}` : `${label}, scheduled`}
-              className="flex flex-col gap-1 rounded-lg border border-border bg-card px-3 py-2 shadow-elevation-1 hover:bg-accent/50"
-            >
-              {sides.map(({ id, score, other }) => {
-                const team = byId.get(id);
-                const won = game.completed && score !== null && other !== null && score > other;
-                return (
-                  <span key={id} className="flex items-center gap-2 text-sm">
-                    <EntityImage
-                      decorative
-                      src={team?.logo}
-                      name={team?.name ?? id}
-                      size="xs"
-                      kind="logo"
-                    />
-                    <span className={cn("flex-1", won ? "font-semibold" : "text-muted-foreground")}>
-                      {team?.abbreviation ?? team?.name ?? id}
-                    </span>
-                    <span className={cn("tabular-nums", won && "font-semibold")}>
-                      {game.completed || score !== null ? formatCount(score) : MISSING}
-                    </span>
-                  </span>
-                );
-              })}
-            </Link>
-          </li>
-        );
-      })}
-    </ul>
-  );
 }
