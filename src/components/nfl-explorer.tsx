@@ -125,7 +125,7 @@ export function NflExplorer({
       id="player-explorer"
       aria-label="Player explorer"
       data-slot="card"
-      className="flex min-w-0 flex-col gap-3 rounded-xl bg-card p-3 shadow-elevation-1 ring-1 ring-foreground/10 sm:p-4"
+      className="flex min-w-0 flex-col gap-3 rounded-xl bg-card p-3 dotted-card sm:p-4"
     >
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_5.75rem] gap-2 sm:grid-cols-[10rem_14rem_7.5rem]">
         <Filter
@@ -186,7 +186,7 @@ export function NflExplorer({
         {initialQuery ? (
           <Link
             href={href({ season, position, team })}
-            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-secondary px-3 text-xs font-medium hover:bg-accent"
+            className="inline-flex h-8 items-center gap-1.5 rounded-full border dotted-edge bg-secondary px-3 text-xs font-medium hover:bg-accent"
             aria-label={`Clear search “${initialQuery}”`}
           >
             “{initialQuery}”

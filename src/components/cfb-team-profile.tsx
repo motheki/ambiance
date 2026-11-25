@@ -120,7 +120,7 @@ function ScheduleList({ games, season }: { games: CfbScheduleGame[]; season: num
       {games.map((game) => {
         const outcome = game.result;
         return (
-          <li key={game.gameId} className="border-b border-border last:border-0">
+          <li key={game.gameId} className="border-b dotted-edge last:border-0">
             <div className="grid min-h-10 grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-2 text-sm">
               <CfbWeekLabel
                 seasonType={game.seasonType}

@@ -75,7 +75,7 @@ function StatisticPicker({
       <ComboboxLabel className="sr-only">Explore a statistic</ComboboxLabel>
       <div
         data-stat-picker
-        className="flex h-11 w-full items-center rounded-lg border border-input bg-card pl-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 sm:w-56"
+        className="flex h-11 w-full items-center rounded-lg border border-dotted border-input bg-card pl-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 sm:w-56"
       >
         <ComboboxInput
           placeholder={`Any of ${QUESTION_METRICS.length} statistics`}
@@ -180,7 +180,7 @@ export function NflQuestion({ season }: { season?: number }) {
     <section
       aria-label="Ask a football question"
       data-slot="card"
-      className="flex min-w-0 flex-col gap-3 rounded-xl bg-card p-3 shadow-elevation-1 ring-1 ring-foreground/10 sm:p-4"
+      className="flex min-w-0 flex-col gap-3 rounded-xl bg-card p-3 dotted-card sm:p-4"
     >
       <form onSubmit={submit} className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <Field data-invalid={invalid || undefined} className="min-w-0 flex-1 gap-0">
@@ -254,7 +254,7 @@ export function NflQuestion({ season }: { season?: number }) {
                 setInvalid(false);
                 input.current?.focus();
               }}
-              className="inline-flex h-8 items-center rounded-full border border-border px-3 text-xs whitespace-nowrap text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
+              className="inline-flex h-8 items-center rounded-full border dotted-edge px-3 text-xs whitespace-nowrap text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
             >
               {example}
             </button>
@@ -271,7 +271,7 @@ export function NflQuestion({ season }: { season?: number }) {
           </>
         )}
         {error && (
-          <p role="alert" className="rounded-lg border border-border px-3 py-2 text-sm">
+          <p role="alert" className="rounded-lg border dotted-edge px-3 py-2 text-sm">
             <span className="font-medium">
               {invalid ? "Try a more specific question" : "Answer unavailable"}
             </span>{" "}
@@ -304,7 +304,7 @@ export function QuestionAnswer({ result }: { result: NflQuestionResult }) {
         result.matches?.length ? (
           <ul className="grid gap-x-4 sm:grid-cols-2 lg:grid-cols-3">
             {result.matches.map((player) => (
-              <li key={`${player.playerId}-${player.season}`} className="border-b border-border">
+              <li key={`${player.playerId}-${player.season}`} className="border-b dotted-edge">
                 <Link
                   transitionTypes={["nav-forward"]}
                   href={playerHref(player.playerId, player.season)}

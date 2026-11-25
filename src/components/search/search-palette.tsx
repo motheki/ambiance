@@ -129,7 +129,7 @@ export function SearchPalette() {
           onAction={close}
           className="flex min-h-0 flex-col"
         >
-          <div className="flex items-center gap-2 border-b border-border px-3">
+          <div className="flex items-center gap-2 border-b dotted-edge px-3">
             <Search aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
             <CommandInput
               aria-label="Search players and teams"

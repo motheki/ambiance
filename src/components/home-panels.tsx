@@ -34,7 +34,7 @@ function LeaguePanel({
   return (
     <section
       aria-labelledby={`${league}-panel`}
-      className="flex min-w-0 flex-col gap-5 rounded-2xl border border-border bg-card p-4 shadow-elevation-1 sm:p-5"
+      className="flex min-w-0 flex-col gap-5 rounded-2xl dotted-card bg-card p-4 sm:p-5"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 id={`${league}-panel`} className="text-xl font-semibold tracking-tight">
@@ -66,7 +66,7 @@ function LeaguePanel({
               <Link
                 href={section.href}
                 transitionTypes={["nav-forward"]}
-                className="inline-flex min-h-9 items-center rounded-full border border-border px-3 text-sm font-medium hover:bg-accent"
+                className="inline-flex min-h-9 items-center rounded-full border dotted-edge px-3 text-sm font-medium hover:bg-accent"
               >
                 {section.label}
               </Link>
@@ -212,7 +212,7 @@ export function PanelSkeleton() {
   return (
     <div
       aria-hidden="true"
-      className="flex h-[26rem] flex-col gap-4 rounded-2xl border border-border bg-card p-5"
+      className="flex h-[26rem] flex-col gap-4 rounded-2xl dotted-card bg-card p-5"
     >
       <Skeleton className="h-6 w-40" />
       <div className="grid flex-1 gap-4 xl:grid-cols-2">
