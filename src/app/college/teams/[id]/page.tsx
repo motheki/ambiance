@@ -9,7 +9,8 @@ import {
   type CfbPageProps,
 } from "@/components/cfb-shared";
 import { isCfbId } from "@/components/cfb-ui";
-import { getCfbTeam } from "@/lib/cfb-server";
+import { getCfbRecruiting, getCfbTeam } from "@/lib/cfb-server";
+import { TeamRecruiting } from "@/components/college/recruiting";
 
 export const metadata = { title: "College team profile" };
 type Props = CfbPageProps & { params: Promise<{ id: string }> };
@@ -25,9 +26,26 @@ async function Content({ params, searchParams }: Props) {
     return <CfbUnavailable title="Team profile" />;
   }
   if (!profile) notFound();
+  // The class that signs during this season. Recruiting never breaks the page.
+  const recruiting = await getCfbRecruiting(profile.season + 1).catch(() => null);
+  const panel = recruiting && (
+    <TeamRecruiting
+      teamId={profile.team.teamId}
+      teamName={profile.team.name}
+      year={recruiting.year}
+      teams={recruiting.teams}
+      prospects={recruiting.prospects}
+      season={profile.season}
+      retrievedAt={recruiting.retrievedAt}
+    />
+  );
+  const hasClass =
+    recruiting &&
+    (recruiting.teams.some((t) => t.teamId === profile.team.teamId) ||
+      recruiting.prospects.some((p) => p.commit?.teamId === profile.team.teamId));
   return (
     <div data-testid="cfb-team-content">
-      <CfbTeamProfile profile={profile} />
+      <CfbTeamProfile profile={profile} recruiting={hasClass ? panel : undefined} />
     </div>
   );
 }

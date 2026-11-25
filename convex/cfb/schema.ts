@@ -1,5 +1,6 @@
 import { defineTable } from "convex/server";
 import { v, type Infer } from "convex/values";
+import { recruitingClassFields } from "./recruiting_model";
 
 // College football tables. Spread into the root schema; owned by convex/cfb/.
 //
@@ -357,4 +358,6 @@ export const cfbTables = {
     "by_generation_and_game",
     ["generation", "gameId"],
   ),
+  /** One On3 recruiting snapshot per class year, replaced on refresh. */
+  cfbRecruiting: defineTable(recruitingClassFields).index("by_year", ["year"]),
 };
