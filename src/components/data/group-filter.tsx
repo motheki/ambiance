@@ -1,0 +1,48 @@
+"use client";
+
+import { useState, type ReactNode } from "react";
+import { Segmented } from "@/components/data/segmented";
+
+export type FilterGroup = { id: string; label: string; title?: string; content: ReactNode };
+
+/**
+ * "All" plus one choice per group over server-rendered sections. Each section
+ * is rendered once; the filter only hides the others.
+ */
+export function GroupFilter({
+  label,
+  groups,
+  allLabel = "All",
+}: {
+  label: string;
+  groups: FilterGroup[];
+  allLabel?: string;
+}) {
+  const [filter, setFilter] = useState("ALL");
+  return (
+    <div className="flex min-w-0 flex-col gap-4">
+      {groups.length > 1 && (
+        <div className="no-scrollbar -mx-1 overflow-x-auto px-1 py-0.5">
+          <Segmented
+            label={label}
+            value={filter}
+            onValueChange={setFilter}
+            options={[
+              { value: "ALL", label: allLabel },
+              ...groups.map((group) => ({
+                value: group.id,
+                label: group.label,
+                title: group.title,
+              })),
+            ]}
+          />
+        </div>
+      )}
+      {groups.map((group) => (
+        <div key={group.id} hidden={filter !== "ALL" && filter !== group.id} className="min-w-0">
+          {group.content}
+        </div>
+      ))}
+    </div>
+  );
+}
