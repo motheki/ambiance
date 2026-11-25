@@ -4,6 +4,7 @@ import { ChartViewport } from "@/components/chart-viewport";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
+import { formatPercentile } from "@/lib/format";
 import {
   Table,
   TableBody,
@@ -65,7 +66,7 @@ export function StatSpider({
       </CardHeader>
       <CardContent className="grid items-center gap-6 lg:grid-cols-2">
         {points.length >= 3 ? (
-          <ChartViewport className="h-80 w-full">
+          <ChartViewport size="lg">
             <SpiderChart points={points} label={title} />
           </ChartViewport>
         ) : (
@@ -83,23 +84,21 @@ export function StatSpider({
           <TableHeader>
             <TableRow>
               <TableHead>Statistic</TableHead>
-              <TableHead className="text-right">Value</TableHead>
-              <TableHead className="text-right">Percentile</TableHead>
+              <TableHead numeric>Value</TableHead>
+              <TableHead numeric>Percentile</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {axes.map((axis) => (
               <TableRow key={axis.key}>
-                <TableCell>
+                <TableCell className="whitespace-normal">
                   {axis.label}
                   {axis.note && (
                     <span className="block text-xs text-muted-foreground">{axis.note}</span>
                   )}
                 </TableCell>
-                <TableCell className="text-right tabular-nums">{axis.display}</TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {axis.percentile === null ? "—" : Math.round(axis.percentile)}
-                </TableCell>
+                <TableCell numeric>{axis.display}</TableCell>
+                <TableCell numeric>{formatPercentile(axis.percentile)}</TableCell>
               </TableRow>
             ))}
           </TableBody>

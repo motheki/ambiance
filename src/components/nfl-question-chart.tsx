@@ -1,7 +1,7 @@
 "use client";
 
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
-import { number } from "@/components/nfl-ui";
+import { formatNumber as number } from "@/lib/format";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 
 export default function QuestionChart({
@@ -14,7 +14,7 @@ export default function QuestionChart({
   return (
     <ChartContainer
       config={{ value: { label, color: "var(--chart-1)" } }}
-      className="h-80 w-full"
+      className="aspect-auto size-full"
       role="group"
       aria-label={`${label} by player bar chart`}
     >

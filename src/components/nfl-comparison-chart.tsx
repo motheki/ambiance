@@ -1,6 +1,6 @@
 "use client";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis, Cell } from "recharts";
-import { number } from "@/components/nfl-ui";
+import { formatNumber as number } from "@/lib/format";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
 export default function ComparisonChart({
   rows,
@@ -12,7 +12,7 @@ export default function ComparisonChart({
   return (
     <ChartContainer
       config={{ value: { label, color: "var(--team-chart)" } }}
-      className="h-56 w-full"
+      className="aspect-auto size-full"
       role="group"
       aria-label={`${label} team comparison`}
     >

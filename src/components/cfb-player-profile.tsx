@@ -1,4 +1,6 @@
-import { ArrowLeft } from "lucide-react";
+import { formatCfbStat } from "@/lib/format";
+import { Breadcrumbs } from "@/components/layout/breadcrumbs";
+import { sectionCrumbs } from "@/components/layout/nav-config";
 import { IntentLink as Link } from "@/components/intent-link";
 import { ProfileNavigation } from "@/components/profile-navigation";
 import { Badge } from "@/components/ui/badge";
@@ -17,12 +19,11 @@ import { SeasonPicker } from "@/components/season-picker";
 import { StatSpider, type SpiderAxis } from "@/components/stat-spider";
 import { height, number } from "@/components/nfl-ui";
 import { CfbProvenance } from "@/components/cfb-shared";
-import { cfbHref, cfbPlayerHref, cfbTeamHref, cfbTeamStyle } from "@/components/cfb-ui";
+import { cfbPlayerHref, cfbTeamHref, cfbTeamStyle } from "@/components/cfb-ui";
 import {
   CFB_AXES,
   CFB_GROUP_LABELS,
   CFB_STAT_TABLES,
-  formatCfb,
   type CfbAxisKey,
   type CfbGroup,
   type CfbStats,
@@ -39,7 +40,7 @@ export function spiderAxes(spider: CfbPlayerProfile["player"]["spider"]): Spider
         key: axis.key,
         label: definition.label,
         short: definition.short,
-        display: formatCfb(axis.value, definition.format),
+        display: formatCfbStat(axis.value, definition.format),
         percentile: axis.percentile,
         note:
           axis.value === null
@@ -58,7 +59,7 @@ function seasonMetrics(stats: CfbStats) {
   return CFB_STAT_TABLES.filter((table) => stats[table.key]).map((table) => ({
     table,
     metrics: table.columns.map((column) => {
-      const display = formatCfb(column.value(stats), column.format);
+      const display = formatCfbStat(column.value(stats), column.format);
       return {
         category: "",
         key: `${table.key}-${column.key}`,
@@ -134,7 +135,7 @@ function Career({ profile }: { profile: CfbPlayerProfile }) {
                   </TableCell>
                   {table.columns.map((column) => (
                     <TableCell key={column.key} className="text-right tabular-nums">
-                      {formatCfb(column.value(entry.stats), column.format)}
+                      {formatCfbStat(column.value(entry.stats), column.format)}
                     </TableCell>
                   ))}
                 </TableRow>
@@ -155,13 +156,13 @@ export function CfbPlayerProfile({ profile }: { profile: CfbPlayerProfile }) {
   const categories = seasonMetrics(player.stats);
   return (
     <div className="team-surface flex flex-col gap-7" style={cfbTeamStyle(team)}>
-      <Link
-        href={team ? cfbTeamHref(team.teamId, season) : cfbHref(season)}
-        transitionTypes={["nav-back"]}
-        className="inline-flex min-h-11 w-fit items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
-      >
-        <ArrowLeft aria-hidden="true" className="size-4" /> {team?.name ?? "College football"}
-      </Link>
+      <Breadcrumbs
+        items={[
+          ...sectionCrumbs("college", "players", season),
+          ...(team ? [{ label: team.name, href: cfbTeamHref(team.teamId, season) }] : []),
+          { label: player.name },
+        ]}
+      />
       <ProfileNavigation
         sections={[
           { id: "overview", label: "Overview" },

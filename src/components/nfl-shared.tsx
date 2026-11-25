@@ -1,13 +1,15 @@
 import { IntentLink as Link } from "@/components/intent-link";
-import { getImageProps } from "next/image";
-import { cn } from "@/lib/utils";
 import type { Coverage, FootballMetric, NflGame, NflPlayer, NflTeam } from "@/lib/nfl-types";
-import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from "@/components/ui/card";
 import { Empty, EmptyHeader, EmptyTitle, EmptyDescription } from "@/components/ui/empty";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
+import { EntityImage, type EntityImageSize } from "@/components/data/entity-image";
+import { StatGrid } from "@/components/data/stat-grid";
+import { PageHeader } from "@/components/layout/page-header";
+import type { Crumb } from "@/components/layout/breadcrumbs";
+import { PageSkeleton } from "@/components/layout/page-skeleton";
+import { formatMetric, formatNumber, formatYear } from "@/lib/format";
 import { playerMetrics } from "@/components/nfl-series";
 import { splitGames } from "@/components/nfl-order";
 import { metricLabel, metricCategoryLabel } from "@/lib/football/position-metrics";
@@ -22,10 +24,8 @@ import {
 } from "@/components/ui/table";
 import {
   gameDate,
+  gameHref,
   gameStatus,
-  imageUrl,
-  number,
-  metricNumber,
   playerHref,
   teamName,
   teamHref,
@@ -44,52 +44,28 @@ export function SeasonFallback({ value }: { value?: { requested: number; selecte
   );
 }
 
+/** Avatar or logo at the shared size scale; `large` is the profile size. */
 export function EntityAvatar({
   src,
   name,
   large = false,
   decorative = false,
+  size,
 }: {
   src?: string | null;
   name: string;
   large?: boolean;
   decorative?: boolean;
+  size?: EntityImageSize;
 }) {
-  const url = imageUrl(src);
-  const image = url
-    ? getImageProps({
-        src: url,
-        alt: "",
-        width: large ? 128 : 40,
-        height: large ? 128 : 40,
-        sizes: large ? "(min-width: 640px) 128px, 96px" : "40px",
-        quality: 75,
-        loading: large ? "eager" : "lazy",
-      }).props
-    : undefined;
   return (
-    <Avatar
-      className={large ? "size-24 sm:size-32" : "size-10"}
-      role={decorative ? undefined : "img"}
-      aria-label={decorative ? undefined : name}
-      aria-hidden={decorative || undefined}
-    >
-      {image && (
-        <AvatarImage
-          {...image}
-          keepMounted
-          className="data-[loading]:opacity-0 data-[error]:hidden"
-        />
-      )}
-      <AvatarFallback className="absolute inset-0" aria-hidden="true">
-        {name
-          .split(/\s+/)
-          .filter(Boolean)
-          .slice(0, 2)
-          .map((p) => p[0])
-          .join("")}
-      </AvatarFallback>
-    </Avatar>
+    <EntityImage
+      src={src}
+      name={name}
+      decorative={decorative}
+      size={size ?? (large ? "xl" : "md")}
+      priority={large}
+    />
   );
 }
 export function NoData({
@@ -145,53 +121,27 @@ export function BoxScoreCoverage({ coverage = [] }: { coverage?: Coverage[] }) {
 }
 export function PageHeading({
   title,
-  eyebrow = "NFL / THE NUMBERS",
+  breadcrumbs,
   children,
 }: {
   title: string;
-  eyebrow?: string;
+  breadcrumbs?: Crumb[];
   children?: React.ReactNode;
 }) {
-  return (
-    <header className="flex flex-col gap-3 py-3 sm:py-5">
-      <p className="text-xs font-medium tracking-[0.2em] text-muted-foreground uppercase">
-        {eyebrow}
-      </p>
-      <div className="flex flex-wrap items-end justify-between gap-6">
-        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{title}</h1>
-        {children}
-      </div>
-    </header>
-  );
+  return <PageHeader title={title} breadcrumbs={breadcrumbs} actions={children} />;
 }
+/** Text-free loading state; the title is announced, not shown. */
 export function NflLoading({
-  title = "NFL explorer",
+  title = "NFL statistics",
   embedded = false,
 }: {
   title?: string;
   embedded?: boolean;
 }) {
   return (
-    <section
-      data-testid="nfl-loading"
-      aria-label={`Loading ${title}`}
-      className="flex flex-col gap-6"
-    >
-      {embedded ? (
-        <h2 className="text-xl font-semibold">{title}</h2>
-      ) : (
-        <PageHeading title={title} />
-      )}
-      <p role="status" className="text-sm text-muted-foreground">
-        Loading statistics…
-      </p>
-      <div aria-hidden="true" className="grid gap-4 sm:grid-cols-3">
-        <Skeleton className="h-32" />
-        <Skeleton className="h-32" />
-        <Skeleton className="h-32" />
-      </div>
-      <Skeleton aria-hidden="true" className="h-72 w-full" />
-    </section>
+    <div data-testid="nfl-loading">
+      <PageSkeleton label={`Loading ${title}`} header={!embedded} />
+    </div>
   );
 }
 export function Metrics({
@@ -218,27 +168,19 @@ export function Metrics({
       </CardHeader>
       <CardContent>
         {metrics.length ? (
-          <dl
-            className={cn(
-              "grid grid-cols-2",
-              compact ? "gap-x-4 gap-y-5" : "gap-x-6 gap-y-7 sm:grid-cols-3 lg:grid-cols-4",
-            )}
-          >
-            {metrics.map((m, i) => (
-              <div key={`${m.category}-${m.key}-${i}`} className="flex flex-col gap-2">
-                <dt className="text-xs text-muted-foreground">
-                  {m.category
-                    ? `${metricLabel(m)} · ${metricCategoryLabel(m.category)}`
-                    : metricLabel(m)}
-                </dt>
-                <dd className="text-2xl font-semibold tabular-nums">
-                  {m.key === "draftYear" && m.value !== null
-                    ? String(m.value)
-                    : metricNumber(m.value, m.displayValue)}
-                </dd>
-              </div>
-            ))}
-          </dl>
+          <StatGrid
+            columns={compact ? 2 : "auto"}
+            items={metrics.map((m, i) => ({
+              key: `${m.category}-${m.key}-${i}`,
+              // "regular" restates the card's scope; other categories disambiguate labels.
+              label:
+                m.category && m.category !== "regular"
+                  ? `${metricLabel(m)} · ${metricCategoryLabel(m.category)}`
+                  : metricLabel(m),
+              value:
+                m.key === "draftYear" && m.value !== null ? formatYear(m.value) : formatMetric(m),
+            }))}
+          />
         ) : (
           <NoData title="Metrics unavailable" />
         )}
@@ -266,7 +208,9 @@ export function PlayerTable({
           <TableHead>Player</TableHead>
           <TableHead>Team</TableHead>
           <TableHead>Pos</TableHead>
-          <TableHead className="text-right">GP</TableHead>
+          <TableHead numeric>
+            <abbr title="Games played">GP</abbr>
+          </TableHead>
           <TableHead>Season production</TableHead>
         </TableRow>
       </TableHeader>
@@ -281,16 +225,16 @@ export function PlayerTable({
                 <Link
                   href={playerHref(p.id, season)}
                   transitionTypes={["nav-forward"]}
-                  className="flex min-h-11 w-fit items-center gap-3 font-medium hover:underline"
+                  className="flex min-h-11 w-fit items-center gap-2.5 font-medium hover:underline"
                 >
-                  <EntityAvatar decorative name={p.name} src={p.headshot} />
+                  <EntityAvatar decorative name={p.name} src={p.headshot} size="sm" />
                   {p.name}
                 </Link>
               </TableCell>
               <TableCell>
                 {p.team ? (
                   <Link
-                    className="inline-flex min-h-11 items-center px-1 hover:underline"
+                    className="inline-flex min-h-11 items-center hover:underline"
                     href={teamHref(p.team, season)}
                     transitionTypes={["nav-forward"]}
                   >
@@ -305,14 +249,14 @@ export function PlayerTable({
               <TableCell>
                 <Badge variant="secondary">{p.position || "—"}</Badge>
               </TableCell>
-              <TableCell className="text-right tabular-nums">{number(p.games)}</TableCell>
+              <TableCell numeric>{formatNumber(p.games)}</TableCell>
               <TableCell>
                 {production.length ? (
-                  <dl className="flex flex-wrap gap-x-5 gap-y-1">
+                  <dl className="flex gap-x-5">
                     {production.map((metric) => (
-                      <div className="flex gap-2" key={metric.key}>
-                        <dt className="text-muted-foreground">{metric.label}</dt>
-                        <dd className="tabular-nums">{number(metric.value)}</dd>
+                      <div className="flex gap-1.5" key={metric.key}>
+                        <dt className="order-2 text-muted-foreground">{metric.label}</dt>
+                        <dd className="order-1 font-medium tabular-nums">{formatMetric(metric)}</dd>
                       </div>
                     ))}
                   </dl>
@@ -356,7 +300,7 @@ export function Schedule({
         <CardTitle>
           <h2>{title}</h2>
         </CardTitle>
-        <CardDescription>All times and dates shown in UTC.</CardDescription>
+        <CardDescription>Dates in UTC</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
         {!games.length ? (
@@ -378,7 +322,7 @@ export function Schedule({
                     <TableHead>Date</TableHead>
                     <TableHead>Week</TableHead>
                     <TableHead>Matchup</TableHead>
-                    <TableHead>Score</TableHead>
+                    <TableHead numeric>Score</TableHead>
                     <TableHead>Status</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -392,14 +336,14 @@ export function Schedule({
                       <TableCell>
                         <Link
                           className="inline-flex min-h-11 items-center font-medium hover:underline"
-                          href={`/games/${g.id}`}
+                          href={gameHref(g.id)}
                           transitionTypes={["nav-forward"]}
                         >
                           {teamName(g.awayTeam, teams)} @ {teamName(g.homeTeam, teams)}
                         </Link>
                       </TableCell>
-                      <TableCell className="tabular-nums">
-                        {number(g.awayScore)} – {number(g.homeScore)}
+                      <TableCell numeric>
+                        {formatNumber(g.awayScore)}–{formatNumber(g.homeScore)}
                       </TableCell>
                       <TableCell>{gameStatus(g)}</TableCell>
                     </TableRow>

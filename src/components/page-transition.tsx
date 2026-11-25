@@ -1,20 +1,21 @@
 import { Suspense, ViewTransition, type ReactNode } from "react";
 
-/** Page-owned boundaries keep persistent navigation still during route changes. */
-export function PageTransition({ children }: { children: ReactNode }) {
+/**
+ * The one route transition, mounted once around the page area by the root
+ * layout. Every navigation updates this single boundary, so the outgoing and
+ * incoming page (including loading states) are one snapshot pair: the old one
+ * fades out completely before the new one fades in. Header and footer sit
+ * outside it and never animate. Browser back/forward carries no type and
+ * swaps instantly.
+ */
+export function RouteTransition({ children }: { children: ReactNode }) {
   return (
     <ViewTransition
       default="none"
-      enter={{
+      update={{
         "nav-forward": "nav-forward",
         "nav-back": "nav-back",
-        "nav-lateral": "page-fade",
-        default: "none",
-      }}
-      exit={{
-        "nav-forward": "nav-forward",
-        "nav-back": "nav-back",
-        "nav-lateral": "page-fade",
+        "nav-lateral": "nav-lateral",
         default: "none",
       }}
     >
@@ -23,7 +24,10 @@ export function PageTransition({ children }: { children: ReactNode }) {
   );
 }
 
-/** Data reveals are separate transitions from the initial navigation. */
+/**
+ * Data arriving after navigation. Fallbacks hold no visible text, so the
+ * skeleton fading out under the content never shows two text layers.
+ */
 export function DataReveal({ children, fallback }: { children: ReactNode; fallback: ReactNode }) {
   return (
     <Suspense

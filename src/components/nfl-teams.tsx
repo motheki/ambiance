@@ -3,14 +3,6 @@ import { useState } from "react";
 import { IntentLink as Link } from "@/components/intent-link";
 import { ArrowUpRight } from "lucide-react";
 import type { NflTeam } from "@/lib/nfl-types";
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardContent,
-  CardDescription,
-  CardFooter,
-} from "@/components/ui/card";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { EntityAvatar, NoData } from "@/components/nfl-shared";
@@ -39,43 +31,30 @@ export function NflTeams({ teams, season }: { teams: NflTeam[]; season: number }
         </Field>
       </FieldGroup>
       {filtered.length ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {filtered.map((t) => (
-            <Card key={t.id} className="team-surface team-card" style={teamStyle(t)}>
-              <CardHeader>
-                <EntityAvatar name={t.name} src={t.logo} />
-                <CardTitle>
-                  <h2>
-                    <Link
-                      transitionTypes={["nav-forward"]}
-                      className="inline-flex min-h-11 items-center hover:underline"
-                      href={teamHref(t.id, season)}
-                    >
-                      {t.name}
-                    </Link>
-                  </h2>
-                </CardTitle>
-                <CardDescription>
-                  {[t.conference, t.division].filter(Boolean).join(" · ") || "Division unavailable"}
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <span className="text-4xl font-semibold tracking-tight text-muted-foreground">
-                  {t.abbreviation ?? "NFL"}
+            <li key={t.id} className="team-surface" style={teamStyle(t)}>
+              <Link
+                transitionTypes={["nav-forward"]}
+                href={teamHref(t.id, season)}
+                className="team-card flex min-h-16 items-center gap-3 rounded-xl bg-card px-3 py-2 shadow-elevation-1 hover:bg-accent/50"
+              >
+                <EntityAvatar decorative name={t.name} src={t.logo} />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="font-medium">{t.name}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {[t.conference, t.division].filter(Boolean).join(" · ") ||
+                      "Division unavailable"}
+                  </span>
                 </span>
-              </CardContent>
-              <CardFooter>
-                <Link
-                  href={teamHref(t.id, season)}
-                  transitionTypes={["nav-forward"]}
-                  className="flex min-h-11 w-full items-center justify-between text-sm"
-                >
-                  Roster & season <ArrowUpRight aria-hidden="true" className="size-4" />
-                </Link>
-              </CardFooter>
-            </Card>
+                <ArrowUpRight
+                  aria-hidden="true"
+                  className="size-4 shrink-0 text-muted-foreground"
+                />
+              </Link>
+            </li>
           ))}
-        </div>
+        </ul>
       ) : (
         <NoData title="No teams found" detail="Try a different name or season." />
       )}

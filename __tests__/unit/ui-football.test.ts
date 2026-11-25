@@ -35,6 +35,7 @@ describe("UI data safety", () => {
       expect(hexColor(color)).toBeUndefined();
     expect(teamStyle()).toEqual({});
     expect(file("src/app/globals.css")).toContain("--team-chart: color-mix");
+    expect(file("src/app/globals.css")).toContain("--team-accent:");
   });
   test("season and numeric ESPN identifiers validate strictly", () => {
     expect(seasonValue("1920", 2026)).toBe(1920);
@@ -73,8 +74,11 @@ describe("bounded search", () => {
     expect(url.searchParams.get("limit")).toBe("25");
     expect(url.searchParams.get("offset")).toBe("4000");
   });
-  test("main page never loads dataset; client never loads WASM", () => {
-    expect(file("src/app/page.tsx")).not.toContain("getNflDataset");
+  test("main pages never load the full dataset; client never loads WASM", () => {
+    for (const page of ["src/app/page.tsx", "src/app/nfl/page.tsx", "src/app/nfl/players/page.tsx"])
+      expect(file(page)).not.toContain("getNflDataset");
+    expect(file("src/components/home-panels.tsx")).not.toContain("getNflDataset");
+    expect(file("src/components/nfl-snapshot.tsx")).not.toContain("getNflDataset");
     expect(file("src/components/use-nfl-search.ts")).not.toMatch(/wasm|Worker/);
     expect(file("src/components/use-nfl-search.ts")).toContain("controller.abort()");
   });
@@ -148,11 +152,14 @@ describe("chart integrity", () => {
 test("every data route retains a Suspense shell", () => {
   for (const path of [
     "page.tsx",
-    "players/[id]/page.tsx",
-    "teams/page.tsx",
-    "teams/[id]/page.tsx",
-    "games/page.tsx",
-    "games/[id]/page.tsx",
+    "nfl/page.tsx",
+    "nfl/players/page.tsx",
+    "nfl/players/[id]/page.tsx",
+    "nfl/teams/page.tsx",
+    "nfl/teams/[id]/page.tsx",
+    "nfl/games/page.tsx",
+    "nfl/games/[id]/page.tsx",
+    "nfl/leaders/page.tsx",
   ])
     expect(file(`src/app/${path}`)).toContain("<DataReveal fallback=");
   expect(file("src/components/page-transition.tsx")).toMatch(/<Suspense\s+fallback=/);

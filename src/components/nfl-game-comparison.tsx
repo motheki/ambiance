@@ -7,13 +7,14 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { FilterSelect, FilterSelectOption } from "@/components/ui/filter-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { NoData } from "@/components/nfl-shared";
-import { hexColor, teamName, number } from "@/components/nfl-ui";
+import { hexColor, teamName } from "@/components/nfl-ui";
+import { formatMetric } from "@/lib/format";
 import { ChartViewport } from "@/components/chart-viewport";
 import { orderMetrics } from "@/components/nfl-order";
 import { metricLabel } from "@/lib/football/position-metrics";
 const ComparisonChart = dynamic(() => import("@/components/nfl-comparison-chart"), {
   ssr: false,
-  loading: () => <Skeleton className="h-56 w-full" />,
+  loading: () => <Skeleton className="size-full" />,
 });
 export function GameComparison({
   profile,
@@ -52,10 +53,11 @@ export function GameComparison({
   });
   return (
     <Card
+      className="team-pair"
       style={
         {
-          "--away-chart": `color-mix(in srgb, ${colors[0]} 55%, var(--foreground))`,
-          "--home-chart": `color-mix(in srgb, ${colors[1]} 55%, var(--foreground))`,
+          "--away-color": colors[0],
+          "--home-color": colors[1],
         } as CSSProperties
       }
     >
@@ -88,7 +90,7 @@ export function GameComparison({
             ) : (
               <p className="text-sm font-medium">{metricLabel(metric[1])}</p>
             )}
-            <ChartViewport className="h-56 w-full">
+            <ChartViewport size="sm">
               <ComparisonChart rows={rows} label={metricLabel(metric[1])} />
             </ChartViewport>
             <dl className="grid grid-cols-2 gap-6">
@@ -97,7 +99,9 @@ export function GameComparison({
                   <dt className="text-sm text-muted-foreground">
                     {r.label} · {metricLabel(metric[1])}
                   </dt>
-                  <dd className="text-2xl font-semibold tabular-nums">{number(r.value)}</dd>
+                  <dd className="text-lg font-semibold tabular-nums">
+                    {formatMetric({ ...metric[1], value: r.value, displayValue: null })}
+                  </dd>
                 </div>
               ))}
             </dl>

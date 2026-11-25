@@ -1,7 +1,8 @@
 "use client";
 import dynamic from "next/dynamic";
 import { useId, useState } from "react";
-import { hasChartData, number, type TrendSeries } from "@/components/nfl-ui";
+import { hasChartData, type TrendSeries } from "@/components/nfl-ui";
+import { formatNumber } from "@/lib/format";
 import { NoData } from "@/components/nfl-shared";
 import { ChartViewport } from "@/components/chart-viewport";
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from "@/components/ui/card";
@@ -19,7 +20,7 @@ import {
 } from "@/components/ui/table";
 const TrendChart = dynamic(() => import("@/components/nfl-trend-chart"), {
   ssr: false,
-  loading: () => <Skeleton className="h-64 w-full" aria-label="Loading chart" />,
+  loading: () => <Skeleton className="size-full" aria-label="Loading chart" />,
 });
 export function NflTrends({
   title,
@@ -65,7 +66,7 @@ export function NflTrends({
             ) : (
               <p className="text-sm font-medium">{active.label}</p>
             )}
-            <ChartViewport>
+            <ChartViewport size="md">
               <TrendChart points={active.points} label={active.label} />
             </ChartViewport>
             <details>
@@ -79,14 +80,14 @@ export function NflTrends({
                 <TableHeader>
                   <TableRow>
                     <TableHead>Period</TableHead>
-                    <TableHead className="text-right">{active.label}</TableHead>
+                    <TableHead numeric>{active.label}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {active.points.map((p, i) => (
                     <TableRow key={`${p.label}-${i}`}>
                       <TableCell>{p.label}</TableCell>
-                      <TableCell className="text-right tabular-nums">{number(p.value)}</TableCell>
+                      <TableCell numeric>{formatNumber(p.value)}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

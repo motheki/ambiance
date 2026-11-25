@@ -1,3 +1,4 @@
+import { formatCfbStat } from "@/lib/format";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
@@ -18,7 +19,7 @@ import {
   CfbTeamLink,
 } from "@/components/cfb-shared";
 import { cfbTeamStyle, recordOrDash } from "@/components/cfb-ui";
-import { formatCfb } from "@/lib/cfb/metrics";
+
 import type { CfbConference, CfbOverview, CfbPoll } from "@/lib/cfb-types";
 
 function Poll({ poll, season }: { poll: CfbPoll | null; season: number }) {
@@ -71,10 +72,10 @@ function Poll({ poll, season }: { poll: CfbPoll | null; season: number }) {
                   </TableCell>
                   <TableCell className="tabular-nums">{entry.record ?? "—"}</TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {formatCfb(entry.points)}
+                    {formatCfbStat(entry.points)}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {entry.firstPlaceVotes ? formatCfb(entry.firstPlaceVotes) : "—"}
+                    {entry.firstPlaceVotes ? formatCfbStat(entry.firstPlaceVotes) : "—"}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
                     {entry.previousRank ?? "NR"}

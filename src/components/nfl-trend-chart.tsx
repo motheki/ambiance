@@ -6,7 +6,8 @@ import {
   ChartTooltipContent,
   type ChartConfig,
 } from "@/components/ui/chart";
-import { number, type TrendPoint } from "@/components/nfl-ui";
+import type { TrendPoint } from "@/components/nfl-ui";
+import { formatNumber as number } from "@/lib/format";
 const config = {
   value: { label: "Value", color: "var(--team-chart)" },
 } satisfies ChartConfig;
@@ -14,7 +15,7 @@ export default function NflTrendChart({ points, label }: { points: TrendPoint[];
   return (
     <ChartContainer
       config={{ value: { ...config.value, label } }}
-      className="h-64 w-full"
+      className="aspect-auto size-full"
       role="group"
       aria-label={`${label} line chart`}
     >

@@ -31,15 +31,17 @@ describe("football question UI", () => {
     expect(labelId).toBeTruthy();
     expect(html).toContain(`aria-labelledby="${labelId}"`);
     expect(html).toContain('aria-controls="football-answer"');
-    expect(html).toContain("Defaults to 2023");
+    expect(html).toContain("2023 unless you name a year");
     expect(html).toContain("Regular season");
+    // Examples are compact chips, not full-width buttons with arrows.
+    expect(html).not.toContain("Find players, compare performances");
     expect(html).toContain('maxLength="200"');
   });
 
   test("answers preserve observed zero, escape source text, and link native player IDs", () => {
     const html = renderToStaticMarkup(h(QuestionAnswer, { result: answer }));
     expect(html).toContain("Test &lt;Player&gt;");
-    expect(html).toContain("/players/00-0000001?season=2023");
+    expect(html).toContain('href="/nfl/players/00-0000001?season=2023"');
     expect(html).toMatch(/>0<\/td>/);
     expect(html).toContain("2023 · REG");
     expect(html).toContain("Imported regular-season records only.");
@@ -79,7 +81,7 @@ describe("football question UI", () => {
         },
       }),
     );
-    expect(html).toContain("/players/00-0019596?season=2022");
+    expect(html).toContain('href="/nfl/players/00-0019596?season=2022"');
     expect(html).toContain("Tom Brady");
     expect(html).not.toContain("No matching statistics");
   });
@@ -110,6 +112,7 @@ describe("football question UI", () => {
       expect(validId(id)).toBe(true);
     for (const id of ["../../admin", "00-123", "2023_01_KC_DET/extra", "<script>"])
       expect(validId(id)).toBe(false);
-    expect(playerHref("00-0033873", 2023)).toBe("/players/00-0033873?season=2023");
+    expect(playerHref("00-0033873", 2023)).toBe("/nfl/players/00-0033873?season=2023");
+    expect(playerHref("00-0033873")).toBe("/nfl/players/00-0033873");
   });
 });

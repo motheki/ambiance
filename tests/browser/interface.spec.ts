@@ -5,8 +5,8 @@ for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
-    await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Football, at a glance");
+    await page.goto("/nfl/players");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Players");
     const position = page.getByRole("combobox", {
       name: "Position",
       exact: true,
@@ -24,6 +24,9 @@ for (const colorScheme of ["light", "dark"] as const) {
     await position.click();
     await page.keyboard.press("Escape");
     await expect(position).toBeFocused();
+    await expect(page.locator(".league-link[aria-current]")).toHaveText("NFL");
+    await expect(page.locator('.section-tab[aria-current="page"]')).toHaveText("Players");
+    await expect(page.locator('[data-slot="table-head"]').first()).toBeVisible({ timeout: 30000 });
     const colors = await page.evaluate(() => {
       const luminance = (rgb: number[]) =>
         rgb
@@ -37,8 +40,8 @@ for (const colorScheme of ["light", "dark"] as const) {
       };
       const body = getComputedStyle(document.body);
       const control = getComputedStyle(document.querySelector(".filter-select-trigger")!);
-      const muted = getComputedStyle(document.querySelector('[data-slot="card-description"]')!);
-      const primary = getComputedStyle(document.querySelector('nav a[aria-current="page"]')!);
+      const muted = getComputedStyle(document.querySelector('[data-slot="table-head"]')!);
+      const primary = getComputedStyle(document.querySelector(".league-link[aria-current]")!);
       return {
         background: body.backgroundColor,
         text: ratio(body.color, body.backgroundColor),
@@ -54,10 +57,9 @@ for (const colorScheme of ["light", "dark"] as const) {
     expect(colors.muted).toBeGreaterThanOrEqual(4.5);
     expect(colors.edge).toBeGreaterThanOrEqual(3);
     expect(colors.primary).toBeGreaterThanOrEqual(4.5);
-    const questionBackground = await page
-      .locator("#football-question")
-      .evaluate((input) => getComputedStyle(input.parentElement!).backgroundColor);
-    if (colorScheme === "dark") expect(questionBackground).toBe("rgb(44, 37, 30)");
+    expect(
+      await page.locator("[data-site-header]").evaluate((el) => el.getBoundingClientRect().height),
+    ).toBeLessThanOrEqual(64);
     console.info(colorScheme, colors);
     await expect(page.locator("#player-results")).toHaveAttribute("aria-busy", "false", {
       timeout: 30000,
@@ -68,15 +70,15 @@ for (const colorScheme of ["light", "dark"] as const) {
     });
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(position).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-      true,
-    );
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+      .toBe(true);
     const searchBox = await page.getByRole("searchbox", { name: "Search players" }).boundingBox();
     expect(searchBox!.y).toBeLessThan(844);
-    const questionBox = await page
-      .getByRole("region", { name: "Ask a football question" })
-      .boundingBox();
-    expect(searchBox!.y).toBeLessThan(questionBox!.y);
+    // Brand row plus the section tabs stay within ~100px on a phone.
+    expect(
+      await page.locator("[data-site-header]").evaluate((el) => el.getBoundingClientRect().height),
+    ).toBeLessThanOrEqual(100);
     await position.click();
     const list = page.getByRole("listbox");
     await expect(list).toBeVisible();
@@ -95,8 +97,8 @@ for (const colorScheme of ["light", "dark"] as const) {
 test("profile intent prefetch includes content and profile sections work on mobile", async ({
   page,
 }) => {
-  await page.goto("/");
-  const player = page.locator('#player-results a[href^="/players/"]').first();
+  await page.goto("/nfl/players");
+  const player = page.locator('#player-results a[href^="/nfl/players/"]').first();
   await expect(player).toBeVisible({ timeout: 30000 });
   await page.getByRole("combobox", { name: "Position", exact: true }).click();
   await expect(page.getByRole("listbox")).toBeVisible();
@@ -122,17 +124,66 @@ test("profile intent prefetch includes content and profile sections work on mobi
     await page.locator("#career").evaluate((el) => el.getBoundingClientRect().top),
   ).toBeGreaterThanOrEqual(100);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  const team = page.locator('#overview a[href^="/teams/"]').first();
+  const team = page.locator('main header a[href^="/nfl/teams/"]').first();
   await team.click();
   await expect(page.getByTestId("team-content")).toBeVisible({
     timeout: 30000,
   });
   await page.getByRole("link", { name: "Roster", exact: true }).click();
   await expect(page).toHaveURL(/#roster$/);
-  const game = page.locator('#games a[href^="/games/"]').first();
+  const game = page.locator('#games a[href^="/nfl/games/"]').first();
   await game.click();
   await expect(page.getByRole("heading", { name: "Player box score" })).toBeVisible({
     timeout: 30000,
   });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test("old NFL URLs redirect permanently and keep the query string", async ({ request }) => {
+  for (const [from, to] of [
+    ["/teams?season=2024", "/nfl/teams?season=2024"],
+    ["/games", "/nfl/games"],
+    ["/players/00-0033873?season=2023", "/nfl/players/00-0033873?season=2023"],
+    ["/college/search?q=ala&season=2025", "/college/players?q=ala&season=2025"],
+  ]) {
+    const response = await request.get(from, { maxRedirects: 0 });
+    expect(response.status()).toBe(308);
+    expect(new URL(response.headers().location, "http://localhost").pathname).toBe(
+      new URL(to, "http://localhost").pathname,
+    );
+  }
+});
+
+test("a route change never draws two pages at once", async ({ page }) => {
+  await page.goto("/nfl/teams");
+  const link = page.locator('main a[href^="/nfl/teams/"]').first();
+  await expect(link).toBeVisible({ timeout: 30000 });
+  await page.evaluate(() => {
+    const w = window as unknown as { overlaps: number };
+    w.overlaps = 0;
+    const sample = () => {
+      // Opacity of the outgoing and incoming page snapshots in this frame.
+      let old = 0;
+      let incoming = 0;
+      for (const animation of document.getAnimations()) {
+        const effect = animation.effect as KeyframeEffect | null;
+        const pseudo = effect?.pseudoElement ?? "";
+        const progress = Number(effect?.getComputedTiming().progress ?? 0);
+        const name = (animation as CSSAnimation).animationName;
+        if (pseudo.includes("view-transition-old(") && name === "vt-fade-out")
+          old = Math.max(old, 1 - progress);
+        // Route changes delay the incoming page; data reveals cross-fade a text-free skeleton.
+        const delayed = Number(effect?.getTiming().delay ?? 0) > 0;
+        const page = !pseudo.includes("site-footer");
+        if (pseudo.includes("view-transition-new(") && name === "vt-fade-in" && delayed && page)
+          incoming = Math.max(incoming, progress);
+      }
+      if (old > 0.02 && incoming > 0.02) w.overlaps++;
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
+  await link.click();
+  await expect(page.getByTestId("team-content")).toBeVisible({ timeout: 30000 });
+  expect(await page.evaluate(() => (window as unknown as { overlaps: number }).overlaps)).toBe(0);
 });

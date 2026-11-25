@@ -1,5 +1,5 @@
-import { NflLoading } from "@/components/nfl-data-boundary";
+import { PageSkeleton } from "@/components/layout/page-skeleton";
 
 export default function Loading() {
-  return <NflLoading title="NFL explorer" />;
+  return <PageSkeleton label="Loading page" />;
 }
