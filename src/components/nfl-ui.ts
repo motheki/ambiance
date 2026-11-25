@@ -1,26 +1,11 @@
 import type { CSSProperties } from "react";
 import type { NflGame, NflTeam } from "@/lib/nfl-types";
 import { isFootballId } from "@/lib/football/ids";
+import { formatNumber } from "@/lib/format";
+import { safeImageUrl } from "@/components/data/image-url";
 
 export const PAGE_SIZE = 25;
-const statisticFormatter = new Intl.NumberFormat("en-US", {
-  maximumFractionDigits: 2,
-});
-export function number(value: number | null | undefined): string {
-  return typeof value === "number" && Number.isFinite(value)
-    ? statisticFormatter.format(Math.abs(value) < 0.005 ? 0 : value)
-    : "—";
-}
-export function metricNumber(value: number | null | undefined, display?: string | null): string {
-  if (typeof value === "number" && Number.isFinite(value))
-    return `${number(value)}${display?.trim().endsWith("%") ? "%" : ""}`;
-  if (!display) return "—";
-  const normalized = display.trim().replaceAll(",", "");
-  const numeric = /^(-?\d+(?:\.\d+)?)\s*(%)?$/.exec(normalized);
-  if (numeric) return `${number(Number(numeric[1]))}${numeric[2] ?? ""}`;
-  if (/^(?:NaN|[-+]?Infinity)$/i.test(normalized)) return "—";
-  return display.replace(/-?\d+\.\d+/g, (token) => number(Number(token)));
-}
+export { formatNumber as number } from "@/lib/format";
 
 export function height(value?: string | number | null): string | null {
   if (value === null || value === undefined || value === "") return null;
@@ -33,7 +18,7 @@ export function height(value?: string | number | null): string | null {
   if (!Number.isFinite(inches) || inches < 48 || inches > 96) return null;
   // Round the total before splitting so 71.999999 becomes 6′ 0″, not 5′ 12″.
   const rounded = Math.round(inches * 100) / 100;
-  return `${Math.floor(rounded / 12)}′ ${number(rounded % 12)}″`;
+  return `${Math.floor(rounded / 12)}′ ${formatNumber(rounded % 12)}″`;
 }
 export function hexColor(value?: string | null): string | undefined {
   if (!value) return undefined;
@@ -66,11 +51,21 @@ export function seasonValue(
 export function validId(id: string): boolean {
   return isFootballId(id);
 }
-export function playerHref(id: string, season: number): string {
-  return `/players/${encodeURIComponent(id)}?season=${season}`;
+export function playerHref(id: string, season?: number): string {
+  return withSeason(`/nfl/players/${encodeURIComponent(id)}`, season);
 }
-export function teamHref(id: string, season: number): string {
-  return `/teams/${encodeURIComponent(id)}?season=${season}`;
+export function teamHref(id: string, season?: number): string {
+  return withSeason(`/nfl/teams/${encodeURIComponent(id)}`, season);
+}
+export function gameHref(id: string): string {
+  return `/nfl/games/${encodeURIComponent(id)}`;
+}
+/** An NFL section index (players, teams, games, leaders), keeping the season. */
+export function nflHref(section: "" | "players" | "teams" | "games" | "leaders", season?: number) {
+  return withSeason(section ? `/nfl/${section}` : "/nfl", season);
+}
+function withSeason(path: string, season?: number) {
+  return season === undefined ? path : `${path}?season=${season}`;
 }
 export function teamName(id: string, teams: Pick<NflTeam, "id" | "name">[]): string {
   return teams.find((t) => t.id === id)?.name ?? `Team ${id}`;
@@ -97,13 +92,7 @@ export function gameStatus(game: NflGame): string {
   return game.status || (game.completed ? "Final" : "Scheduled / status unavailable");
 }
 export function imageUrl(src: string | null | undefined): string | undefined {
-  if (!src) return undefined;
-  try {
-    const url = new URL(src);
-    return url.protocol === "https:" && !url.username && !url.password ? url.href : undefined;
-  } catch {
-    return undefined;
-  }
+  return safeImageUrl(src);
 }
 export type TrendPoint = { label: string; value: number | null };
 export type TrendSeries = { key: string; label: string; points: TrendPoint[] };

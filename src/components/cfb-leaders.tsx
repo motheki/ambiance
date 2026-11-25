@@ -1,3 +1,4 @@
+import { formatCfbStat } from "@/lib/format";
 import { IntentLink as Link } from "@/components/intent-link";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -12,7 +13,7 @@ import { NoData } from "@/components/nfl-shared";
 import { SeasonPicker } from "@/components/season-picker";
 import { CfbHeading, CfbNavigation, CfbProvenance, CfbSearchForm } from "@/components/cfb-shared";
 import { cfbPlayerHref, cfbTeamHref } from "@/components/cfb-ui";
-import { formatCfb } from "@/lib/cfb/metrics";
+
 import type { CfbLeaderCategory, CfbLeaders } from "@/lib/cfb-types";
 
 export function CfbLeaderTable({
@@ -77,7 +78,7 @@ export function CfbLeaderTable({
                 )}
                 <TableCell className="text-right tabular-nums">{row.games}</TableCell>
                 <TableCell className="text-right font-semibold tabular-nums">
-                  {formatCfb(row.value, category.format)}
+                  {formatCfbStat(row.value, category.format)}
                 </TableCell>
               </TableRow>
             ))}

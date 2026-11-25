@@ -1,5 +1,9 @@
 import { IntentLink as Link } from "@/components/intent-link";
-import { ArrowLeft, ArrowUpRight } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
+import { PageHeader } from "@/components/layout/page-header";
+import { SectionBar } from "@/components/layout/section-bar";
+import { sectionCrumbs } from "@/components/layout/nav-config";
+import { formatNumber } from "@/lib/format";
 import { comparePlayers, orderMetrics } from "@/components/nfl-order";
 import type { GameProfile } from "@/lib/nfl-types";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
@@ -11,10 +15,10 @@ import { FOOTBALL_UNITS, footballUnit, relevantMetrics } from "@/lib/football/po
 import {
   gameDate,
   gameStatus,
+  gameWeekLabel,
   teamName,
   teamHref,
   playerHref,
-  number,
   teamStyle,
 } from "@/components/nfl-ui";
 function GameRoster({
@@ -58,7 +62,6 @@ function GameRoster({
               metrics={orderMetrics(relevantMetrics(metrics, player.position), player.position)}
               title="Game statistics"
               headingLevel={5}
-              description={`Statistics for ${player.position || "this position"}`}
               compact
             />
           </div>
@@ -96,25 +99,23 @@ export function NflGameProfile({ profile: p }: { profile: GameProfile }) {
     });
   }
   return (
-    <div className="flex flex-col gap-7">
-      <Link
-        href={`/games?season=${g.season}`}
-        transitionTypes={["nav-back"]}
-        className="inline-flex min-h-11 w-fit items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
-      >
-        <ArrowLeft aria-hidden="true" className="size-4" /> All games
-      </Link>
-      <header className="flex flex-col items-center gap-3 py-5 text-center">
-        <p className="text-xs tracking-widest text-muted-foreground uppercase">
-          {g.season} / {g.seasonType} / Week {g.week}
-        </p>
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-4xl">
-          {teamName(g.awayTeam, p.teams)} at {teamName(g.homeTeam, p.teams)}
-        </h1>
-        <p className="text-sm text-muted-foreground">{gameDate(g.date)} · UTC</p>
-        <Badge variant="outline">{gameStatus(g)}</Badge>
-      </header>
-      <div className="grid grid-cols-2 gap-3 sm:gap-6">
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        breadcrumbs={[
+          ...sectionCrumbs("nfl", "games", g.season),
+          { label: `${teamName(g.awayTeam, p.teams)} at ${teamName(g.homeTeam, p.teams)}` },
+        ]}
+        title={`${teamName(g.awayTeam, p.teams)} at ${teamName(g.homeTeam, p.teams)}`}
+        meta={
+          <>
+            <span>
+              {g.season} · {gameWeekLabel(g.seasonType, g.week)} · {gameDate(g.date)} UTC
+            </span>
+            <Badge variant="outline">{gameStatus(g)}</Badge>
+          </>
+        }
+      />
+      <div id="score" className="grid grid-cols-2 gap-3 sm:gap-4">
         {sides.map(({ id, score, side }) => {
           const team = p.teams.find((t) => t.id === id);
           return (
@@ -125,42 +126,32 @@ export function NflGameProfile({ profile: p }: { profile: GameProfile }) {
                   <Link
                     href={teamHref(id, g.season)}
                     transitionTypes={["nav-forward"]}
-                    className="flex min-h-11 flex-col items-start gap-4 hover:underline"
+                    className="flex min-h-11 items-center gap-3 hover:underline"
                   >
                     <EntityAvatar decorative name={teamName(id, p.teams)} src={team?.logo} />
-                    <h2>{teamName(id, p.teams)}</h2>
+                    <h2 className="min-w-0 text-base sm:text-lg">{teamName(id, p.teams)}</h2>
                   </Link>
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-6xl font-semibold tracking-tight tabular-nums sm:text-8xl">
-                  {number(score)}
+                <p className="text-4xl font-semibold tracking-tight tabular-nums sm:text-5xl">
+                  {formatNumber(score)}
                 </p>
               </CardContent>
             </Card>
           );
         })}
       </div>
-      <nav aria-label="Game sections" className="flex flex-wrap gap-3">
-        <Link
-          href="#player-box-score"
-          className="inline-flex min-h-11 items-center px-3 underline underline-offset-4"
-        >
-          Player statistics
-        </Link>
-        <Link
-          href="#scoring-plays"
-          className="inline-flex min-h-11 items-center px-3 underline underline-offset-4"
-        >
-          Scoring plays
-        </Link>
-        <Link
-          href="#play-by-play"
-          className="inline-flex min-h-11 items-center px-3 underline underline-offset-4"
-        >
-          Play-by-play
-        </Link>
-      </nav>
+      <SectionBar
+        label="Game sections"
+        sections={[
+          { id: "score", label: "Score" },
+          { id: "team-stats", label: "Team stats" },
+          { id: "player-box-score", label: "Players" },
+          { id: "scoring-plays", label: "Scoring" },
+          { id: "play-by-play", label: "Play-by-play" },
+        ]}
+      />
       <GameComparison
         profile={{
           game: { awayTeam: g.awayTeam, homeTeam: g.homeTeam },
@@ -173,7 +164,7 @@ export function NflGameProfile({ profile: p }: { profile: GameProfile }) {
           teamStats: p.teamStats,
         }}
       />
-      <section aria-label="Team box scores" className="grid gap-6 lg:grid-cols-2">
+      <section id="team-stats" aria-label="Team box scores" className="grid gap-6 lg:grid-cols-2">
         {sides.map(({ id, side }) => (
           <Metrics
             key={id}
@@ -192,9 +183,6 @@ export function NflGameProfile({ profile: p }: { profile: GameProfile }) {
           <h2 id="player-box-score-title" className="text-xl font-semibold">
             Player box score
           </h2>
-          <p className="text-sm text-muted-foreground">
-            Game statistics by team and unit, ordered by position
-          </p>
         </div>
         <div className="grid items-start gap-6 lg:grid-cols-2">
           {playerGroups.map(({ id, side, name, team, rows }) => (

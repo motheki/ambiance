@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { FilterSelect, FilterSelectOption } from "@/components/ui/filter-select";
 import { EntityAvatar, NoData } from "@/components/nfl-shared";
-import { gameDate, gameWeekLabel, number, teamName } from "@/components/nfl-ui";
+import { gameDate, gameHref, gameWeekLabel, teamName } from "@/components/nfl-ui";
+import { formatNumber as number } from "@/lib/format";
 import { defaultGameWeeks, splitGames } from "@/components/nfl-order";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
@@ -53,10 +54,10 @@ function GameGroup({
               return (
                 <Link
                   key={game.id}
-                  href={`/games/${encodeURIComponent(game.id)}`}
+                  href={gameHref(game.id)}
                   transitionTypes={["nav-forward"]}
                   aria-label={`${teamName(game.awayTeam, teams)} at ${teamName(game.homeTeam, teams)} · ${status}${scoreSummary} · ${upcoming ? "Game preview" : "Game details"}`}
-                  className="flex flex-col gap-3 rounded-xl border bg-card p-4 transition-colors hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  className="flex flex-col gap-2.5 rounded-xl border bg-card p-3 shadow-elevation-1 transition-colors hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 >
                   <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                     <span>{gameWeekLabel(game.seasonType, game.week)}</span>
@@ -94,7 +95,7 @@ function GameGroup({
                           {!upcoming && (
                             <span
                               aria-label={`${side} score: ${score === null ? "unavailable" : number(score)}`}
-                              className={`text-2xl tabular-nums ${winner ? "font-bold" : "font-medium"}`}
+                              className={`text-xl tabular-nums ${winner ? "font-bold" : "font-medium"}`}
                             >
                               {number(score)}
                             </span>

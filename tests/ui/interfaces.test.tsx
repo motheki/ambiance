@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { createAgent } from "@ui-sdk/react/agent";
 import { afterEach, expect, test, vi } from "vitest";
 import { NflExplorer } from "../../src/components/nfl-explorer";
+import { NflQuestion } from "../../src/components/nfl-question";
 import { NflTeams } from "../../src/components/nfl-teams";
 import { NflGames } from "../../src/components/nfl-games";
 import { NflTrends } from "../../src/components/nfl-trends";
@@ -32,23 +33,13 @@ async function change(ref: string, action: string, args: unknown[] = []) {
   });
 }
 
-test("agents can search, choose filters, page results, ask questions and navigate seasons", async () => {
+test("agents can search, choose filters, page results and navigate seasons", async () => {
   const fetcher = vi.fn(async () => new Response(JSON.stringify(initial), { status: 200 }));
   vi.stubGlobal("fetch", fetcher);
   render(
     <NflExplorer initial={initial} season={2026} seasons={[2026, 2025]} teams={[home, away]} />,
   );
-  names([
-    "Search players",
-    "Position",
-    "Team",
-    "Season",
-    "Your football question",
-    "Explore a statistic",
-    "Ask",
-    "Previous",
-    "Next",
-  ]);
+  names(["Search players", "Position", "Team", "Season", "Previous", "Next"]);
   await change("Next", "press");
   await waitFor(() =>
     expect(fetcher).toHaveBeenLastCalledWith(
@@ -75,6 +66,15 @@ test("agents can search, choose filters, page results, ask questions and navigat
     ),
   );
   expect(screen.getByLabelText<HTMLInputElement>("Search players").value).toBe("Quarterback");
+  await change("Season", "setValue", ["2025"]);
+  expect(push).toHaveBeenCalledWith("/nfl/players?season=2025", expect.anything());
+});
+
+test("agents can ask questions and explore any statistic from the leaders page", async () => {
+  const fetcher = vi.fn(async () => new Response(JSON.stringify(initial), { status: 200 }));
+  vi.stubGlobal("fetch", fetcher);
+  render(<NflQuestion season={2026} />);
+  names(["Your football question", "Explore a statistic", "Ask"]);
   await change("Your football question", "setValue", ["Passing yards leaders"]);
   await change("Ask", "press");
   await waitFor(() =>
@@ -101,8 +101,6 @@ test("agents can search, choose filters, page results, ask questions and navigat
       expect.anything(),
     ),
   );
-  await change("Season", "setValue", ["2025"]);
-  expect(push).toHaveBeenCalledWith("/?season=2025", expect.anything());
 });
 
 test("team search updates visible results through the agent", async () => {
@@ -184,7 +182,7 @@ test("game comparison offers named metric choices to agents", async () => {
 test("required questions reject an empty submit without requesting statistics", async () => {
   const fetcher = vi.fn();
   vi.stubGlobal("fetch", fetcher);
-  render(<NflExplorer initial={initial} season={2026} seasons={[2026]} />);
+  render(<NflQuestion season={2026} />);
   const input = screen.getByLabelText<HTMLInputElement>("Your football question");
   expect(input.validity.valueMissing).toBe(true);
   const user = userEvent.setup();

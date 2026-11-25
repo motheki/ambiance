@@ -1,5 +1,5 @@
 import { getFootballToday } from "@/lib/nfl-server";
-import { DataReveal, PageTransition } from "@/components/page-transition";
+import { DataReveal } from "@/components/page-transition";
 import { CfbLanding } from "@/components/cfb-landing";
 import { CfbNoSeason } from "@/components/cfb-empty";
 import {
@@ -38,12 +38,10 @@ async function Content({ searchParams }: CfbPageProps) {
 
 export default function CollegePage(props: CfbPageProps) {
   return (
-    <PageTransition>
-      <div data-testid="cfb-shell">
-        <DataReveal fallback={<CfbLoading title={title} />}>
-          <Content {...props} />
-        </DataReveal>
-      </div>
-    </PageTransition>
+    <div data-testid="cfb-shell">
+      <DataReveal fallback={<CfbLoading title={title} />}>
+        <Content {...props} />
+      </DataReveal>
+    </div>
   );
 }

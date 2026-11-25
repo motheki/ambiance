@@ -235,7 +235,7 @@ test("player profile: biography, percentile table, season and career statistics"
   expect(row(/Interception rate/).textContent).toMatch(/Lower is better/);
   // Season statistics by category; absent categories are not rendered as zeros.
   expect(screen.getByRole("heading", { level: 3, name: "Passing" })).toBeTruthy();
-  expect(term("Completion percentage")).toContain("60%");
+  expect(term("Completion percentage")).toContain("60.0%");
   expect(screen.queryByRole("heading", { level: 3, name: "Receiving" })).toBeNull();
   // Career tables, one row per season, oldest first.
   const career = within(screen.getByRole("region", { name: "Passing by season" })).getAllByRole(
@@ -301,7 +301,10 @@ test("search lists matching teams and players, and prompts before a query", () =
   expect(screen.getByRole("link", { name: /Alpha/ }).getAttribute("href")).toBe(
     "/college/teams/1?season=2025",
   );
-  expect((screen.getByRole("searchbox") as HTMLInputElement).value).toBe("al");
+  // The search field suggests as you type (an ARIA combobox) and keeps the query.
+  const field = screen.getByRole("combobox", { name: "Find a college player or team" });
+  expect((field as HTMLInputElement).value).toBe("al");
+  expect(field.closest("form")?.getAttribute("action")).toBe("/college/players");
 });
 
 test("a season that was never imported offers the imported ones", () => {

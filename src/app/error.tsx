@@ -10,7 +10,7 @@ export default function ErrorPage({
 }) {
   return (
     <section data-testid="nfl-route-error" className="mx-auto flex max-w-xl flex-col gap-6 py-12">
-      <h1 className="text-3xl font-semibold tracking-tight">A pause in play.</h1>
+      <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">A pause in play.</h1>
       <Alert>
         <AlertTitle>This page is temporarily unavailable</AlertTitle>
         <AlertDescription>Please try again in a moment.</AlertDescription>
@@ -18,7 +18,7 @@ export default function ErrorPage({
       <div className="flex flex-wrap gap-3">
         <Button onClick={reset}>Try again</Button>
         <Link href="/" className={buttonVariants({ variant: "outline" })}>
-          Back to players
+          Go home
         </Link>
       </div>
     </section>
