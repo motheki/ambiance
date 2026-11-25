@@ -1,0 +1,295 @@
+/** Generation lifecycle for college football seasons.
+ *
+ * A refresh writes a complete new generation, then `publish` flips
+ * `cfbSeasons.active` in one transaction. Readers never see a half-written
+ * season, and a failed refresh leaves the previous generation untouched. The
+ * replaced generation is deleted afterwards in bounded follow-up mutations. */
+import { v } from "convex/values";
+import { internal } from "../_generated/api";
+import { internalMutation, internalQuery, type MutationCtx } from "../_generated/server";
+import type { Id } from "../_generated/dataModel";
+import { counts, leaderCategory, overview, player, team } from "./schema";
+
+/** A Node action runs for at most ten minutes; an older writer is dead. */
+export const LEASE_MS = 15 * 60 * 1000;
+/** Documents deleted per cleanup transaction, by table. Team documents carry a
+ * schedule, so they are swept in smaller pages. */
+export const CLEANUP_PLAYERS = 400;
+export const CLEANUP_TEAMS = 50;
+
+async function writing(ctx: MutationCtx, generation: Id<"cfbGenerations">) {
+  const doc = await ctx.db.get("cfbGenerations", generation);
+  if (!doc || doc.state !== "writing") throw new Error("CFB_GENERATION_NOT_WRITABLE");
+  return doc;
+}
+
+export const begin = internalMutation({
+  args: { season: v.number(), fingerprint: v.string(), expected: counts },
+  returns: v.union(
+    v.object({
+      outcome: v.literal("noop"),
+      generation: v.id("cfbGenerations"),
+    }),
+    v.object({ outcome: v.literal("busy") }),
+    v.object({
+      outcome: v.literal("started"),
+      generation: v.id("cfbGenerations"),
+    }),
+  ),
+  handler: async (ctx, { season, fingerprint, expected }) => {
+    const now = Date.now();
+    const current = await ctx.db
+      .query("cfbSeasons")
+      .withIndex("by_season", (q) => q.eq("season", season))
+      .unique();
+    if (current?.active) {
+      const active = await ctx.db.get("cfbGenerations", current.active);
+      if (active?.fingerprint === fingerprint) {
+        await ctx.db.patch("cfbSeasons", current._id, { checkedAt: now });
+        return { outcome: "noop" as const, generation: active._id };
+      }
+    }
+    const open = await ctx.db
+      .query("cfbGenerations")
+      .withIndex("by_season_and_state", (q) => q.eq("season", season).eq("state", "writing"))
+      .take(8);
+    if (open.some((doc) => now - doc.startedAt < LEASE_MS)) return { outcome: "busy" as const };
+    for (const doc of open) {
+      await ctx.db.patch("cfbGenerations", doc._id, {
+        state: "failed",
+        finishedAt: now,
+      });
+      await ctx.scheduler.runAfter(0, internal.cfb.store.cleanup, {
+        generation: doc._id,
+      });
+    }
+    const generation = await ctx.db.insert("cfbGenerations", {
+      season,
+      state: "writing",
+      fingerprint,
+      startedAt: now,
+      finishedAt: null,
+      expected,
+      written: { teams: 0, players: 0 },
+      bytes: 0,
+    });
+    return { outcome: "started" as const, generation };
+  },
+});
+
+export const writeTeams = internalMutation({
+  args: {
+    generation: v.id("cfbGenerations"),
+    docs: v.array(team),
+    bytes: v.number(),
+  },
+  returns: v.null(),
+  handler: async (ctx, { generation, docs, bytes }) => {
+    const target = await writing(ctx, generation);
+    for (const doc of docs)
+      await ctx.db.insert("cfbTeams", {
+        generation,
+        season: target.season,
+        ...doc,
+      });
+    await ctx.db.patch("cfbGenerations", generation, {
+      written: { ...target.written, teams: target.written.teams + docs.length },
+      bytes: target.bytes + bytes,
+    });
+    return null;
+  },
+});
+
+export const writePlayers = internalMutation({
+  args: {
+    generation: v.id("cfbGenerations"),
+    docs: v.array(player),
+    bytes: v.number(),
+  },
+  returns: v.null(),
+  handler: async (ctx, { generation, docs, bytes }) => {
+    const target = await writing(ctx, generation);
+    for (const doc of docs)
+      await ctx.db.insert("cfbPlayers", {
+        generation,
+        season: target.season,
+        ...doc,
+      });
+    await ctx.db.patch("cfbGenerations", generation, {
+      written: {
+        ...target.written,
+        players: target.written.players + docs.length,
+      },
+      bytes: target.bytes + bytes,
+    });
+    return null;
+  },
+});
+
+/** Write the season-level documents and flip the season to this generation. */
+export const publish = internalMutation({
+  args: {
+    generation: v.id("cfbGenerations"),
+    overview,
+    leaders: v.array(leaderCategory),
+    bytes: v.number(),
+  },
+  returns: v.null(),
+  handler: async (ctx, { generation, overview: summary, leaders, bytes }) => {
+    const target = await writing(ctx, generation);
+    if (
+      target.written.teams !== target.expected.teams ||
+      target.written.players !== target.expected.players
+    )
+      throw new Error("CFB_GENERATION_INCOMPLETE");
+    const now = Date.now();
+    const { season } = target;
+    await ctx.db.insert("cfbOverviews", { generation, season, ...summary });
+    await ctx.db.insert("cfbLeaders", {
+      generation,
+      season,
+      categories: leaders,
+    });
+    await ctx.db.patch("cfbGenerations", generation, {
+      state: "active",
+      finishedAt: now,
+      bytes: target.bytes + bytes,
+    });
+    const current = await ctx.db
+      .query("cfbSeasons")
+      .withIndex("by_season", (q) => q.eq("season", season))
+      .unique();
+    if (!current) {
+      await ctx.db.insert("cfbSeasons", {
+        season,
+        active: generation,
+        checkedAt: now,
+      });
+      return null;
+    }
+    await ctx.db.patch("cfbSeasons", current._id, {
+      active: generation,
+      checkedAt: now,
+    });
+    if (current.active) {
+      await ctx.db.patch("cfbGenerations", current.active, {
+        state: "retired",
+        finishedAt: now,
+      });
+      await ctx.scheduler.runAfter(0, internal.cfb.store.cleanup, {
+        generation: current.active,
+      });
+    }
+    return null;
+  },
+});
+
+/** Abandon a generation that failed mid-write. Never touches a published one. */
+export const fail = internalMutation({
+  args: { generation: v.id("cfbGenerations") },
+  returns: v.null(),
+  handler: async (ctx, { generation }) => {
+    const doc = await ctx.db.get("cfbGenerations", generation);
+    if (doc?.state !== "writing") return null;
+    await ctx.db.patch("cfbGenerations", generation, {
+      state: "failed",
+      finishedAt: Date.now(),
+    });
+    await ctx.scheduler.runAfter(0, internal.cfb.store.cleanup, { generation });
+    return null;
+  },
+});
+
+/** Delete one bounded page of a retired or failed generation, then reschedule. */
+export const cleanup = internalMutation({
+  args: { generation: v.id("cfbGenerations") },
+  returns: v.null(),
+  handler: async (ctx, { generation }) => {
+    const doc = await ctx.db.get("cfbGenerations", generation);
+    if (!doc || (doc.state !== "retired" && doc.state !== "failed")) return null;
+    const players = await ctx.db
+      .query("cfbPlayers")
+      .withIndex("by_generation_and_player", (q) => q.eq("generation", generation))
+      .take(CLEANUP_PLAYERS);
+    for (const row of players) await ctx.db.delete("cfbPlayers", row._id);
+    let more = players.length === CLEANUP_PLAYERS;
+    if (!more) {
+      const teams = await ctx.db
+        .query("cfbTeams")
+        .withIndex("by_generation_and_team", (q) => q.eq("generation", generation))
+        .take(CLEANUP_TEAMS);
+      for (const row of teams) await ctx.db.delete("cfbTeams", row._id);
+      more = teams.length === CLEANUP_TEAMS;
+    }
+    if (more) {
+      await ctx.scheduler.runAfter(0, internal.cfb.store.cleanup, {
+        generation,
+      });
+      return null;
+    }
+    for (const table of ["cfbOverviews", "cfbLeaders"] as const) {
+      const rows = await ctx.db
+        .query(table)
+        .withIndex("by_generation", (q) => q.eq("generation", generation))
+        .take(8);
+      for (const row of rows) await ctx.db.delete(table, row._id);
+    }
+    await ctx.db.delete("cfbGenerations", generation);
+    return null;
+  },
+});
+
+/** True once an operator has imported any season; the daily job is inert before. */
+export const tracked = internalQuery({
+  args: {},
+  returns: v.boolean(),
+  handler: async (ctx) => (await ctx.db.query("cfbSeasons").first()) !== null,
+});
+
+const generationStatus = v.object({
+  generation: v.id("cfbGenerations"),
+  state: v.string(),
+  fingerprint: v.string(),
+  startedAt: v.number(),
+  finishedAt: v.union(v.number(), v.null()),
+  teams: v.number(),
+  players: v.number(),
+  bytes: v.number(),
+});
+/** Operator view of one season: the published generation and any in flight. */
+export const status = internalQuery({
+  args: { season: v.number() },
+  returns: v.object({
+    season: v.number(),
+    checkedAt: v.union(v.number(), v.null()),
+    active: v.union(generationStatus, v.null()),
+    writing: v.array(generationStatus),
+  }),
+  handler: async (ctx, { season }) => {
+    const current = await ctx.db
+      .query("cfbSeasons")
+      .withIndex("by_season", (q) => q.eq("season", season))
+      .unique();
+    const active = current?.active ? await ctx.db.get("cfbGenerations", current.active) : null;
+    const open = await ctx.db
+      .query("cfbGenerations")
+      .withIndex("by_season_and_state", (q) => q.eq("season", season).eq("state", "writing"))
+      .take(8);
+    const view = (doc: NonNullable<typeof active>) => ({
+      generation: doc._id,
+      state: doc.state,
+      fingerprint: doc.fingerprint,
+      startedAt: doc.startedAt,
+      finishedAt: doc.finishedAt,
+      teams: doc.written.teams,
+      players: doc.written.players,
+      bytes: doc.bytes,
+    });
+    return {
+      season,
+      checkedAt: current?.checkedAt ?? null,
+      active: active ? view(active) : null,
+      writing: open.map(view),
+    };
+  },
+});
