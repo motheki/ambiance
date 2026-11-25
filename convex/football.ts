@@ -1,5 +1,5 @@
 import { v, type Infer } from "convex/values";
-import { query, type QueryCtx } from "./_generated/server";
+import { internalQuery, query, type QueryCtx } from "./_generated/server";
 import {
   readMany,
   activeSeason,
@@ -472,6 +472,37 @@ export const gamePlays = query({
       return { plays: [], nextCursor: null, available: false };
     }
     return playPage(found.reader, found.game, args.cursor, args.limit);
+  },
+});
+/** What the insights fetcher needs to find a game in ESPN's scoreboard. */
+export const insightTarget = internalQuery({
+  args: { id: v.string() },
+  returns: v.union(
+    v.object({
+      season: v.number(),
+      date: v.string(),
+      homeTeam: v.string(),
+      awayTeam: v.string(),
+      final: v.boolean(),
+    }),
+    v.null(),
+  ),
+  handler: async (ctx, args) => {
+    try {
+      footballId(args.id);
+    } catch {
+      return null;
+    }
+    const found = await findGame(ctx, args.id);
+    if (!found) return null;
+    const { season, date, homeTeam, awayTeam, homeScore, awayScore, completed } = found.game.game;
+    return {
+      season,
+      date,
+      homeTeam,
+      awayTeam,
+      final: completed ?? (homeScore !== null && awayScore !== null),
+    };
   },
 });
 export const gameProfile = query({
