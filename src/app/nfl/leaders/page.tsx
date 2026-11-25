@@ -68,7 +68,10 @@ async function Leaders({ searchParams }: NflPageProps) {
   const season = requested ?? seasons[0];
   if (season === undefined)
     return (
-      <NoData title="No seasons available yet" detail="Leaders appear once a season is imported." />
+      <NoData
+        title="No seasons available yet"
+        detail="Leaders appear once a season is available."
+      />
     );
   return (
     <div className="flex flex-col gap-4">

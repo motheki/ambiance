@@ -3,7 +3,7 @@ import { DataReveal } from "@/components/page-transition";
 import { CfbNoSeason } from "@/components/cfb-empty";
 import {
   CfbLoading,
-  CfbProvenance,
+  CfbNote,
   CfbUnavailable,
   param,
   readCfbSeason,
@@ -87,11 +87,11 @@ async function Content({ searchParams }: CfbPageProps) {
           content: <ConferenceGrid conferences={view.conferences} season={directory.season} />,
         }))}
       />
-      <CfbProvenance retrievedAt={directory.retrievedAt}>
+      <CfbNote>
         Standings order by conference record, then overall record. Conference records exclude
         championship games; overall records include bowls and playoffs. FCS teams have records and
-        schedules; rosters and player statistics are imported for FBS programs.
-      </CfbProvenance>
+        schedules; rosters and player statistics cover FBS programs.
+      </CfbNote>
     </div>
   );
 }

@@ -23,7 +23,6 @@ import {
   isCfbId,
   recordOrDash,
   recordText,
-  retrievedText,
 } from "../../src/components/cfb-ui";
 
 const passing = { cmp: 273, att: 379, yds: 3535, td: 41, int: 6 };
@@ -167,7 +166,6 @@ describe("seasons and links", () => {
     expect(recordText({ wins: 16, losses: 0, ties: 0 })).toBe("16-0");
     expect(recordText({ wins: 9, losses: 3, ties: 1 })).toBe("9-3-1");
     expect(recordOrDash({ wins: 0, losses: 0, ties: 0 })).toBe("—");
-    expect(retrievedText(Date.UTC(2026, 10, 24, 11, 30))).toBe("2026-11-24 11:30 UTC");
     expect(cfbTeamStyle({ color: "990000", alternateColor: null })).toEqual({
       "--team-color": "#990000",
       "--team-secondary": "#990000",

@@ -18,7 +18,7 @@ import { SwitchPanel } from "@/components/nfl/switch-panel";
 import { GroupedStatTable } from "@/components/nfl/stat-table";
 import { kickoff } from "@/components/nfl/game-bits";
 import { recordedColumns, type Lookup, type StatCategory } from "@/components/nfl/stat-columns";
-import { CfbEmpty, CfbProvenance } from "@/components/cfb-shared";
+import { CfbEmpty } from "@/components/cfb-shared";
 import { INSIGHT_SECTIONS } from "@/components/game-insights-sections";
 import { cfbLogo, cfbPlayerHref, cfbTeamHref, cfbWeekName } from "@/components/cfb-ui";
 import { RankNumber } from "@/components/college/team-mark";
@@ -401,7 +401,7 @@ export function CfbGameProfile({
       <Panel
         id="team-stats"
         title="Team stats"
-        info="From ESPN's team box score. Bars show each team's share of the combined value."
+        info="From the team box score. Bars show each team's share of the combined value."
         infoLabel="About team stats"
       >
         {comparison.length ? (
@@ -464,7 +464,6 @@ export function CfbGameProfile({
           </CfbEmpty>
         </Panel>
       )}
-      <CfbProvenance retrievedAt={profile.retrievedAt} />
     </div>
   );
 }

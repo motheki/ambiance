@@ -36,7 +36,6 @@ async function Content({ params, searchParams }: Props) {
       teams={recruiting.teams}
       prospects={recruiting.prospects}
       season={profile.season}
-      retrievedAt={recruiting.retrievedAt}
     />
   );
   const hasClass =

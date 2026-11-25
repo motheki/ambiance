@@ -43,7 +43,10 @@ async function ExplorerData({ searchParams }: NflPageProps) {
   }
   if (!initial || season === undefined)
     return (
-      <NoData title="No seasons available yet" detail="Players appear once a season is imported." />
+      <NoData
+        title="No seasons available yet"
+        detail="Players appear once a season is available."
+      />
     );
   return (
     <NflExplorer

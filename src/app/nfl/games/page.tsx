@@ -5,7 +5,6 @@ import { NflLoading } from "@/components/nfl-shared";
 import { PageHeader } from "@/components/layout/page-header";
 import { SeasonPicker } from "@/components/season-picker";
 import { InfoTip } from "@/components/layout/info-tip";
-import { gameDate } from "@/components/nfl-ui";
 export const metadata = { title: "NFL games" };
 
 async function Scoreboard({ searchParams }: NflPageProps) {
@@ -17,9 +16,6 @@ async function Scoreboard({ searchParams }: NflPageProps) {
   return (
     <NflDataBoundary searchParams={searchParams} title="Games" contentTestId="games-content">
       {(d, asOfDate) => {
-        const refreshedAt = d.sources.find(
-          (source) => source.name === "nflverse schedules",
-        )?.retrievedAt;
         return (
           <div className="flex flex-col gap-4">
             <PageHeader
@@ -28,8 +24,7 @@ async function Scoreboard({ searchParams }: NflPageProps) {
                 <>
                   <span>{d.season} season</span>
                   <InfoTip label="About scores">
-                    Updated daily; scores are not live. Dates and kickoff times in UTC.
-                    {refreshedAt && <> Last refreshed {gameDate(refreshedAt)}.</>}
+                    Scores are not live. Dates and kickoff times in UTC.
                   </InfoTip>
                 </>
               }

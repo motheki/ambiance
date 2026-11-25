@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Section } from "@/components/layout/section";
 import { SeasonPicker } from "@/components/season-picker";
 import { Panel } from "@/components/nfl/panel";
-import { CfbEmpty, CfbProvenance } from "@/components/cfb-shared";
+import { CfbEmpty, CfbNote } from "@/components/cfb-shared";
 import { cfbSectionHref, cfbWeekName, cfbWeekParam } from "@/components/cfb-ui";
 import { CfbScoreTiles, featuredOrder } from "@/components/college/score-tiles";
 import { PollTable } from "@/components/college/poll-table";
@@ -136,11 +136,11 @@ export function CfbLanding({
           <CfbEmpty>No conferences available</CfbEmpty>
         )}
       </Section>
-      <CfbProvenance retrievedAt={overview.retrievedAt}>
-        ESPN box scores cover {overview.fbsBoxScoreGames} of {overview.fbsGames} completed FBS games
-        in {season}. Conference records exclude championship games. Divisions II and III appear only
-        as opponents.
-      </CfbProvenance>
+      <CfbNote>
+        Box scores cover {overview.fbsBoxScoreGames} of {overview.fbsGames} completed FBS games in{" "}
+        {season}. Conference records exclude championship games. Divisions II and III appear only as
+        opponents.
+      </CfbNote>
     </div>
   );
 }

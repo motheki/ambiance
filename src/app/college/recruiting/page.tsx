@@ -5,11 +5,7 @@ import { SectionBar } from "@/components/layout/section-bar";
 import { SeasonPicker } from "@/components/season-picker";
 import { Panel } from "@/components/nfl/panel";
 import { CfbEmpty, CfbLoading, CfbUnavailable, type CfbPageProps } from "@/components/cfb-shared";
-import {
-  ProspectTable,
-  RecruitingAttribution,
-  RecruitingClassTable,
-} from "@/components/college/recruiting";
+import { ProspectTable, RecruitingClassTable } from "@/components/college/recruiting";
 import { getCfbRecruiting, getCfbSeasons } from "@/lib/cfb-server";
 
 export const metadata = {
@@ -70,7 +66,7 @@ async function Content({ searchParams }: CfbPageProps) {
         id="team-rankings"
         title="Team rankings"
         meta={`Class of ${recruiting.year}`}
-        info="On3 team recruiting rankings. Score weighs every commit's rating; Avg is the average prospect rating."
+        info="Team recruiting class rankings. Score weighs every commit's rating; Avg is the average prospect rating."
         infoLabel="About team rankings"
       >
         <RecruitingClassTable teams={recruiting.teams} year={recruiting.year} season={season} />
@@ -79,12 +75,11 @@ async function Content({ searchParams }: CfbPageProps) {
         id="prospects"
         title="Top prospects"
         meta={`Class of ${recruiting.year}`}
-        info="On3 Consensus rankings, which combine the major recruiting services."
+        info="Consensus rankings, which combine the major recruiting services."
         infoLabel="About prospect rankings"
       >
         <ProspectTable prospects={recruiting.prospects} year={recruiting.year} season={season} />
       </Panel>
-      <RecruitingAttribution retrievedAt={recruiting.retrievedAt} />
     </div>
   );
 }

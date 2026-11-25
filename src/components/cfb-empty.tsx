@@ -26,8 +26,8 @@ export function CfbNoSeason({
         title={requested ? `No ${requested} season data` : "No seasons available yet"}
         detail={
           seasons.length
-            ? "Choose one of the imported seasons."
-            : "College football records will appear here once a season has been imported."
+            ? "Choose one of the available seasons."
+            : "College football records will appear here once a season is available."
         }
       />
     </div>
