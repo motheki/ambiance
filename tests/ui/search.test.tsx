@@ -126,3 +126,19 @@ test("section jumps replace the URL hash instead of adding history entries", asy
     "location",
   );
 });
+
+test("an image that failed still loads when its source changes", async () => {
+  const { EntityImage } = await import("../../src/components/data/entity-image");
+  const { container, rerender } = render(
+    <EntityImage name="A" src="https://a.espncdn.com/i/teamlogos/nfl/500/buf.png" kind="logo" />,
+  );
+  const first = container.querySelector("img")!;
+  act(() => {
+    first.dispatchEvent(new Event("error"));
+  });
+  expect(container.querySelector("img")).toBeNull();
+  rerender(
+    <EntityImage name="B" src="https://a.espncdn.com/i/teamlogos/nfl/500/mia.png" kind="logo" />,
+  );
+  expect(container.querySelector("img")).not.toBeNull();
+});

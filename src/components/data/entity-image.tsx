@@ -35,7 +35,13 @@ export function EntityImage({
   const url = safeImageUrl(src);
   const resolved = kind ?? imageKind(url);
   const px = ENTITY_IMAGE_SIZES[size];
-  const [state, setState] = useState<"idle" | "loading" | "error">("idle");
+  // Keyed by URL: a mounted image that failed must still load a new source.
+  const [status, setStatus] = useState<{ url?: string; value: "idle" | "loading" | "error" }>({
+    url,
+    value: "idle",
+  });
+  const state = status.url === url ? status.value : "idle";
+  const setState = (value: "idle" | "loading" | "error") => setStatus({ url, value });
   // Server-rendered images that already painted stay visible; only images
   // still loading after hydration fade in.
   const image = (element: HTMLImageElement | null) => {

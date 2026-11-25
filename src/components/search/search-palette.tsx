@@ -93,8 +93,7 @@ export function SearchPalette() {
   function runSearch() {
     if (query.trim().length < SUGGEST_MIN_LENGTH) return;
     close();
-    const league = scope === "all" ? leagueInView() : scope;
-    router.push(searchPageHref(query, league === "all" ? "nfl" : league), {
+    router.push(searchPageHref(query, scope), {
       transitionTypes: ["nav-forward"],
     });
   }

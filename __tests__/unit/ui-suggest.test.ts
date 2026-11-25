@@ -90,5 +90,7 @@ describe("typeahead contract (frontend)", () => {
   test("Enter without a highlighted suggestion goes to the league's full search", () => {
     expect(searchPageHref(" brady ", "nfl")).toBe("/nfl/players?q=brady");
     expect(searchPageHref("alabama", "college")).toBe("/college/players?q=alabama");
+    // The All scope keeps both leagues instead of narrowing to NFL.
+    expect(searchPageHref("smith", "all")).toBe("/search?q=smith");
   });
 });

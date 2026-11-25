@@ -77,7 +77,11 @@ export async function fetchSuggestions(
 }
 
 /** Where Enter goes when no suggestion is highlighted: the league's full search. */
+/** Where Enter goes with no suggestion chosen: the league's player search, or
+ * the cross-league results page for the All scope. */
 export function searchPageHref(query: string, league: SuggestLeague): string {
   const params = new URLSearchParams({ q: query.trim().slice(0, 64) });
-  return `${league === "college" ? "/college/players" : "/nfl/players"}?${params}`;
+  const path =
+    league === "college" ? "/college/players" : league === "nfl" ? "/nfl/players" : "/search";
+  return `${path}?${params}`;
 }
