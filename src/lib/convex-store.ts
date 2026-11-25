@@ -7,6 +7,7 @@ import { api } from "../../convex/_generated/api";
 import { NflError } from "./nflread";
 import { NflQuestionError } from "./nfl-question-parser";
 import type { GamePlaysInput, PlayerSearchInput } from "./nfl-types";
+import type { SuggestInput } from "./football/search";
 let cached: { url: string; client: ConvexHttpClient } | undefined;
 async function read<Q extends FunctionReference<"query", "public">>(
   reference: Q,
@@ -66,3 +67,5 @@ export function createConvexNflStore() {
 }
 export const answerConvexQuestion = (question: string, season?: number) =>
   read(api.questions.ask, { question, ...seasonArg(season) });
+/** Cross-league typeahead; `q` is passed through for Convex to normalize. */
+export const suggestConvex = (input: SuggestInput) => read(api.search.suggest, input);
