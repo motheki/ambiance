@@ -101,7 +101,13 @@ async function transport(request: TransportRequest) {
     const location = response.headers.get("location");
     await response.body?.cancel();
     if (!location || hop === MAX_REDIRECTS) throw new Error("SOURCE_REDIRECT_LIMIT");
-    target = new URL(location, target).href;
+    const next = new URL(location, target);
+    // ESPN answers a missing page with a cleartext redirect to its own host.
+    // Upgrade it rather than refuse it: the host is still checked, and the
+    // library then classifies the page as "no data" exactly as before.
+    if (next.protocol === "http:" && HOSTS.has(next.hostname) && !next.port)
+      next.protocol = "https:";
+    target = next.href;
   }
   const headers: Record<string, string> = {};
   response.headers.forEach((value, key) => (headers[key.toLowerCase()] = value));
