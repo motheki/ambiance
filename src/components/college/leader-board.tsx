@@ -52,9 +52,7 @@ export function CfbLeaderBoard({
             href: cfbPlayerHref(row.playerId, season),
             image: headshots ? (headshots.get(row.playerId) ?? null) : cfbLogo(row.teamId),
             imageKind: headshots ? ("headshot" as const) : ("logo" as const),
-            detail: [showTeam ? row.team : null, row.position, `${row.games} GP`]
-              .filter(Boolean)
-              .join(" · "),
+            detail: [showTeam ? row.team : null, row.position].filter(Boolean).join(" · "),
             value: formatCfbStat(row.value, category.format),
           }))}
         />
