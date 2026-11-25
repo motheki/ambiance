@@ -119,6 +119,30 @@ export function CoverageNote({ coverage = [] }: { coverage?: Coverage[] }) {
     </p>
   );
 }
+/** Says so when a season's totals rest on fewer games than were played. Silent
+ * for seasons with no statistics at all and from 1999, where a game without a
+ * box score is one that has not been played or published yet. */
+export function BoxScoreCoverage({ coverage = [] }: { coverage?: Coverage[] }) {
+  const regular = coverage.find((entry) => entry.seasonType === 2);
+  if (
+    !regular ||
+    regular.season >= 1999 ||
+    !regular.importedGames ||
+    !regular.gamesWithBoxscore ||
+    regular.gamesWithBoxscore >= regular.importedGames
+  )
+    return null;
+  return (
+    <Alert>
+      <AlertTitle>Partial season statistics</AlertTitle>
+      <AlertDescription>
+        Box scores are available for {regular.gamesWithBoxscore} of {regular.importedGames}{" "}
+        regular-season games in {regular.season}. Totals, games played, and records count recorded
+        games only.
+      </AlertDescription>
+    </Alert>
+  );
+}
 export function PageHeading({
   title,
   eyebrow = "NFL / THE NUMBERS",

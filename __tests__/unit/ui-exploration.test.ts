@@ -235,7 +235,10 @@ describe("relevant, complete football exploration", () => {
         h(NflPlayerProfile, { profile, teams: [home, away] }),
       ),
     );
-    expect(html.indexOf("Advanced statistics")).toBeLessThan(html.lastIndexOf("Recent games"));
+    expect(html.indexOf("Advanced statistics")).toBeLessThan(html.lastIndexOf("Season game log"));
+    // One season view: the five-game chart and table duplicated the season log.
+    expect(html).not.toContain("Recent games");
+    expect(html).not.toContain("Recent appearances");
     expect(html).toContain("Rushing yards after contact");
     expect(html).toContain("Receiving yards after catch");
     expect(html).toContain("2.46");

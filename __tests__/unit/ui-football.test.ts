@@ -111,7 +111,7 @@ describe("chart integrity", () => {
     expect(result[0].points[1].value).toBeNull();
     expect(result[1].points[1].value).toBe(0);
   });
-  test("recent appearances are bounded to five and retain season type labels", () => {
+  test("the season game log keeps every appearance and its season type label", () => {
     const games = Array.from({ length: 8 }, (_, i) => ({
       id: String(i),
       week: i + 1,
@@ -133,9 +133,9 @@ describe("chart integrity", () => {
         ],
       })),
     } as PlayerProfile;
-    const result = playerGameSeries(profile, true);
-    expect(result[0].points).toHaveLength(5);
-    expect(result[0].points[4].label).toBe("POST W8");
+    const result = playerGameSeries(profile);
+    expect(result[0].points).toHaveLength(games.length);
+    expect(result[0].points.at(-1)!.label).toBe("POST W8");
   });
   test("charts are lazy, accessible and do not interpolate gaps", () => {
     expect(file("src/components/nfl-trends.tsx")).toContain("dynamic(");

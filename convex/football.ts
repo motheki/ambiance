@@ -19,6 +19,7 @@ import { validateNflSeason } from "../src/lib/nflread";
 import { relevantMetrics } from "../src/lib/football/position-metrics";
 import { sumMetrics } from "./nflverse/model_metrics";
 import { searchOrder } from "./nflverse/compact_projection";
+import { SPIDER_GROUPS, spiderPeers, type SpiderGroup } from "../src/lib/football/spider";
 const seasonArgs = { season: v.optional(v.number()) };
 async function selected(ctx: QueryCtx, requested?: number) {
   if (requested !== undefined) validateNflSeason(requested);
@@ -105,6 +106,26 @@ export const dataset = query({
       coverage: reader.ref.metadata.coverage,
       sources: reader.ref.metadata.sources,
     };
+  },
+});
+/** Season-wide peer distributions for one position group. Shared by every player
+ * in the group, so one cached result serves all of their percentile profiles. */
+export const positionPeers = query({
+  args: { season: v.number(), group: v.string() },
+  returns: v.union(
+    v.object({
+      group: v.string(),
+      season: v.number(),
+      players: v.number(),
+      distributions: v.record(v.string(), v.array(v.number())),
+    }),
+    v.null(),
+  ),
+  handler: async (ctx, args) => {
+    if (!Object.hasOwn(SPIDER_GROUPS, args.group)) return null;
+    const reader = await selected(ctx, args.season);
+    if (!reader) return null;
+    return spiderPeers(args.group as SpiderGroup, reader.ref.season, await reader.players());
   },
 });
 export const search = query({

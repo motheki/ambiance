@@ -102,7 +102,6 @@ describe("synthetic series numerical integrity", () => {
     const before = JSON.stringify(playerProfile);
     const season = playerGameSeries(playerProfile)[0];
     expect(season.points.map((p) => p.value)).toEqual([100, 0, null, 300, 40, -5, 90]);
-    expect(playerGameSeries(playerProfile, true)[0].points).toEqual(season.points.slice(-5));
     expect(careerSeries(playerProfile.seasonStats)[0].points).toEqual([
       { label: "2024", value: null },
       { label: "2025", value: 0 },
