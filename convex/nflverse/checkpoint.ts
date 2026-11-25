@@ -1,5 +1,11 @@
 import { v } from "convex/values";
-import { env, internalMutation, internalQuery, type QueryCtx } from "../_generated/server";
+import {
+  env,
+  internalMutation,
+  internalQuery,
+  type MutationCtx,
+  type QueryCtx,
+} from "../_generated/server";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import * as c from "../compact";
@@ -144,14 +150,43 @@ export const begin = internalMutation({
     return generation;
   },
 });
+/** Point a season's derived views at the snapshot that replaced the one they
+ * were built from. Only when every one of them was current for `previous`:
+ * anything missing or older is rebuilt instead. */
+async function carryDerived(
+  ctx: MutationCtx,
+  season: number,
+  previous: Id<"footballGenerations"> | null,
+  generation: Id<"footballGenerations">,
+): Promise<boolean> {
+  if (!previous) return false;
+  const leaders = await ctx.db
+    .query("footballLeaders")
+    .withIndex("by_season_and_type", (q) => q.eq("season", season))
+    .take(8);
+  const peers = await ctx.db
+    .query("footballPeers")
+    .withIndex("by_season_and_group", (q) => q.eq("season", season))
+    .take(32);
+  if (!leaders.length || !peers.length) return false;
+  if (![...leaders, ...peers].every((doc) => doc.generation === previous)) return false;
+  for (const doc of leaders) await ctx.db.patch("footballLeaders", doc._id, { generation });
+  for (const doc of peers) await ctx.db.patch("footballPeers", doc._id, { generation });
+  return true;
+}
 export const activate = internalMutation({
-  args: { generation: v.id("footballGenerations") },
+  args: {
+    generation: v.id("footballGenerations"),
+    /** False when the publication wrote nothing the derived views read. */
+    derivedChanged: v.optional(v.boolean()),
+  },
   returns: v.null(),
-  handler: async (ctx, { generation }): Promise<null> => {
+  handler: async (ctx, { generation, derivedChanged }): Promise<null> => {
     const run = await ctx.db.get(generation);
     if (!run) throw new Error("GENERATION_NOT_WRITABLE");
     const pointer = await pointerFor(ctx, run.season);
     if (run.state === "active" && pointer?.active === generation) return null;
+    const previous = pointer?.active ?? null;
     if (
       !pointer ||
       run.sourceBaseRevision === undefined ||
@@ -171,14 +206,18 @@ export const activate = internalMutation({
         source: run.pendingSource,
       },
     });
-    // Derived, rebuildable views (typeahead index, leaders) follow the publication.
+    // Derived, rebuildable views follow the publication. The typeahead sync
+    // reads the player directory and writes only what changed. Leaders and
+    // peers decode every player's totals, so a publication that changed none of
+    // their inputs (a final score) carries them over instead of rebuilding.
     await ctx.scheduler.runAfter(0, internal.search.sync.syncSeason, {
       league: "nfl",
       season: run.season,
     });
-    await ctx.scheduler.runAfter(0, internal.nflverse.derived.buildSeason, {
-      season: run.season,
-    });
+    if (derivedChanged !== false || !(await carryDerived(ctx, run.season, previous, generation)))
+      await ctx.scheduler.runAfter(0, internal.nflverse.derived.buildSeason, {
+        season: run.season,
+      });
     return null;
   },
 });

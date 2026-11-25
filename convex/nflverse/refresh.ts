@@ -60,12 +60,13 @@ function publisher(
         source,
       });
     },
-    activate: async (generation) => {
+    activate: async (generation, derivedChanged) => {
       // Source replacement during upload must not install a successful checkpoint.
       await verifySource();
       signal.throwIfAborted();
       await ctx.runMutation(internal.nflverse.checkpoint.activate, {
         generation,
+        derivedChanged,
       });
     },
   };
