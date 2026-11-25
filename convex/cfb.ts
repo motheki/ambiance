@@ -18,6 +18,7 @@ import {
 } from "./cfb/schema";
 import { CFB_GROUPS } from "../src/lib/cfb/metrics";
 import { prospect, recruitTeam } from "./cfb/recruiting_model";
+import { boxSides } from "./cfb/box";
 
 /** Far above the number of seasons the sources cover (2004 onward). */
 const MAX_SEASONS = 64;
@@ -514,7 +515,7 @@ export const game = query({
         season: row.season,
         retrievedAt: current.checkedAt,
         game: strip(row),
-        box: box ? { home: box.home, away: box.away } : null,
+        box: box ? boxSides(box) : null,
       };
     }
     return null;

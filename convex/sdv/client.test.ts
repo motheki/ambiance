@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { expect, test, vi } from "vitest";
 import { configure } from "sportsdataverse";
-import { RESPONSE_BYTES, mapLimit, sdv, withSdv } from "./client";
+import { RESPONSE_BYTES, assetsUnchanged, mapLimit, sdv, sourceRecord, withSdv } from "./client";
 
 // The library retries a request that produced no response; these cases are
 // deterministic refusals, so one attempt is the whole test.
@@ -106,4 +106,101 @@ test("bounded fan-out keeps order and stops starting work after a failure", asyn
     }),
   ).rejects.toThrow("boom");
   expect(started.length).toBeLessThan(6);
+});
+
+const ASSET = "https://github.com/sportsdataverse/sportsdataverse-data/releases/download";
+const CDN = "https://release-assets.githubusercontent.com/signed";
+/** GitHub redirects a release download to its asset CDN, which validates it. */
+const releases = (etags: Record<string, string | null>, status = 200) =>
+  vi.fn<typeof fetch>().mockImplementation(async (url) => {
+    const { hostname, pathname } = new URL(String(url));
+    if (hostname === "github.com") return redirect(`${CDN}${pathname}`);
+    const etag = etags[pathname.split("/").at(-1)!];
+    return new Response(null, { status, headers: etag ? { etag } : {} });
+  });
+
+test("an acquisition records each release file's validator and every other host it read", async () => {
+  const record = sourceRecord();
+  const fetcher = vi.fn<typeof fetch>().mockImplementation(async (url) => {
+    const { hostname } = new URL(String(url));
+    if (hostname === "github.com") return redirect(`${CDN}/teams.parquet`);
+    if (hostname === "release-assets.githubusercontent.com")
+      return new Response("not parquet", { headers: { etag: '"0xTEAMS"' } });
+    return json({ events: [] });
+  });
+  await withSdv(
+    fetcher,
+    undefined,
+    async () => {
+      await scoreboard();
+      // The file is not a parquet file; only the request it made matters here.
+      await sdv.cfb.loadCfbTeams({ seasons: 2025 }).catch(() => undefined);
+    },
+    record,
+  );
+  expect([...record.otherHosts]).toEqual(["site.api.espn.com"]);
+  expect([...record.assets]).toEqual([
+    [`${ASSET}/espn_cfb_teams/cfb_teams_2025.parquet`, '"0xTEAMS"'],
+  ]);
+  // Nothing is recorded unless the caller asked for a record.
+  await withSdv(fetcher, undefined, scoreboard);
+  expect(record.otherHosts.size).toBe(1);
+});
+
+test("a file without a strong validator is recorded as not comparable", async () => {
+  for (const headers of [{}, { etag: 'W/"weak"' }] as Record<string, string>[]) {
+    const record = sourceRecord();
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockImplementation(async (url) =>
+        new URL(String(url)).hostname === "github.com"
+          ? redirect(`${CDN}/teams.parquet`)
+          : new Response("not parquet", { headers }),
+      );
+    await withSdv(
+      fetcher,
+      undefined,
+      () => sdv.cfb.loadCfbTeams({ seasons: 2025 }).catch(() => undefined),
+      record,
+    );
+    expect([...record.assets.values()]).toEqual([null]);
+  }
+});
+
+test("the header-only check answers unchanged only when every validator still matches", async () => {
+  const assets = [
+    { url: `${ASSET}/a/a.parquet`, etag: '"a1"' },
+    { url: `${ASSET}/b/b.parquet`, etag: '"b1"' },
+  ];
+  const signal = AbortSignal.timeout(5_000);
+  const same = releases({ "a.parquet": '"a1"', "b.parquet": '"b1"' });
+  expect(await assetsUnchanged(assets, same, signal)).toBe(true);
+  // One HEAD per hop, never a download.
+  expect(same).toHaveBeenCalledTimes(4);
+  expect(same.mock.calls.every(([, init]) => init?.method === "HEAD")).toBe(true);
+  expect(same.mock.calls.every(([, init]) => init?.redirect === "manual")).toBe(true);
+
+  const replaced = releases({ "a.parquet": '"a1"', "b.parquet": '"b2"' });
+  expect(await assetsUnchanged(assets, replaced, signal)).toBe(false);
+  expect(await assetsUnchanged(assets, releases({ "a.parquet": '"a1"' }), signal)).toBe(false);
+  expect(await assetsUnchanged(assets, releases({}, 404), signal)).toBe(false);
+  // Nothing to compare is never "unchanged".
+  expect(await assetsUnchanged([], same, signal)).toBe(false);
+  expect(
+    await assetsUnchanged([{ url: "https://example.org/a.parquet", etag: '"a1"' }], same, signal),
+  ).toBe(false);
+});
+
+test("the check refuses a redirect to an unlisted host before requesting it", async () => {
+  const fetcher = vi
+    .fn<typeof fetch>()
+    .mockImplementation(async () => redirect("https://example.org/steal"));
+  await expect(
+    assetsUnchanged(
+      [{ url: `${ASSET}/a/a.parquet`, etag: '"a1"' }],
+      fetcher,
+      AbortSignal.timeout(5_000),
+    ),
+  ).rejects.toThrow("UNEXPECTED_SOURCE_URL");
+  expect(fetcher).toHaveBeenCalledTimes(1);
 });

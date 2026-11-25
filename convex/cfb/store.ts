@@ -8,7 +8,18 @@ import { v } from "convex/values";
 import { internal } from "../_generated/api";
 import { internalMutation, internalQuery, type MutationCtx } from "../_generated/server";
 import type { Id } from "../_generated/dataModel";
-import { counts, game, gameBox, leaderCategory, overview, player, team } from "./schema";
+import { packJson } from "../pack";
+import {
+  type CfbBoxSides,
+  counts,
+  game,
+  gameBox,
+  leaderCategory,
+  overview,
+  player,
+  seasonSource,
+  team,
+} from "./schema";
 
 /** A Node action runs for at most ten minutes; an older writer is dead. */
 export const LEASE_MS = 15 * 60 * 1000;
@@ -157,8 +168,13 @@ export const writeBoxes = internalMutation({
   returns: v.null(),
   handler: async (ctx, { generation, docs, bytes }) => {
     const target = await writing(ctx, generation);
-    for (const doc of docs)
-      await ctx.db.insert("cfbGameBoxes", { generation, season: target.season, ...doc });
+    for (const { gameId, home, away } of docs)
+      await ctx.db.insert("cfbGameBoxes", {
+        generation,
+        season: target.season,
+        gameId,
+        packed: packJson({ home, away } satisfies CfbBoxSides),
+      });
     await ctx.db.patch("cfbGenerations", generation, {
       written: { ...target.written, boxes: (target.written.boxes ?? 0) + docs.length },
       bytes: target.bytes + bytes,
@@ -300,6 +316,58 @@ export const cleanup = internalMutation({
     }
     await ctx.db.delete("cfbGenerations", generation);
     return null;
+  },
+});
+
+/** What the season's active generation was built from, when recorded. */
+export const source = internalQuery({
+  args: { season: v.number() },
+  returns: v.union(seasonSource, v.null()),
+  handler: async (ctx, { season }) => {
+    const current = await ctx.db
+      .query("cfbSeasons")
+      .withIndex("by_season", (q) => q.eq("season", season))
+      .unique();
+    const known = current?.source;
+    return known && current.active === known.generation ? known : null;
+  },
+});
+
+/** Record what the active generation was built from. A null source forgets it,
+ * so the next check downloads. No-op once the season has moved on. */
+export const recordSource = internalMutation({
+  args: {
+    season: v.number(),
+    generation: v.id("cfbGenerations"),
+    source: v.union(seasonSource.omit("generation"), v.null()),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const current = await ctx.db
+      .query("cfbSeasons")
+      .withIndex("by_season", (q) => q.eq("season", args.season))
+      .unique();
+    if (!current || current.active !== args.generation) return null;
+    await ctx.db.patch("cfbSeasons", current._id, {
+      source: args.source ? { ...args.source, generation: args.generation } : undefined,
+    });
+    return null;
+  },
+});
+
+/** Upstream was confirmed unchanged without downloading it. False when the
+ * season has moved on from the generation that was checked. */
+export const confirm = internalMutation({
+  args: { season: v.number(), generation: v.id("cfbGenerations") },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const current = await ctx.db
+      .query("cfbSeasons")
+      .withIndex("by_season", (q) => q.eq("season", args.season))
+      .unique();
+    if (!current || current.active !== args.generation) return false;
+    await ctx.db.patch("cfbSeasons", current._id, { checkedAt: Date.now() });
+    return true;
   },
 });
 

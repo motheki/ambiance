@@ -40,9 +40,20 @@ export type RefreshOptions = {
     writeOverhead: number;
     batchWriteOverhead: number;
     begin(args: BeginArgs, batches: number): Promise<Id<"footballGenerations">>;
-    activate(generation: Id<"footballGenerations">): Promise<void>;
+    /** `derivedChanged` is false when nothing the derived views are computed
+     * from was written or retired, so they can be carried to the new snapshot. */
+    activate(generation: Id<"footballGenerations">, derivedChanged: boolean): Promise<void>;
   };
 };
+/** Content a final score rewrites, none of which the derived views (leaders,
+ * percentile peers) are computed from: the manifest and its index pages, games,
+ * play-by-play, the game directory and team profiles. Leaders take only a
+ * team's id from its profile, looked up by the abbreviation players carry, and
+ * a change to that pairing also rewrites the player directory. A publication
+ * that touches only these leaves every derived view as it was. Anything else,
+ * including any key family added later, counts as an input. */
+const GAME_SCOPED = /^(?:@root$|@index\/|g\/|t\/|plays\/|directory\/games(?:\/|$))/;
+export const derivedInput = (key: string) => !GAME_SCOPED.test(key);
 /** Fetch boundary is injectable offline. No mutation occurs until complete plan
  * validation and semantic no-op detection. Estimates do not impose financial caps. */
 export async function runRefresh(
@@ -109,6 +120,7 @@ export async function runRefresh(
   const retired = [...old]
     .filter(([key, hash]) => current.get(key) !== hash)
     .map(([key, hash]) => ({ key, hash }));
+  const derivedChanged = [...changed, ...retired].some((object) => derivedInput(object.key));
   const batches = c.publicationBatches(changed, retired);
   const availableMetrics = c.metricAvailability(plan.objects, season);
   const estimate: Infer<typeof c.estimate> = {
@@ -170,7 +182,7 @@ export async function runRefresh(
       data.retired = [];
     }
     checkDeadline();
-    if (options.publisher) await options.publisher.activate(generation);
+    if (options.publisher) await options.publisher.activate(generation, derivedChanged);
     else await ctx.runMutation(internal.nflverse.storage.activate, { generation });
     return { ...result, generation, outcome: "published" };
   } catch (error) {
