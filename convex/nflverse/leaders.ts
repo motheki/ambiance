@@ -76,14 +76,9 @@ export async function computeLeaders(
   }));
 }
 
-/** The leaderboards a stored document holds. They rest packed (see ../pack); a
- * document stored before packing still carries `metrics` until
- * migrate:packDocuments has rewritten it. */
-export function storedLeaderMetrics(doc: Doc<"footballLeaders">): LeaderMetric[] {
-  if (doc.packed) return unpackJson<LeaderMetric[]>(doc.packed);
-  if (!doc.metrics) throw new Error("LEADERS_UNREADABLE");
-  return doc.metrics;
-}
+/** The leaderboards a stored document holds, which rest packed (see ../pack). */
+export const storedLeaderMetrics = (doc: Doc<"footballLeaders">) =>
+  unpackJson<LeaderMetric[]>(doc.packed);
 
 /** Stored leaders for the active snapshot, or a live computation. */
 export async function seasonLeaders(

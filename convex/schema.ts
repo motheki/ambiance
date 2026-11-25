@@ -6,7 +6,6 @@ import { inertReceipt, maintenance } from "./nflverse/bootstrap_proof";
 import { cfbTables } from "./cfb/schema";
 import { searchTables } from "./search/schema";
 import { insightTables } from "./insights/schema";
-import { leaderMetric } from "./nflverse/leaders";
 import {
   sourceCheckpoint,
   sourceRevision,
@@ -122,10 +121,8 @@ export default defineSchema({
     generation: v.id("footballGenerations"),
     seasonType: v.number(),
     // Every leaderboard of the season type as deflated JSON (see ./pack): read
-    // whole. `metrics` is how documents stored before packing still rest until
-    // migrate:packDocuments has rewritten them.
-    packed: v.optional(v.bytes()),
-    metrics: v.optional(v.array(leaderMetric)),
+    // whole, as nflverse/leaders' LeaderMetric[].
+    packed: v.bytes(),
   }).index("by_season_and_type", ["season", "seasonType"]),
   // Rebuildable percentile peer distributions of an active snapshot.
   footballPeers: defineTable({
