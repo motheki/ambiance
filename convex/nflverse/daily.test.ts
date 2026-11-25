@@ -705,3 +705,38 @@ test("only content a final score rewrites is left out of the derived inputs", ()
   ])
     expect(derivedInput(key)).toBe(true);
 });
+
+test("publication keeps the season catalog, which answers the season list in one read", async () => {
+  const h = harness();
+  const catalog = () => h.t.run((ctx) => ctx.db.query("footballCatalog").collect());
+  expect(await h.t.query(api.football.seasons, {})).toEqual([]);
+  await h.run();
+  const first = (await h.state()).active!;
+  expect((await catalog()).map((doc) => doc.seasons)).toEqual([[{ season: 2026, active: first }]]);
+  expect(await h.t.query(api.football.seasons, {})).toEqual([2026]);
+
+  // A republication replaces the season's entry; it never adds a second one.
+  h.data.input.schedules[0].home_score = "3";
+  h.data.source = source('"v2"');
+  await h.run();
+  const second = (await h.state()).active!;
+  expect((await catalog()).map((doc) => doc.seasons)).toEqual([[{ season: 2026, active: second }]]);
+  expect((await h.t.query(api.football.gameProfile, { id: gameId }))?.game.homeScore).toBe(3);
+});
+
+test("a deployment published before the catalog is answered from its control documents", async () => {
+  const h = harness();
+  await h.run();
+  const active = (await h.state()).active!;
+  await h.t.run(async (ctx) => {
+    for (const doc of await ctx.db.query("footballCatalog").collect())
+      await ctx.db.delete("footballCatalog", doc._id);
+  });
+  expect(await h.t.query(api.football.seasons, {})).toEqual([2026]);
+  expect((await h.t.query(api.football.gameProfile, { id: gameId }))?.game.id).toBe(gameId);
+  // Building it is idempotent and lists exactly the published seasons.
+  expect(await h.t.mutation(internal.nflverse.storage.rebuildCatalog, {})).toBe(1);
+  expect(await h.t.mutation(internal.nflverse.storage.rebuildCatalog, {})).toBe(1);
+  const docs = await h.t.run((ctx) => ctx.db.query("footballCatalog").collect());
+  expect(docs.map((doc) => doc.seasons)).toEqual([[{ season: 2026, active }]]);
+});

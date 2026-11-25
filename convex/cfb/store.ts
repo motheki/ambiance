@@ -203,12 +203,8 @@ export const publish = internalMutation({
       throw new Error("CFB_GENERATION_INCOMPLETE");
     const now = Date.now();
     const { season } = target;
-    await ctx.db.insert("cfbOverviews", { generation, season, ...summary });
-    await ctx.db.insert("cfbLeaders", {
-      generation,
-      season,
-      categories: leaders,
-    });
+    await ctx.db.insert("cfbOverviews", { generation, season, packed: packJson(summary) });
+    await ctx.db.insert("cfbLeaders", { generation, season, packed: packJson(leaders) });
     await ctx.db.patch("cfbGenerations", generation, {
       state: "active",
       finishedAt: now,

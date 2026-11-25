@@ -19,6 +19,12 @@ export default defineSchema({
   ...cfbTables,
   ...searchTables,
   ...insightTables,
+  // One document: every published season and its active snapshot, newest
+  // first. Readers that need the latest season or the season list read this
+  // instead of every season's control document (nflverse/storage keeps it).
+  footballCatalog: defineTable({
+    seasons: v.array(v.object({ season: v.number(), active: v.id("footballGenerations") })),
+  }),
   footballSeasons: defineTable({
     season: v.number(),
     active: v.union(v.id("footballGenerations"), v.null()),
@@ -115,7 +121,11 @@ export default defineSchema({
     season: v.number(),
     generation: v.id("footballGenerations"),
     seasonType: v.number(),
-    metrics: v.array(leaderMetric),
+    // Every leaderboard of the season type as deflated JSON (see ./pack): read
+    // whole. `metrics` is how documents stored before packing still rest until
+    // migrate:packDocuments has rewritten them.
+    packed: v.optional(v.bytes()),
+    metrics: v.optional(v.array(leaderMetric)),
   }).index("by_season_and_type", ["season", "seasonType"]),
   // Rebuildable percentile peer distributions of an active snapshot.
   footballPeers: defineTable({

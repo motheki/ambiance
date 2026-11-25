@@ -19,7 +19,7 @@ Game insights (win probability and betting lines) are read from ESPN on demand b
 
 Upstream checks run on one hourly tick (`convex/cadence.ts`) that starts only what is due. The NFL source is checked hourly while a game of the published schedule is being played, every six hours for the rest of the season and once a day out of season. College football is checked daily from August through January and weekly otherwise, and first asks whether any release file or the poll changed before downloading a season. Recruiting is checked daily around the signing periods and twice a week otherwise.
 
-Documents that are only ever read whole (college box scores, stored game insights) rest as deflated JSON (`convex/pack.ts`), about a fifth of their size.
+Documents that are only ever read whole (college box scores, overviews and leaders, NFL leaderboards, recruiting classes, stored game insights) rest as deflated JSON (`convex/pack.ts`), a fifth to an eighth of their size. NFL readers find the latest season and the season list in one catalog document that publication keeps, not in every season's control document.
 
 Missing statistics mean unknown, not zero. Regular season and postseason stay separate. Career totals cover only the seasons available in the dataset. Scores are snapshots refreshed hourly while games are played, not a live feed.
 

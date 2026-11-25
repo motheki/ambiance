@@ -52,8 +52,10 @@ type SeasonPointer = {
   season: number;
   active: Id<"footballGenerations">;
 };
-// Choices need only publication pointers, never the full generation receipts.
-export async function seasonCatalog(ctx: QueryCtx): Promise<SeasonPointer[]> {
+/** Every published season and its active snapshot, newest first, from the
+ * season control documents. One document per season, each with its refresh
+ * checkpoint: the catalog document exists so readers need not do this. */
+export async function publishedSeasons(ctx: QueryCtx): Promise<SeasonPointer[]> {
   const pointers = await ctx.db
     .query("footballSeasons")
     .withIndex("by_season")
@@ -61,6 +63,18 @@ export async function seasonCatalog(ctx: QueryCtx): Promise<SeasonPointer[]> {
     .take(MAX_SEASONS + 1);
   if (pointers.length > MAX_SEASONS) throw new Error("SEASON_LIMIT");
   return pointers.flatMap(({ season, active }) => (active ? [{ season, active }] : []));
+}
+// Choices need only publication pointers, never the full generation receipts.
+// The catalog is one small document kept by publication (nflverse/storage); a
+// deployment that has not published since it was introduced has none yet and
+// is answered from the control documents.
+export async function seasonCatalog(ctx: QueryCtx): Promise<SeasonPointer[]> {
+  const catalog = await ctx.db.query("footballCatalog").first();
+  if (catalog) {
+    if (catalog.seasons.length > MAX_SEASONS) throw new Error("SEASON_LIMIT");
+    return catalog.seasons;
+  }
+  return publishedSeasons(ctx);
 }
 async function loadSeason(ctx: QueryCtx, pointer: SeasonPointer): Promise<ActiveSeason> {
   const run = await ctx.db.get(pointer.active);

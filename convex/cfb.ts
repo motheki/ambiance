@@ -20,6 +20,7 @@ import {
 import { CFB_GROUPS } from "../src/lib/cfb/metrics";
 import { prospect, recruitTeam } from "./cfb/recruiting_model";
 import { unpackJson } from "./pack";
+import { leaderCategoriesOf, overviewOf, recruitingOf } from "./cfb/stored";
 
 /** Far above the number of seasons the sources cover (2004 onward). */
 const MAX_SEASONS = 64;
@@ -92,16 +93,13 @@ export const overview = query({
     const all = await activeSeasons(ctx);
     const selected = select(all, args.season);
     if (!selected) return null;
-    const doc = await ctx.db
-      .query("cfbOverviews")
-      .withIndex("by_generation", (q) => q.eq("generation", selected.generation))
-      .unique();
+    const doc = await overviewDoc(ctx, selected.generation);
     if (!doc) return null;
     return {
       season: selected.season,
       seasons: all.map((s) => s.season),
       retrievedAt: selected.checkedAt,
-      ...strip(doc),
+      ...doc,
     };
   },
 });
@@ -113,16 +111,13 @@ export const leaders = query({
     const all = await activeSeasons(ctx);
     const selected = select(all, args.season);
     if (!selected) return null;
-    const doc = await ctx.db
-      .query("cfbLeaders")
-      .withIndex("by_generation", (q) => q.eq("generation", selected.generation))
-      .unique();
-    if (!doc) return null;
+    const categories = await leaderCategories(ctx, selected.generation);
+    if (!categories) return null;
     return {
       season: selected.season,
       seasons: all.map((s) => s.season),
       retrievedAt: selected.checkedAt,
-      categories: doc.categories,
+      categories,
     };
   },
 });
@@ -375,11 +370,20 @@ export const search = query({
   },
 });
 
+/** A generation's overview and leaders, unpacked; null when not stored. */
 async function overviewDoc(ctx: QueryCtx, generation: Id<"cfbGenerations">) {
-  return ctx.db
+  const doc = await ctx.db
     .query("cfbOverviews")
     .withIndex("by_generation", (q) => q.eq("generation", generation))
     .unique();
+  return doc && overviewOf(doc);
+}
+async function leaderCategories(ctx: QueryCtx, generation: Id<"cfbGenerations">) {
+  const doc = await ctx.db
+    .query("cfbLeaders")
+    .withIndex("by_generation", (q) => q.eq("generation", generation))
+    .unique();
+  return doc && leaderCategoriesOf(doc);
 }
 const seasonType = v.union(v.literal("regular"), v.literal("postseason"));
 const weekRef = v.object({ seasonType, week: v.number() });
@@ -720,10 +724,7 @@ export const snapshot = query({
         points: s.points,
         linked: s.linked,
       });
-      const leaders = await ctx.db
-        .query("cfbLeaders")
-        .withIndex("by_generation", (q) => q.eq("generation", selected.generation))
-        .unique();
+      const leaders = await leaderCategories(ctx, selected.generation);
       return {
         season: selected.season,
         seasonType: played.seasonType,
@@ -746,7 +747,7 @@ export const snapshot = query({
             .map(({ rank, teamId, name, record }) => ({ rank, teamId, name, record })),
         },
         leaders: SNAPSHOT_LEADERS.flatMap((key) => {
-          const category = leaders?.categories.find((c) => c.key === key);
+          const category = leaders?.find((c) => c.key === key);
           return category ? [{ ...category, rows: category.rows.slice(0, 3) }] : [];
         }),
       };
@@ -778,8 +779,7 @@ export const recruitingClass = query({
       year: selected.year,
       years: classes.map((row) => row.year),
       retrievedAt: selected.retrievedAt,
-      teams: selected.teams,
-      prospects: selected.prospects,
+      ...recruitingOf(selected),
     };
   },
 });
