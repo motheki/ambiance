@@ -5,30 +5,33 @@ import { NflLoading, NoData } from "@/components/nfl-shared";
 import { PageHeader } from "@/components/layout/page-header";
 import { Section } from "@/components/layout/section";
 import { SeasonPicker } from "@/components/season-picker";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  getNflLeaders,
-  latestResults,
-  NflLeaderList,
-  nextGames,
-  ScoreTiles,
-} from "@/components/nfl-snapshot";
+import { latestResults, nextGames, ScoreTiles } from "@/components/nfl-snapshot";
 import { IntentLink as Link } from "@/components/intent-link";
 import { nflHref } from "@/components/nfl-ui";
+import { getNflHeadlineBoards } from "@/components/nfl/leaders-source";
+import { BOARD_GRID, LeaderBoardCard, teamsByAbbreviation } from "@/components/nfl/leader-board";
+import { DivisionGrid } from "@/components/nfl/division-grid";
 
 export const metadata = { title: "NFL" };
+
+function More({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <Link
+      href={href}
+      transitionTypes={["nav-lateral"]}
+      className="inline-flex min-h-9 items-center text-sm font-medium underline-offset-4 hover:underline"
+    >
+      {children}
+    </Link>
+  );
+}
 
 async function Overview({ searchParams }: NflPageProps) {
   const season = await readSeason(searchParams);
   let directory;
-  let leaders;
   let today;
   try {
-    [directory, leaders, today] = await Promise.all([
-      getNflDirectory(season, "games"),
-      getNflLeaders(season),
-      getFootballToday(),
-    ]);
+    [directory, today] = await Promise.all([getNflDirectory(season, "games"), getFootballToday()]);
   } catch {
     return <NflUnavailable title="NFL" />;
   }
@@ -39,11 +42,13 @@ async function Overview({ searchParams }: NflPageProps) {
         <NoData title="No season data available" detail="Try another season." />
       </>
     );
+  const boards = await getNflHeadlineBoards(directory.season);
   const results = latestResults(directory.games, today);
   const upcoming = nextGames(directory.games, today);
   const shown = results.games.length ? results : upcoming;
+  const teams = teamsByAbbreviation(directory.teams);
   return (
-    <div className="flex flex-col gap-7">
+    <div className="flex flex-col gap-6">
       <PageHeader
         title="NFL"
         meta={<span>{directory.season} season</span>}
@@ -55,15 +60,7 @@ async function Overview({ searchParams }: NflPageProps) {
         id="results"
         title={results.games.length ? "Latest results" : "Up next"}
         description={shown.label ?? undefined}
-        actions={
-          <Link
-            href={nflHref("games", directory.season)}
-            transitionTypes={["nav-lateral"]}
-            className="inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline"
-          >
-            All games
-          </Link>
-        }
+        actions={<More href={nflHref("games", directory.season)}>All games</More>}
       >
         {shown.games.length ? (
           <ScoreTiles games={shown.games} teams={directory.teams} />
@@ -75,38 +72,32 @@ async function Overview({ searchParams }: NflPageProps) {
         id="leaders"
         title="Leaders"
         description="Regular season"
-        actions={
-          <Link
-            href={nflHref("leaders", directory.season)}
-            transitionTypes={["nav-lateral"]}
-            className="inline-flex min-h-11 items-center text-sm font-medium underline-offset-4 hover:underline"
-          >
-            All leaders
-          </Link>
-        }
+        actions={<More href={nflHref("leaders", directory.season)}>All leaders</More>}
       >
-        <div className="grid gap-4 md:grid-cols-3">
-          {leaders.map((category) => (
-            <Card key={category.key} size="sm">
-              <CardHeader>
-                <CardTitle>
-                  <h3>{category.label}</h3>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {category.rows.length ? (
-                  <NflLeaderList
-                    category={category}
-                    teams={directory.teams}
-                    season={directory.season}
-                  />
-                ) : (
-                  <NoData title="No statistics yet" />
-                )}
-              </CardContent>
-            </Card>
+        <div className={BOARD_GRID}>
+          {boards.map((board) => (
+            <LeaderBoardCard
+              key={board.key}
+              board={board}
+              season={directory.season}
+              teams={teams}
+            />
           ))}
         </div>
+      </Section>
+      <Section
+        id="standings"
+        title="Standings"
+        description="Regular season"
+        actions={<More href={nflHref("teams", directory.season)}>All teams</More>}
+      >
+        <DivisionGrid
+          teams={directory.teams}
+          games={directory.games}
+          season={directory.season}
+          compact
+          headingLevel={3}
+        />
       </Section>
     </div>
   );
