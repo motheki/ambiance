@@ -12,8 +12,7 @@ import {
 import { NflGameProfile } from "../../src/components/nfl-game-profile";
 import { NflPlayerProfile } from "../../src/components/nfl-player-profile";
 import { NflGames } from "../../src/components/nfl-games";
-import { NflTrends } from "../../src/components/nfl-trends";
-import { GameComparison } from "../../src/components/nfl-game-comparison";
+import { MetricChart } from "../../src/components/nfl/metric-chart";
 import {
   gameProfile,
   playerProfile,
@@ -31,8 +30,9 @@ describe("relevant, complete football exploration", () => {
         games: [
           {
             ...games[0],
+            seasonType: "REG",
             completed: false,
-            date: "2027-09-10",
+            date: "2027-09-10T17:00:00Z",
             homeScore: null,
             awayScore: null,
           },
@@ -41,13 +41,12 @@ describe("relevant, complete football exploration", () => {
         asOfDate: "2027-08-01",
       }),
     );
-    expect(html).toContain('aria-label="Upcoming games"');
-    expect(html).toContain("Scheduled");
-    expect(html).toContain("Game preview");
-    expect(html).toContain("Away");
-    expect(html).toContain("Home");
-    expect(html).not.toContain("score: unavailable");
-    expect(html).not.toContain("No scores found");
+    expect(html).toMatch(
+      /aria-label="TEST Away Club at TEST Home Club, scheduled [^"]*5:00 PM UTC"/,
+    );
+    expect(html).toContain("Week 1");
+    expect(html).not.toContain("unavailable");
+    expect(html).not.toContain("Final");
   });
 
   test("week choices distinguish season phases and completed games retain zero and missing scores", () => {
@@ -76,26 +75,20 @@ describe("relevant, complete football exploration", () => {
       }),
     );
     expect(html).toContain('role="combobox"');
-    expect(html).toContain("Regular season · Week 1");
-    expect(html).not.toContain('id="game-type"');
-    expect(html).toContain('aria-label="Away score: 0"');
-    expect(html).toContain('aria-label="Home score: unavailable"');
-    expect(html).toMatch(
-      /<a\b[^>]*aria-label="TEST Away Club at TEST Home Club · Final · Away score: 0 · Home score: unavailable · Game details"/,
-    );
+    expect(html).toContain("Week 1");
+    expect(html).toContain('aria-label="Final: TEST Away Club 0, TEST Home Club unavailable"');
+    expect(html).toContain('aria-label="Previous week"');
   });
 
   test("completed matchup links announce both scores to keyboard screen-reader users", () => {
     const html = renderToStaticMarkup(
       h(NflGames, {
-        games: [{ ...games[0], completed: true, awayScore: 17, homeScore: 24 }],
+        games: [{ ...games[1], completed: true, awayScore: 17, homeScore: 24 }],
         teams: [home, away],
         asOfDate: "2026-10-01",
       }),
     );
-    expect(html).toMatch(
-      /<a\b[^>]*aria-label="TEST Away Club at TEST Home Club · Final · Away score: 17 · Home score: 24 · Game details"/,
-    );
+    expect(html).toContain('aria-label="Final: TEST Away Club 17, TEST Home Club 24"');
   });
 
   test("game status and chronology separate future schedules, final results, and missing historical results", () => {
@@ -125,14 +118,6 @@ describe("relevant, complete football exploration", () => {
     expect(result.previous.map((game) => game.id)).toEqual(["final-recent", "final-old"]);
     expect(result.unresolved.map((game) => game.id)).toEqual(["old-unresolved"]);
     expect(JSON.stringify(rows)).toBe(before);
-    const html = renderToStaticMarkup(
-      h(NflGames, { games: rows, teams: [home, away], asOfDate: "2026-10-31" }),
-    );
-    for (const title of ["Scores", "Results unavailable"])
-      expect(html).toContain(`aria-label="${title}"`);
-    expect(html).not.toContain("/games/future-soon");
-    expect(html).not.toContain('aria-label="Upcoming games"');
-    expect(html).not.toContain('id="game-type"');
   });
 
   test("weekly defaults follow game dates across season phases and retain remaining current-week fixtures", () => {
@@ -235,7 +220,7 @@ describe("relevant, complete football exploration", () => {
         h(NflPlayerProfile, { profile, teams: [home, away] }),
       ),
     );
-    expect(html.indexOf("Advanced statistics")).toBeLessThan(html.lastIndexOf("Season game log"));
+    expect(html.indexOf("Advanced statistics")).toBeLessThan(html.lastIndexOf("Game log"));
     // One season view: the five-game chart and table duplicated the season log.
     expect(html).not.toContain("Recent games");
     expect(html).not.toContain("Recent appearances");
@@ -253,6 +238,12 @@ describe("relevant, complete football exploration", () => {
       h(NflGameProfile, {
         profile: {
           ...gameProfile,
+          playerStats: gameProfile.playerStats.map((row) => ({
+            ...row,
+            metrics: row.metrics.map((value) =>
+              value.key === "yards" ? { ...value, key: "passingYards" } : value,
+            ),
+          })),
           plays: [
             {
               id: "1",
@@ -281,25 +272,58 @@ describe("relevant, complete football exploration", () => {
     expect(html).not.toContain("Source notes");
   });
 
-  test("single-metric charts show a label instead of a one-item menu", () => {
+  test("single-metric charts show the chart without a one-item menu", () => {
     const html = renderToStaticMarkup(
-      h(NflTrends, {
-        title: "Only metric",
-        description: "One observation",
-        series: [{ key: "yards", label: "Yards", points: [{ label: "W1", value: 1 }] }],
+      h(MetricChart, {
+        label: "Only metric",
+        series: [
+          { key: "yards", label: "Yards", kind: "count", points: [{ label: "W1", value: 1 }] },
+        ],
       }),
     );
-    expect(html).not.toContain("<select");
-    expect(html).toContain("Yards");
-    const comparison = renderToStaticMarkup(
-      h(GameComparison, {
-        profile: {
-          ...gameProfile,
-          teamStats: [{ teamId: home.id, metrics: [metric("yards", 7)] }],
+    expect(html).not.toContain('role="combobox"');
+    expect(html).not.toContain("No values to chart");
+  });
+
+  test("the game log marks preseason and playoff games; totals stay regular season", () => {
+    const html = renderToStaticMarkup(
+      h(
+        AppRouterContext.Provider,
+        {
+          value: {
+            bfcacheId: "test",
+            back() {},
+            forward() {},
+            refresh() {},
+            push() {},
+            replace() {},
+            prefetch() {},
+          },
         },
-      }),
+        h(NflPlayerProfile, {
+          profile: {
+            ...playerProfile,
+            metrics: [metric("passingYards", 335, "passing")],
+            gameStats: playerProfile.gameStats.map((row) => ({
+              ...row,
+              metrics: row.metrics.map((value) =>
+                value.key === "yards" ? { ...value, key: "passingYards" } : value,
+              ),
+            })),
+          },
+          teams: [home, away],
+        }),
+      ),
     );
-    expect(comparison).not.toContain("<select");
+    expect(html).toContain('title="Preseason"');
+    expect(html).toContain('title="Playoffs"');
+    expect(html).toContain('aria-label="Passing, 2026 regular season"');
+    // Unscored and unfinished games have no outcome, never a loss.
+    expect(html.match(/title="Win"/g)).toHaveLength(4);
+    expect(html.match(/title="Loss"/g)).toHaveLength(1);
+    expect(html).not.toContain('title="Tie"');
+    expect(html).toContain(">335<");
+    expect(html).toContain("Career");
   });
 
   test("familiar metrics and contributing players precede obscure fields and backups without mutating input", () => {

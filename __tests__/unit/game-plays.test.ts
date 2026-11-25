@@ -129,7 +129,7 @@ describe("on-demand loading and recovery", () => {
   });
 });
 describe("honest scoring and accessible play detail", () => {
-  test("partial page never implies a full game scoring summary", () => {
+  test("partial page says how much is loaded and never implies a full scoring summary", () => {
     const html = renderToStaticMarkup(
       h(NflGamePlays, {
         id: "123",
@@ -139,15 +139,16 @@ describe("honest scoring and accessible play detail", () => {
         playDetailAvailable: true,
       }),
     );
-    expect(html).toContain("Scoring plays in loaded plays");
-    expect(html).toContain("not the full game scoring summary");
-    expect(html).toContain("1 loaded of 180 observed plays");
+    expect(html).toContain("1 of 180 loaded");
+    // The scoring filter names its scope: scoring plays among the loaded plays.
+    expect(html).toContain('title="1 scoring plays in loaded plays"');
     expect(html).toContain("Load more plays");
-    expect(html).toContain('href="#play-by-play"');
+    expect(html).toContain('id="play-by-play"');
     expect(html).toContain('role="status"');
     expect(html).toContain("Test &lt;play&gt;");
+    expect(html).toContain("Quarter 1");
   });
-  test("empty first-page scoring is limited to loaded plays", () => {
+  test("no scoring filter is offered when the loaded plays hold no score", () => {
     const partial = renderToStaticMarkup(
       h(NflGamePlays, {
         id: "123",
@@ -155,7 +156,8 @@ describe("honest scoring and accessible play detail", () => {
         nextPlayCursor: cursor,
       }),
     );
-    expect(partial).toContain("No scoring events in loaded plays");
+    expect(partial).not.toContain(">Scoring<");
+    expect(partial).toContain(">All<");
   });
   test.each([true, undefined])(
     "unavailable snapshot with completed=%s does not imply retention or zero plays",
@@ -170,18 +172,13 @@ describe("honest scoring and accessible play detail", () => {
             playDetailAvailable: false,
           }),
         );
-        expect(html).toContain("Scoring detail unavailable");
         expect(html).toContain("Detailed plays are unavailable in this snapshot");
         expect(html).toContain("may not have been retained or included");
         expect(html).toContain("missing detail does not mean no plays occurred");
         expect(html).not.toContain("not published yet");
-        expect(html).not.toContain("Detailed plays are not retained");
-        expect(html).not.toContain("Scores and summary statistics remain available");
-        expect(html).not.toContain("observed plays");
+        expect(html).not.toContain(" of 180");
         expect(html).not.toContain("0 loaded");
-        expect(html).not.toContain("0 plays loaded");
-        expect(html).not.toContain("No scoring events");
-        expect(html).not.toContain("Scoring plays in loaded plays");
+        expect(html).not.toContain(">Scoring<");
         expect(html).not.toContain("Load more plays");
       }
     },
@@ -196,15 +193,10 @@ describe("honest scoring and accessible play detail", () => {
         playDetailAvailable: false,
       }),
     );
-    expect(html).toContain("Scoring detail unavailable");
-    expect(html.match(/Play-by-play is not published yet for this game\./g)).toHaveLength(2);
+    expect(html.match(/Play-by-play is not published yet for this game\./g)).toHaveLength(1);
     expect(html).not.toContain("retained");
-    expect(html).not.toContain("Scores and summary statistics remain available");
-    expect(html).not.toContain("observed plays");
     expect(html).not.toContain("0 loaded");
-    expect(html).not.toContain("0 plays loaded");
-    expect(html).not.toContain("No scoring events");
-    expect(html).not.toContain("No scoring plays available");
+    expect(html).not.toContain(">Scoring<");
     expect(html).not.toContain("Load more plays");
   });
 });

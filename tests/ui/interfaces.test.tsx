@@ -6,9 +6,9 @@ import { NflExplorer } from "../../src/components/nfl-explorer";
 import { NflQuestion } from "../../src/components/nfl-question";
 import { NflTeams } from "../../src/components/nfl-teams";
 import { NflGames } from "../../src/components/nfl-games";
-import { NflTrends } from "../../src/components/nfl-trends";
-import { GameComparison } from "../../src/components/nfl-game-comparison";
-import { games, home, away, player, gameProfile } from "../../__tests__/fixtures/ui/football";
+import { MetricChart } from "../../src/components/nfl/metric-chart";
+import { TeamRoster } from "../../src/components/nfl/team-roster";
+import { games, home, away, player } from "../../__tests__/fixtures/ui/football";
 
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
@@ -33,7 +33,7 @@ async function change(ref: string, action: string, args: unknown[] = []) {
   });
 }
 
-test("agents can search, choose filters, page results and navigate seasons", async () => {
+test("agents can choose filters, page results and navigate seasons", async () => {
   const fetcher = vi.fn(async () => new Response(JSON.stringify(initial), { status: 200 }));
   vi.stubGlobal("fetch", fetcher);
   render(
@@ -47,10 +47,9 @@ test("agents can search, choose filters, page results and navigate seasons", asy
       expect.anything(),
     ),
   );
-  await screen.findByText("26–26 of 30 players");
+  await screen.findByText("26–26 of 30");
   await change("Previous", "press");
-  await screen.findByText("1–1 of 30 players");
-  await change("Search players", "setValue", ["Quarterback"]);
+  await screen.findByText("1–1 of 30");
   const choices = await agent.query({ within: "Position" });
   expect(Array.isArray(choices)).toBe(true);
   const qb =
@@ -65,9 +64,14 @@ test("agents can search, choose filters, page results and navigate seasons", asy
       expect.anything(),
     ),
   );
-  expect(screen.getByLabelText<HTMLInputElement>("Search players").value).toBe("Quarterback");
+  // Filters are kept in the address without a navigation.
+  expect(location.search).toContain("position=QB");
+  expect(push).not.toHaveBeenCalled();
   await change("Season", "setValue", ["2025"]);
-  expect(push).toHaveBeenCalledWith("/nfl/players?season=2025", expect.anything());
+  expect(push).toHaveBeenCalledWith(
+    "/nfl/players?season=2025&position=QB&team=991",
+    expect.anything(),
+  );
 });
 
 test("agents can ask questions and explore any statistic from the leaders page", async () => {
@@ -84,6 +88,9 @@ test("agents can ask questions and explore any statistic from the leaders page",
     ),
   );
   await screen.findByText("Answer unavailable");
+  // The statistic picker is searchable: its items are listed while it is open.
+  await change("Explore a statistic", "setQuery", ["after contact"]);
+  await change("Explore a statistic", "setOpen", [true]);
   const statistics = await agent.query({
     within: "Explore a statistic",
     text: "Rushing yards after contact",
@@ -103,80 +110,88 @@ test("agents can ask questions and explore any statistic from the leaders page",
   );
 });
 
-test("team search updates visible results through the agent", async () => {
-  render(<NflTeams teams={[home, away]} season={2026} />);
-  names(["Find a team"]);
-  await change("Find a team", "setValue", ["Home"]);
-  expect(screen.queryByText(away.name)).toBeNull();
-  expect(screen.getByText(home.name)).toBeTruthy();
+test("the team directory lists every club in its division with its record", async () => {
+  render(
+    <NflTeams
+      teams={[home, away]}
+      games={[{ ...games[1], completed: true, awayScore: 7, homeScore: 0 }]}
+      season={2026}
+    />,
+  );
+  const division = screen.getByRole("table", { name: "Test Division standings" });
+  expect(division.textContent).toContain("1-0");
+  expect(division.textContent).toContain("0-1");
+  expect(division.textContent).toContain("+7");
+  expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toContain(
+    "/nfl/teams/991?season=2026",
+  );
 });
 
-test("keyboard selection closes the list and restores focus; game view updates via the agent", async () => {
+test("the week picker moves by keyboard and by agent and restores focus", async () => {
   render(
     <NflGames
-      games={[...games, { ...games[0], id: "future", completed: false, date: "2027-01-01" }]}
+      games={[
+        ...games,
+        { ...games[1], id: "future", week: 2, completed: false, date: "2027-01-01" },
+      ]}
       teams={[home, away]}
       asOfDate="2026-10-01"
     />,
   );
-  names(["Games view", "Week", "Team"]);
+  names(["Previous week", "Week", "Next week"]);
   const user = userEvent.setup();
-  const team = screen.getByRole("combobox", { name: "Team" });
-  team.focus();
+  const week = screen.getByRole("combobox", { name: "Week" });
+  const before = week.textContent;
+  week.focus();
   await user.keyboard("{Enter}{ArrowDown}{Enter}");
-  expect(document.activeElement).toBe(team);
-  expect(team.textContent).toContain(away.name);
-  await change("Week", "setValue", ["All weeks"]);
-  await change("Team", "setValue", ["All teams"]);
-  await change("Games view", "setValue", [["schedule"]]);
-  expect(screen.getByRole("button", { name: "Schedule" }).getAttribute("aria-pressed")).toBe(
-    "true",
+  expect(document.activeElement).toBe(week);
+  expect(week.textContent).not.toBe(before);
+  await change("Week", "setValue", ["Preseason 1"]);
+  expect(week.textContent).toContain("Preseason 1");
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Previous week" }).disabled).toBe(
+    true,
   );
-  expect(screen.getByRole("region", { name: "Upcoming games" })).toBeTruthy();
-  await user.click(screen.getByRole("button", { name: "Scores" }));
-  await user.keyboard("{ArrowRight} ");
-  expect(screen.getByRole("button", { name: "Schedule" }).getAttribute("aria-pressed")).toBe(
-    "true",
-  );
+  await user.click(screen.getByRole("button", { name: "Next week" }));
+  expect(week.textContent).toContain("Week 2");
+  expect(location.search).toContain("week=REG-2");
 });
 
-test("trend controls update the accessible chart data", async () => {
+test("chart statistics are named choices for agents", async () => {
   render(
-    <NflTrends
-      title="Career"
-      description="Season totals"
+    <MetricChart
+      label="Career"
       series={[
         {
           key: "yards",
           label: "Passing yards",
+          kind: "count",
           points: [{ label: "2026", value: 300 }],
         },
-        {
-          key: "tds",
-          label: "Touchdowns",
-          points: [{ label: "2026", value: 5 }],
-        },
+        { key: "tds", label: "Touchdowns", kind: "count", points: [{ label: "2026", value: 5 }] },
       ]}
     />,
   );
-  names(["Career metric"]);
-  await change("Career metric", "setValue", ["Touchdowns"]);
-  expect(screen.getByText("Career · Touchdowns")).toBeTruthy();
-  expect(screen.getByText("5")).toBeTruthy();
+  names(["Career statistic"]);
+  await change("Career statistic", "setValue", ["Touchdowns"]);
+  expect(screen.getByRole("combobox", { name: "Career statistic" }).textContent).toContain(
+    "Touchdowns",
+  );
 });
 
-test("game comparison offers named metric choices to agents", async () => {
-  render(<GameComparison profile={gameProfile} />);
-  const snapshot = names(["Team statistic"]);
-  const control = snapshot.find((entry) => entry.label === "Team statistic")!;
-  expect(control.actions.length).toBeGreaterThan(0);
-  const choices = await agent.query({ within: "Team statistic" });
-  const choice = Array.isArray(choices) ? choices[0]?.items?.[1] : undefined;
-  expect(choice).toBeTruthy();
-  await change("Team statistic", "setValue", [choice!.label]);
-  expect(screen.getByRole("combobox", { name: "Team statistic" }).textContent).toContain(
-    choice!.label,
+test("the roster filter is one radio group that narrows the tables", async () => {
+  render(
+    <TeamRoster
+      teamName="TEST Home Club"
+      season={2026}
+      players={[player, { ...player, id: "99010", name: "TEST Kicker", position: "K" }]}
+    />,
   );
+  names(["Position group"]);
+  expect(screen.getByRole("region", { name: "TEST Home Club Kickers" })).toBeTruthy();
+  await change("Position group", "setValue", ["QB"]);
+  expect(screen.queryByRole("region", { name: "TEST Home Club Kickers" })).toBeNull();
+  expect(screen.getByRole("region", { name: "TEST Home Club Quarterbacks" })).toBeTruthy();
+  expect(screen.getByRole("radio", { name: "QB" }).getAttribute("aria-checked")).toBe("true");
 });
 
 test("required questions reject an empty submit without requesting statistics", async () => {

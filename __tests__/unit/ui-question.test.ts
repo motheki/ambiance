@@ -33,8 +33,11 @@ describe("football question UI", () => {
     expect(html).toContain('aria-controls="football-answer"');
     expect(html).toContain("2023 unless you name a year");
     expect(html).toContain("Regular season");
-    // Examples are compact chips, not full-width buttons with arrows.
+    // Examples are compact chips that fill the input, not full-width buttons with arrows.
     expect(html).not.toContain("Find players, compare performances");
+    expect(html).toContain('aria-label="Example questions"');
+    expect(html).toContain('aria-label="Question syntax"');
+    expect(html).toContain('aria-label="Ask"');
     expect(html).toContain('maxLength="200"');
   });
 
@@ -42,9 +45,11 @@ describe("football question UI", () => {
     const html = renderToStaticMarkup(h(QuestionAnswer, { result: answer }));
     expect(html).toContain("Test &lt;Player&gt;");
     expect(html).toContain('href="/nfl/players/00-0000001?season=2023"');
-    expect(html).toMatch(/>0<\/td>/);
+    expect(html).toMatch(/font-semibold">0<\/span>/);
     expect(html).toContain("2023 · REG");
-    expect(html).toContain("Imported regular-season records only.");
+    // The explanation is one info button away, not a paragraph under the title.
+    expect(html).toContain('aria-label="About this answer"');
+    expect(html).not.toMatch(/<p[ >]/);
   });
 
   test("missing answers remain empty rather than a zero statistic", () => {
