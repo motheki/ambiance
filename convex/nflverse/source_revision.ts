@@ -1,8 +1,9 @@
 import { v, type Infer } from "convex/values";
 import * as c from "../compact";
 
-// Historical acquisition/model semantics changed; old source checkpoints must rebuild.
-export const SOURCE_VERSION = 2;
+// Acquisition/model semantics changed (ESPN gap fill through sportsdataverse);
+// older source checkpoints must rebuild.
+export const SOURCE_VERSION = 3;
 // Retained at 2 for stored legacy bootstrap-certificate schema compatibility.
 export const REFRESH_WRITER_PROTOCOL = 2;
 export const SOURCE_BASE = "https://github.com/nflverse/nflverse-data/releases/download/";
@@ -29,6 +30,9 @@ export const sourceRevision = v.object({
   season: v.number(),
   retention: c.retention,
   assets: v.array(assetRevision),
+  // Digest of the ESPN observations a season's projection depends on. Absent
+  // for seasons built from release assets alone.
+  espn: v.optional(v.string()),
 });
 export type SourceRevision = Infer<typeof sourceRevision>;
 export type AssetRevision = Infer<typeof assetRevision>;
@@ -77,6 +81,7 @@ export function validateSourceRevision(source: SourceRevision) {
     source.season > 2200 ||
     source.version !== SOURCE_VERSION ||
     source.projectionVersion !== c.PROJECTION_VERSION ||
+    (source.espn !== undefined && !/^[a-z0-9:-]{1,96}$/.test(source.espn)) ||
     source.assets.length !== urls.length ||
     source.assets.some(
       (a, i) =>
@@ -101,6 +106,7 @@ export function sameSource(a: SourceRevision | null, b: SourceRevision): boolean
     a.season === b.season &&
     a.retention.currentSeason === b.retention.currentSeason &&
     a.retention.completedSeasons === b.retention.completedSeasons &&
+    a.espn === b.espn &&
     a.assets.length === b.assets.length &&
     a.assets.every(
       (asset, i) =>

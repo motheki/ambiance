@@ -275,7 +275,7 @@ test("paid daily publication requires neither a usage key nor usage API calls no
 });
 test("registered manual action has the explicit deployment contract and persists the same checkpoint", async () => {
   const h = harness();
-  vi.spyOn(sources, "probeSeason").mockImplementation(h.probe);
+  vi.spyOn(sources, "probeSources").mockImplementation(h.probe);
   vi.spyOn(sources, "fetchSeason").mockImplementation(h.load);
   const result = await h.t.action(internal.nflverse.refresh.refreshSeason, {
     deployment,

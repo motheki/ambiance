@@ -2,7 +2,7 @@
 import { v, type Infer } from "convex/values";
 import { internalAction } from "../_generated/server";
 import { internal } from "../_generated/api";
-import { fetchSeason, probeSeason } from "./source";
+import { fetchSeason, probeSources } from "./source";
 import {
   runRefresh,
   REFRESH_BUDGET_MS,
@@ -28,7 +28,7 @@ type Environment = Record<string, string | undefined>;
 export type DailyDependencies = {
   env: Environment;
   fetcher: typeof fetch;
-  probe: typeof probeSeason;
+  probe: typeof probeSources;
   load: typeof fetchSeason;
 };
 type TargetOptions = {
@@ -204,7 +204,7 @@ export const refreshSeason = internalAction({
       {
         env: process.env,
         fetcher: fetch,
-        probe: probeSeason,
+        probe: probeSources,
         load: fetchSeason,
       },
       options,
@@ -277,7 +277,7 @@ export const daily = internalAction({
     runDaily(ctx, {
       env: process.env,
       fetcher: fetch,
-      probe: probeSeason,
+      probe: probeSources,
       load: fetchSeason,
     }),
 });
