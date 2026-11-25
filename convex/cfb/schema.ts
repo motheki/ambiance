@@ -1,6 +1,5 @@
 import { defineTable } from "convex/server";
 import { v, type Infer } from "convex/values";
-import { recruitingClassFields } from "./recruiting_model";
 
 // College football tables. Spread into the root schema; owned by convex/cfb/.
 //
@@ -343,20 +342,15 @@ export const cfbTables = {
   }).index("by_season_and_state", ["season", "state"]),
   // The season-level documents rest as deflated JSON (see ../pack): each is
   // read whole by every page that shows standings, the poll or leaders. The
-  // plain fields are how documents stored before packing still rest until
-  // migrate:packDocuments has rewritten them.
-  cfbOverviews: defineTable({
-    generation,
-    season: v.number(),
-    packed: v.optional(v.bytes()),
-    ...v.object(overviewFields).partial().fields,
-  }).index("by_generation", ["generation"]),
-  cfbLeaders: defineTable({
-    generation,
-    season: v.number(),
-    packed: v.optional(v.bytes()),
-    categories: v.optional(v.array(leaderCategory)),
-  }).index("by_generation", ["generation"]),
+  // packed values are a CfbOverviewDoc and a leaderCategory[] (see ./stored).
+  cfbOverviews: defineTable({ generation, season: v.number(), packed: v.bytes() }).index(
+    "by_generation",
+    ["generation"],
+  ),
+  cfbLeaders: defineTable({ generation, season: v.number(), packed: v.bytes() }).index(
+    "by_generation",
+    ["generation"],
+  ),
   cfbTeams: defineTable({ generation, season: v.number(), ...teamFields })
     .index("by_generation_and_team", ["generation", "teamId"])
     .searchIndex("search_name", {
@@ -385,8 +379,7 @@ export const cfbTables = {
   cfbRecruiting: defineTable({
     year: v.number(),
     retrievedAt: v.number(),
-    packed: v.optional(v.bytes()),
-    teams: v.optional(recruitingClassFields.teams),
-    prospects: v.optional(recruitingClassFields.prospects),
+    /** The class's teams and prospects (see ./stored). */
+    packed: v.bytes(),
   }).index("by_year", ["year"]),
 };

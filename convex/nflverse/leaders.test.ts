@@ -79,9 +79,7 @@ describe("NFL leaders", () => {
     const stored = await t.run((ctx) => ctx.db.query("footballLeaders").collect());
     expect(stored.map((s) => s.seasonType).sort()).toEqual([2, 3]);
     // Each season type's leaderboards rest as one packed value.
-    expect(stored.every((s) => s.packed instanceof ArrayBuffer && s.metrics === undefined)).toBe(
-      true,
-    );
+    expect(stored.every((s) => s.packed instanceof ArrayBuffer)).toBe(true);
     // Subsets, limits and postseason.
     const top = (await t.query(api.football.leaders, {
       season: 2025,

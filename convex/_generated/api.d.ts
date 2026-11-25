@@ -28,7 +28,6 @@ import type * as insights_fetch from "../insights/fetch.js";
 import type * as insights_model from "../insights/model.js";
 import type * as insights_read from "../insights/read.js";
 import type * as insights_store from "../insights/store.js";
-import type * as migrate from "../migrate.js";
 import type * as native from "../native.js";
 import type * as nflverse_bootstrap_proof from "../nflverse/bootstrap_proof.js";
 import type * as nflverse_checkpoint from "../nflverse/checkpoint.js";
@@ -84,7 +83,6 @@ declare const fullApi: ApiFromModules<{
   "insights/model": typeof insights_model;
   "insights/read": typeof insights_read;
   "insights/store": typeof insights_store;
-  migrate: typeof migrate;
   native: typeof native;
   "nflverse/bootstrap_proof": typeof nflverse_bootstrap_proof;
   "nflverse/checkpoint": typeof nflverse_checkpoint;
