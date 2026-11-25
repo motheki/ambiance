@@ -28,16 +28,38 @@ function allowed(url: string) {
     throw new Error("UNEXPECTED_SOURCE_URL");
   if (!HOSTS.has(parsed.hostname)) throw new Error("UNEXPECTED_SOURCE_URL");
 }
+/** Read a body under the size cap as it arrives. A missing or understated
+ * Content-Length must not let a response exhaust the action's memory. */
 async function body(response: Response): Promise<ArrayBuffer> {
   const declared = Number(response.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > RESPONSE_BYTES) {
     await response.body?.cancel();
     throw new Error("SOURCE_TOO_LARGE");
   }
-  const bytes = await response.arrayBuffer();
-  if (bytes.byteLength > RESPONSE_BYTES) throw new Error("SOURCE_TOO_LARGE");
-  return bytes;
+  if (!response.body) return new ArrayBuffer(0);
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let bytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if ((bytes += value.byteLength) > RESPONSE_BYTES) throw new Error("SOURCE_TOO_LARGE");
+      chunks.push(value);
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined);
+  }
+  const whole = new Uint8Array(bytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    whole.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return whole.buffer;
 }
+const REDIRECTS = new Set([301, 302, 303, 307, 308]);
+const MAX_REDIRECTS = 3;
 
 type TransportRequest = {
   method: "GET" | "POST";
@@ -59,18 +81,28 @@ async function transport(request: TransportRequest) {
     for (const item of Array.isArray(value) ? value : [value])
       url.searchParams.append(key, String(item));
   }
-  allowed(url.href);
   const timeout = AbortSignal.timeout(request.timeoutMs ?? 30_000);
-  const response = await current.fetcher(url.href, {
-    method: "GET",
-    headers: request.headers,
-    redirect: "follow",
-    credentials: "omit",
-    cache: "no-store",
-    signal: current.signal ? AbortSignal.any([current.signal, timeout]) : timeout,
-  });
-  // Release downloads redirect to GitHub's asset CDN; nothing else may.
-  if (response.url) allowed(response.url);
+  const signal = current.signal ? AbortSignal.any([current.signal, timeout]) : timeout;
+  // Follow redirects by hand: every hop is checked against the allow-list
+  // BEFORE it is requested. Release downloads redirect to GitHub's asset CDN.
+  let target = url.href;
+  let response: Response | undefined;
+  for (let hop = 0; ; hop++) {
+    allowed(target);
+    response = await current.fetcher(target, {
+      method: "GET",
+      headers: request.headers,
+      redirect: "manual",
+      credentials: "omit",
+      cache: "no-store",
+      signal,
+    });
+    if (!REDIRECTS.has(response.status)) break;
+    const location = response.headers.get("location");
+    await response.body?.cancel();
+    if (!location || hop === MAX_REDIRECTS) throw new Error("SOURCE_REDIRECT_LIMIT");
+    target = new URL(location, target).href;
+  }
   const headers: Record<string, string> = {};
   response.headers.forEach((value, key) => (headers[key.toLowerCase()] = value));
   const bytes = await body(response);
