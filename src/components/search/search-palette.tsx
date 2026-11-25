@@ -29,11 +29,11 @@ import {
 import {
   fetchSuggestions,
   searchPageHref,
+  SUGGEST_DEBOUNCE_MS,
   SUGGEST_MIN_LENGTH,
   type SuggestLeague,
 } from "@/components/search/suggest";
 import { SuggestionRow, suggestionValue } from "@/components/search/suggestion-row";
-import { SUGGEST_DEBOUNCE_MS } from "@/components/search/typeahead";
 import { activeLeague } from "@/components/layout/nav-config";
 
 const SCOPES: { value: SuggestLeague; label: string }[] = [

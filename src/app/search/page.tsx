@@ -3,7 +3,6 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Section } from "@/components/layout/section";
 import { PageSkeleton } from "@/components/layout/page-skeleton";
 import { DataReveal } from "@/components/page-transition";
-import { SearchTypeahead } from "@/components/search/typeahead";
 import { SuggestionRow } from "@/components/search/suggestion-row";
 import { searchPageHref, type Suggestion } from "@/components/search/suggest";
 import { getSuggestions } from "@/lib/search-server";
@@ -34,14 +33,14 @@ async function Results({ searchParams }: Props) {
     }
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Search" meta={query ? `Players and teams matching “${query}”` : undefined}>
-        <SearchTypeahead
-          league="all"
-          label="Search NFL and college players and teams"
-          placeholder="Search players and teams…"
-          defaultValue={query}
-        />
-      </PageHeader>
+      <PageHeader
+        title="Search"
+        meta={
+          query
+            ? `Players and teams matching “${query}”`
+            : "Search players and teams from the header, or press / anywhere."
+        }
+      />
       {failed ? (
         <p className="text-sm text-muted-foreground">Search is unavailable right now.</p>
       ) : (
