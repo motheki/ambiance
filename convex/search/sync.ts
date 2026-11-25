@@ -406,6 +406,24 @@ const syncResult = v.object({
   ms: v.number(),
 });
 
+/** How many entities each shard of a season held at its last sync. Applying a
+ * shard retires every prior member it no longer lists, so a transaction's work
+ * is bounded by these as well as by the incoming members. */
+export const memberCounts = internalQuery({
+  args: { league: leagueValidator, season: v.number() },
+  returns: v.array(v.number()),
+  handler: async (ctx, { league, season }) => {
+    const counts = Array.from({ length: SEARCH_SHARDS }, () => 0);
+    const rows = await ctx.db
+      .query("searchMembers")
+      .withIndex("by_league_season_shard", (q) => q.eq("league", league).eq("season", season))
+      .take(SEARCH_SHARDS + 1);
+    for (const row of rows)
+      if (row.shard >= 0 && row.shard < SEARCH_SHARDS) counts[row.shard] = row.members.length;
+    return counts;
+  },
+});
+
 /** Extract a published season and apply it shard by shard. */
 export const syncSeason = internalAction({
   args: { league: leagueValidator, season: v.number(), dryRun: v.optional(v.boolean()) },
@@ -472,15 +490,20 @@ export const syncSeason = internalAction({
     }
     result.entities = seen.size;
     // Every shard is applied, empty ones too: they retire departed members.
+    // A shard's work is its incoming members plus the prior members it may
+    // retire, so a season that drops many entities still splits into bounded
+    // transactions.
+    const prior = await ctx.runQuery(internal.search.sync.memberCounts, { league, season });
     const groups: { shard: number; entities: ShardEntity[] }[][] = [[]];
     let size = 0;
     for (const [shard, members] of shards.entries()) {
-      if (size && size + members.length > APPLY_ENTITIES) {
+      const work = members.length + (prior[shard] ?? 0);
+      if (size && size + work > APPLY_ENTITIES) {
         groups.push([]);
         size = 0;
       }
       groups.at(-1)!.push({ shard, entities: members });
-      size += members.length;
+      size += work;
     }
     result.transactions = groups.length;
     if (dryRun) return { ...result, outcome: "planned" as const, ms: Date.now() - started };

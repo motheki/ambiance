@@ -235,6 +235,33 @@ describe("NFL index", () => {
     expect(orphanKeys).toEqual([]);
   });
 
+  test("retiring members counts toward each transaction's bound", async () => {
+    const t = makeTest();
+    await publishNfl(t, 2025);
+    await sync(t, "nfl", 2025);
+    // Republished with nobody: every shard is empty, but the shards that held
+    // members must still be split by the members they retire.
+    const prior = await t.query(internal.search.sync.memberCounts, { league: "nfl", season: 2025 });
+    expect(prior.reduce((a, b) => a + b, 0)).toBe(5);
+    await t.run(async (ctx) => {
+      // Inflate the recorded membership so one shard alone exceeds the bound.
+      const row = (await ctx.db.query("searchMembers").collect())[0];
+      await ctx.db.patch("searchMembers", row._id, {
+        members: [
+          ...row.members,
+          ...Array.from({ length: 80 }, (_, i) => `player|00-99${String(i).padStart(5, "0")}`),
+        ],
+      });
+    });
+    const plan = await t.action(internal.search.sync.syncSeason, {
+      league: "nfl",
+      season: 2025,
+      dryRun: true,
+    });
+    // The inflated shard gets a transaction of its own; the rest are grouped.
+    expect(plan.transactions).toBeGreaterThanOrEqual(2);
+  });
+
   test("a superseded generation cannot write", async () => {
     const t = makeTest();
     await publishNfl(t, 2024);

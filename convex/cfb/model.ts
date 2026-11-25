@@ -732,6 +732,8 @@ export function modelSeason(input: SeasonInput): SeasonModel {
   const boxGameIds = new Set<string>();
   for (const played of input.playerBox.teamGames.values())
     for (const id of played) boxGameIds.add(id);
+  // A team box score without player lines still marks a game as recorded.
+  for (const key of teamBoxLines(input.teamBox).keys()) boxGameIds.add(key.split("|")[0]);
   const games = dedupeGames(
     input.schedule
       .map((row) => ({
@@ -1133,8 +1135,10 @@ export function modelSeason(input: SeasonInput): SeasonModel {
     });
     const home = lineup(homeId);
     const away = lineup(awayId);
+    // Either side's player lines or team totals make a box score: a game with
+    // team-box data but no player rows still has one.
     const hasBox =
-      boxGameIds.has(id) && (home.players.length > 0 || away.players.length > 0 || !!home.totals);
+      home.players.length > 0 || away.players.length > 0 || !!home.totals || !!away.totals;
     modeledGames.push({
       gameId: id,
       week: toNumber(row.week),

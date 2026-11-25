@@ -3,8 +3,15 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { convexTest } from "convex-test";
 import schema from "../schema";
 import { api } from "../_generated/api";
-import { cfbFixture, rankingsPage, schedule } from "../../__tests__/fixtures/cfb-season";
-import { cfbProduction, modelPoll, modelSeason } from "./model";
+import {
+  cfbFixture,
+  playerBoxRows,
+  rankingsPage,
+  schedule,
+  teamBox,
+  toColumns,
+} from "../../__tests__/fixtures/cfb-season";
+import { aggregatePlayerBox, cfbProduction, modelPoll, modelSeason } from "./model";
 import { publishModel } from "./publish";
 
 const modules = import.meta.glob([
@@ -62,6 +69,22 @@ describe("model", () => {
     expect(model.boxes.every((b) => model.games.find((g) => g.gameId === b.gameId)!.boxScore)).toBe(
       true,
     );
+  });
+
+  test("a team box score without player lines still makes a box score, from either side", () => {
+    const noLines = aggregatePlayerBox(
+      toColumns(playerBoxRows.filter((row) => row.game_id !== "1001")),
+    );
+    for (const sides of [teamBox, teamBox.filter((row) => row.team_id === "2")]) {
+      const model = season({ playerBox: noLines, teamBox: sides });
+      expect(model.games.find((g) => g.gameId === "1001")!.boxScore).toBe(true);
+      const box = model.boxes.find((b) => b.gameId === "1001")!;
+      expect([...box.home.players, ...box.away.players]).toEqual([]);
+      expect(box.away.totals).not.toBeNull();
+    }
+    const none = season({ playerBox: noLines, teamBox: [] });
+    expect(none.games.find((g) => g.gameId === "1001")!.boxScore).toBe(false);
+    expect(none.boxes.find((b) => b.gameId === "1001")).toBeUndefined();
   });
 
   test("players carry a production score for browse ordering", () => {
