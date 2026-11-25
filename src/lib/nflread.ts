@@ -60,3 +60,24 @@ export function nflErrorResponse(error: unknown): Response {
     },
   );
 }
+
+/** Public responses credit a publisher only: no acquisition URLs, file names or
+ * licence notes that would describe how the data is collected. */
+export function publicSources<T>(value: T): T {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  const record = value as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const [key, field] of Object.entries(record)) {
+    if (key === "sources" && Array.isArray(field)) {
+      const names = new Set(
+        field.map((source) =>
+          /espn/i.test(String((source as { name?: unknown })?.name)) ? "ESPN" : "nflverse",
+        ),
+      );
+      out[key] = [...names].map((name) => ({ name }));
+    } else if (field && typeof field === "object" && !Array.isArray(field)) {
+      out[key] = publicSources(field);
+    } else out[key] = field;
+  }
+  return out as T;
+}

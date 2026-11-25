@@ -1,12 +1,12 @@
 import { getTeamProfile } from "../../../../../lib/nfl-server";
 import { footballCacheControl } from "@/lib/football/cache-policy";
-import { nflErrorResponse, parseNflSeason } from "../../../../../lib/nflread";
+import { nflErrorResponse, parseNflSeason, publicSources } from "../../../../../lib/nflread";
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     const season = parseNflSeason(new URL(request.url).searchParams);
     const profile = await getTeamProfile(id, season);
-    return Response.json(profile, {
+    return Response.json(publicSources(profile), {
       status: profile ? 200 : 404,
       headers: {
         "Cache-Control": profile

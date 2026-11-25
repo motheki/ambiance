@@ -69,16 +69,13 @@ export function CfbProvenance({
       className="flex flex-wrap items-center gap-x-1 text-xs text-muted-foreground"
     >
       <span>
-        Source: sportsdataverse (ESPN, cfbfastR) · Retrieved{" "}
+        Data from ESPN and cfbfastR · Retrieved{" "}
         <time dateTime={new Date(retrievedAt).toISOString()}>{retrievedText(retrievedAt)}</time>
       </span>
       <InfoTip label="About this data">
         <span className="flex flex-col gap-2">
           {children && <span>{children}</span>}
-          <span>
-            ESPN box scores, rosters and rankings, with cfbfastR / CollegeFootballData release data
-            for schedules and conference membership. A dash means unavailable, not zero.
-          </span>
+          <span>A dash means unavailable, not zero.</span>
         </span>
       </InfoTip>
     </p>

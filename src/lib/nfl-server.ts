@@ -53,16 +53,6 @@ const requestDataset = cache(dataset);
 export async function getNflDataset(season?: number) {
   return missingAs(requestDataset(await seasonArg(season)), null);
 }
-async function sources() {
-  "use cache";
-  cacheLife(footballCachePolicy());
-  cacheTag(FOOTBALL_TAG, CATALOG_TAG);
-  const result = await store.getDataSources();
-  return requireFootballResult(result.sources.length ? result : null);
-}
-export async function getDataSources() {
-  return missingAs(sources(), { sources: [], updatedAt: null });
-}
 async function directory(season: number | undefined, kind: "teams" | "games") {
   "use cache";
   cacheLife(footballCachePolicy(season));
