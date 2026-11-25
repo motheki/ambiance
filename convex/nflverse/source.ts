@@ -4,6 +4,9 @@ import { parquetMetadata, parquetRead, parquetSchema, type AsyncBuffer } from "h
 import { compressors } from "hyparquet-compressors";
 import type { SeasonInput, SourceRow } from "./model";
 import * as c from "../compact";
+import { sdv, withSdv } from "../sdv/client";
+import { espnRevision, fillFranchiseEra, overlayCurrentSeason } from "../sdv/espn";
+import { inFranchiseEra } from "../../src/lib/football/franchises";
 import {
   SOURCE_BASE as BASE,
   SOURCE_FILE_BYTES as FILE_BYTES,
@@ -88,15 +91,9 @@ const metrics = [
   "punt_return_yards",
   "fantasy_points",
 ];
-type Dataset =
-  | "teams"
-  | "players"
-  | "rosters"
-  | "schedules"
-  | "playerStats"
-  | "teamStats"
-  | "plays";
-interface Asset {
+export type Dataset =
+  "teams" | "players" | "rosters" | "schedules" | "playerStats" | "teamStats" | "plays";
+export interface Asset {
   dataset: Dataset;
   path: string;
   columns: string[];
@@ -501,9 +498,7 @@ export async function decodeAsset(
   }
   if (!Number.isSafeInteger(expanded) || expanded < 0 || expanded > DECODED_BYTES)
     throw new Error("SOURCE_EXPANSION_LIMIT");
-  const rows: SourceRow[] = [];
-  const occurrences = new Map<string, number>();
-  let bytes = 0;
+  const admitted = admission(asset, season);
   // Consume column chunks directly: parquetReadObjects also assembles a wide
   // dictionary-mode object per row, then used to duplicate it during normalization.
   // Read each group once, one selected column at a time. Artificial row windows
@@ -547,9 +542,23 @@ export async function decodeAsset(
     if (decodeError) throw decodeError;
     if ([...counts.values()].some((count) => count !== decoded.length))
       throw new Error("SOURCE_COUNT_MISMATCH");
-    for (const native of decoded) {
+    for (const native of decoded) admitted.add(native);
+    rowStart = rowEnd;
+  }
+  if (rowStart !== Number(metadata.num_rows)) throw new Error("SOURCE_COUNT_MISMATCH");
+  return admitted.finish();
+}
+/** Shared admission for every decoder: season scope, observation-local roster
+ * identity and the decoded-size ceiling are properties of the data, not of the
+ * code that read the bytes. */
+function admission(asset: Asset, season: number) {
+  const rows: SourceRow[] = [];
+  const occurrences = new Map<string, number>();
+  let bytes = 0;
+  return {
+    add(native: SourceRow) {
       if (native.season && Number(native.season) !== season) {
-        if (asset.dataset === "schedules") continue;
+        if (asset.dataset === "schedules") return;
         throw new Error(`SOURCE_SEASON_MISMATCH:${asset.dataset}`);
       }
       if (
@@ -575,14 +584,61 @@ export async function decodeAsset(
       }
       if ((bytes += Buffer.byteLength(JSON.stringify(native))) > DECODED_BYTES)
         throw new Error("SOURCE_EXPANSION_LIMIT");
+      if (rows.length >= MAX_ROWS) throw new Error("SOURCE_ROW_LIMIT");
       rows.push(native);
-    }
-    rowStart = rowEnd;
+    },
+    finish() {
+      if (["teams", "players", "rosters"].includes(asset.dataset) && !rows.length)
+        throw new Error(`EMPTY_SOURCE:${asset.dataset}`);
+      return rows;
+    },
+  };
+}
+/** Release datasets sportsdataverse publishes a loader for are read by the
+ * library (download, Parquet decode, id normalization). The rows then pass the
+ * same admission as every other source. */
+const LIBRARY_LOADERS = {
+  rosters: (season: number) => sdv.nfl.loadNflRosters({ seasons: season }),
+  plays: (season: number, columns: string[]) =>
+    sdv.nfl.loadNflPbp({ seasons: season, columns: columns as never[] }),
+} as const;
+export function libraryDataset(dataset: Dataset): dataset is keyof typeof LIBRARY_LOADERS {
+  return Object.hasOwn(LIBRARY_LOADERS, dataset);
+}
+export async function loadLibraryAsset(
+  asset: Asset,
+  season: number,
+  fetcher: typeof fetch = fetch,
+  signal?: AbortSignal,
+): Promise<SourceRow[]> {
+  if (!libraryDataset(asset.dataset)) throw new Error("UNSUPPORTED_LIBRARY_DATASET");
+  const load = LIBRARY_LOADERS[asset.dataset];
+  const loaded: Record<string, unknown>[] = await withSdv(fetcher, signal, () =>
+    load(season, asset.columns),
+  );
+  if (loaded.length > MAX_ROWS) throw new Error("SOURCE_ROW_LIMIT");
+  // A whole-file read exposes the published schema; a column selection returns
+  // every requested name, null-filled when the file lacks it, so a required
+  // column that is null in every row is a missing column.
+  const present = new Set(loaded.length ? Object.keys(loaded[0]) : asset.required);
+  if (
+    asset.required.some(
+      (name) =>
+        !present.has(name) ||
+        (loaded.length > 0 &&
+          asset.dataset === "plays" &&
+          loaded.every((row) => row[name] === null || row[name] === undefined)),
+    )
+  )
+    throw new Error(`SOURCE_SCHEMA_CHANGED:${asset.dataset}`);
+  const columns = asset.columns.filter((name) => present.has(name));
+  const admitted = admission(asset, season);
+  for (const row of loaded) {
+    const native: SourceRow = {};
+    for (const name of columns) native[name] = sourceValue(row[name]);
+    admitted.add(native);
   }
-  if (rowStart !== Number(metadata.num_rows)) throw new Error("SOURCE_COUNT_MISMATCH");
-  if (["teams", "players", "rosters"].includes(asset.dataset) && !rows.length)
-    throw new Error(`EMPTY_SOURCE:${asset.dataset}`);
-  return rows;
+  return admitted.finish();
 }
 /** Source bytes exist only in action memory; only typed domain records are persisted. */
 export async function fetchSeason(
@@ -617,16 +673,18 @@ export async function fetchSeason(
   // Sequential decoding bounds peak memory, especially for wide play-by-play files.
   for (const asset of assets) {
     const url = `${BASE}${asset.path}.parquet`;
-    const rows = await decodeAsset(
-      await rangeSource(
-        url,
-        fetcher,
-        revision?.assets.find((a) => a.url === url),
-        signal,
-      ),
-      asset,
-      season,
-    );
+    const rows = libraryDataset(asset.dataset)
+      ? await loadLibraryAsset(asset, season, fetcher, signal)
+      : await decodeAsset(
+          await rangeSource(
+            url,
+            fetcher,
+            revision?.assets.find((a) => a.url === url),
+            signal,
+          ),
+          asset,
+          season,
+        );
     input[asset.dataset] = rows;
     input.sources.push({
       name: `NFLverse · ${asset.dataset}`,
@@ -636,5 +694,26 @@ export async function fetchSeason(
       license: "CC-BY-4.0",
     });
   }
+  // ESPN, through sportsdataverse, supplies what the release data does not:
+  // every schedule and result from 1970 to 1998 and the box scores it holds for
+  // those years, and final scores of the current season ahead of the releases.
+  if (inFranchiseEra(season)) await fillFranchiseEra(input, fetcher, signal);
+  else if (revision?.espn !== undefined) await overlayCurrentSeason(input, fetcher, signal);
   return input;
+}
+/** Probe every source of a season: release asset validators plus the ESPN facts
+ * that can change the projection. Registered refreshes use this; `probeSeason`
+ * remains the header-only release probe. */
+export async function probeSources(
+  season: number,
+  retention: c.Retention,
+  previous: SourceRevision | null,
+  fetcher: typeof fetch = fetch,
+  signal?: AbortSignal,
+): Promise<{ revision: SourceRevision; unchanged: boolean }> {
+  const { revision } = await probeSeason(season, retention, previous, fetcher, signal);
+  const espn = await espnRevision(season, retention, fetcher, signal);
+  if (espn !== undefined) revision.espn = espn;
+  validateSourceRevision(revision);
+  return { revision, unchanged: sameSource(previous, revision) };
 }
