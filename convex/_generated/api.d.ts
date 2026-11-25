@@ -11,9 +11,7 @@
 import type * as cadence from "../cadence.js";
 import type * as cfb from "../cfb.js";
 import type * as cfb_acquire from "../cfb/acquire.js";
-import type * as cfb_box from "../cfb/box.js";
 import type * as cfb_ingest from "../cfb/ingest.js";
-import type * as cfb_migrate from "../cfb/migrate.js";
 import type * as cfb_model from "../cfb/model.js";
 import type * as cfb_publish from "../cfb/publish.js";
 import type * as cfb_recruiting from "../cfb/recruiting.js";
@@ -67,9 +65,7 @@ declare const fullApi: ApiFromModules<{
   cadence: typeof cadence;
   cfb: typeof cfb;
   "cfb/acquire": typeof cfb_acquire;
-  "cfb/box": typeof cfb_box;
   "cfb/ingest": typeof cfb_ingest;
-  "cfb/migrate": typeof cfb_migrate;
   "cfb/model": typeof cfb_model;
   "cfb/publish": typeof cfb_publish;
   "cfb/recruiting": typeof cfb_recruiting;

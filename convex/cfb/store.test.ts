@@ -317,43 +317,10 @@ describe("box scores", () => {
     expect(stored).toHaveLength(model.boxes.length);
     for (const doc of stored) {
       expect(doc.packed).toBeInstanceOf(ArrayBuffer);
-      expect(doc.home).toBeUndefined();
       const { gameId, ...sides } = model.boxes.find((box) => box.gameId === doc.gameId)!;
-      expect(doc.packed!.byteLength).toBeLessThan(JSON.stringify(sides).length);
+      expect(doc.packed.byteLength).toBeLessThan(JSON.stringify(sides).length);
       expect((await t.query(api.cfb.game, { id: gameId }))!.box).toEqual(sides);
     }
-  });
-
-  test("the migration packs documents written before packing and leaves the rest", async () => {
-    const t = makeTest();
-    const model = season();
-    await publishModel(ctx(t), model, false);
-    // Put every box back the way it rested before packing.
-    await t.run(async (db) => {
-      for (const doc of await db.db.query("cfbGameBoxes").collect()) {
-        const { gameId, home, away } = model.boxes.find((box) => box.gameId === doc.gameId)!;
-        await db.db.replace("cfbGameBoxes", doc._id, {
-          generation: doc.generation,
-          season: doc.season,
-          gameId,
-          home,
-          away,
-        });
-      }
-    });
-    const [{ gameId, ...sides }] = model.boxes;
-    expect((await t.query(api.cfb.game, { id: gameId }))!.box).toEqual(sides);
-    expect((await t.query(internal.cfb.migrate.status, {})).boxes).toBe(model.boxes.length);
-    await t.mutation(internal.cfb.migrate.packBoxes, {});
-    await drain(t);
-    expect(await t.query(internal.cfb.migrate.status, {})).toMatchObject({ boxes: 0 });
-    const packed = await t.run((db) => db.db.query("cfbGameBoxes").collect());
-    expect(packed.every((doc) => doc.packed && !doc.home && !doc.away)).toBe(true);
-    expect((await t.query(api.cfb.game, { id: gameId }))!.box).toEqual(sides);
-    // Running it again rewrites nothing.
-    await t.mutation(internal.cfb.migrate.packBoxes, {});
-    const again = await t.run((db) => db.db.query("cfbGameBoxes").collect());
-    expect(again.map((doc) => doc._id)).toEqual(packed.map((doc) => doc._id));
   });
 });
 

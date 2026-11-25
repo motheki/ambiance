@@ -5,6 +5,7 @@ import { query, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
   boxSide,
+  type CfbBoxSides,
   conference,
   game as gameDoc,
   leaderCategory,
@@ -18,7 +19,7 @@ import {
 } from "./cfb/schema";
 import { CFB_GROUPS } from "../src/lib/cfb/metrics";
 import { prospect, recruitTeam } from "./cfb/recruiting_model";
-import { boxSides } from "./cfb/box";
+import { unpackJson } from "./pack";
 
 /** Far above the number of seasons the sources cover (2004 onward). */
 const MAX_SEASONS = 64;
@@ -515,7 +516,7 @@ export const game = query({
         season: row.season,
         retrievedAt: current.checkedAt,
         game: strip(row),
-        box: box ? boxSides(box) : null,
+        box: box ? unpackJson<CfbBoxSides>(box.packed) : null,
       };
     }
     return null;

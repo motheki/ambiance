@@ -6,14 +6,8 @@ import { packJson, unpackJson } from "../pack";
 import { insight, league, type Insight, type League } from "./model";
 
 /** The insight a stored document holds; null when ESPN held nothing. */
-export function insightData(doc: Doc<"gameInsights">): Insight | null {
-  if (doc.packed !== undefined) return doc.packed ? unpackJson<Insight>(doc.packed) : null;
-  return doc.data ?? null;
-}
-
-/** Whether ESPN held anything for the game, without unpacking it. */
-export const insightFound = (doc: Doc<"gameInsights">) =>
-  doc.packed !== undefined ? doc.packed !== null : (doc.data ?? null) !== null;
+export const insightData = (doc: Doc<"gameInsights">): Insight | null =>
+  doc.packed ? unpackJson<Insight>(doc.packed) : null;
 
 const cachedDoc = v.object({
   espnId: v.union(v.string(), v.null()),

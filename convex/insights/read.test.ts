@@ -101,7 +101,6 @@ describe("insights read path", () => {
     await t.mutation(internal.insights.store.save, { ...saved, data });
     let doc = (await t.run((ctx) => ctx.db.query("gameInsights").unique()))!;
     expect(doc.packed).toBeInstanceOf(ArrayBuffer);
-    expect(doc.data).toBeUndefined();
     expect((await t.query(api.insights.read.game, GAME))!.stored!.data).toEqual(data);
     expect(
       await t.query(internal.insights.store.cached, { league: "cfb", gameId: GAME.id }),
@@ -110,27 +109,6 @@ describe("insights read path", () => {
     doc = (await t.run((ctx) => ctx.db.query("gameInsights").unique()))!;
     expect(doc.packed).toBeNull();
     expect((await t.query(api.insights.read.game, GAME))!.stored!.data).toBeNull();
-  });
-
-  test("the migration packs documents stored before packing", async () => {
-    const t = makeTest();
-    await publish(t);
-    await t.run(async (ctx) => {
-      const base = { league: "cfb" as const, espnId: null, final: true, fetchedAt: NOW - DAY };
-      await ctx.db.insert("gameInsights", { ...base, gameId: GAME.id, data });
-      await ctx.db.insert("gameInsights", { ...base, gameId: "1002", data: null });
-    });
-    expect((await t.query(api.insights.read.game, GAME))!.stored!.data).toEqual(data);
-    expect((await t.query(internal.cfb.migrate.status, {})).insights).toBe(2);
-    await t.mutation(internal.cfb.migrate.packInsights, {});
-    expect((await t.query(internal.cfb.migrate.status, {})).insights).toBe(0);
-    const docs = await t.run((ctx) => ctx.db.query("gameInsights").collect());
-    expect(docs.every((doc) => doc.data === undefined)).toBe(true);
-    expect(docs.map((doc) => doc.packed === null)).toEqual([false, true]);
-    expect(await t.query(api.insights.read.game, GAME)).toEqual({
-      final: true,
-      stored: { final: true, fetchedAt: NOW - DAY, data },
-    });
   });
 
   test("a stale game queues one background read until it lands or lapses", async () => {
