@@ -209,17 +209,6 @@ export function ProspectTable({
   );
 }
 
-export function RecruitingAttribution({ retrievedAt }: { retrievedAt: number }) {
-  return (
-    <p data-testid="recruiting-provenance" className="text-xs text-muted-foreground">
-      Recruiting data from On3 · Retrieved{" "}
-      <time dateTime={new Date(retrievedAt).toISOString()}>
-        {new Date(retrievedAt).toISOString().slice(0, 16).replace("T", " ")} UTC
-      </time>
-    </p>
-  );
-}
-
 /** One team's recruiting class: its On3 class ranking and its commits among
  * the nationally ranked prospects. Null when the class lists neither. */
 export function TeamRecruiting({
@@ -229,7 +218,6 @@ export function TeamRecruiting({
   teams,
   prospects,
   season,
-  retrievedAt,
 }: {
   teamId: string;
   teamName: string;
@@ -237,7 +225,6 @@ export function TeamRecruiting({
   teams: CfbRecruitTeam[];
   prospects: CfbProspect[];
   season: number;
-  retrievedAt: number;
 }) {
   const entry = teams.find((team) => team.teamId === teamId);
   const commits = prospects.filter((prospect) => prospect.commit?.teamId === teamId);
@@ -289,7 +276,6 @@ export function TeamRecruiting({
           No commits among the top {prospects.length} prospects
         </p>
       )}
-      <RecruitingAttribution retrievedAt={retrievedAt} />
     </section>
   );
 }

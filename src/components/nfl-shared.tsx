@@ -35,7 +35,7 @@ export function EntityAvatar({
 }
 export function NoData({
   title = "No data available",
-  detail = "This information has not been imported yet.",
+  detail = "This information is not available yet.",
 }: {
   title?: string;
   detail?: string;

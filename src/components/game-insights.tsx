@@ -20,9 +20,9 @@ import { MISSING } from "@/lib/format";
 export type InsightSide = { abbreviation: string; score: number | null };
 type Props = { league: InsightLeague; id: string; home: InsightSide; away: InsightSide };
 
-const WIN_INFO = "The home team's chance to win after each play, as published by ESPN.";
+const WIN_INFO = "The home team's chance to win after each play.";
 const BETTING_INFO =
-  "Pre-game lines as published by ESPN. Spreads are shown for the favorite; open is the first posted line. For information only.";
+  "Pre-game lines. Spreads are shown for the favorite; open is the first posted line. For information only.";
 
 const signed = (value: number) => (value > 0 ? `+${value}` : String(value));
 const american = (value: number | null) => (value === null ? MISSING : signed(value));
