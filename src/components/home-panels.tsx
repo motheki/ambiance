@@ -2,17 +2,18 @@ import "server-only";
 import type { ReactNode } from "react";
 import { IntentLink as Link } from "@/components/intent-link";
 import { ArrowRight } from "lucide-react";
-import { getFootballToday, getNflDirectory } from "@/lib/nfl-server";
-import { getCfbLeaders, getCfbOverview } from "@/lib/cfb-server";
+import { getNflSnapshot } from "@/lib/nfl-server";
+import { getNflTeams } from "@/lib/nfl-teams-server";
+import { getCfbSnapshot } from "@/lib/cfb-server";
+import type { NflGame, NflTeam } from "@/lib/nfl-types";
 import { leagueById, type LeagueId } from "@/components/layout/nav-config";
 import { RankedList } from "@/components/data/ranked-list";
-import { getNflLeaders, latestResults, nextGames, ScoreTiles } from "@/components/nfl-snapshot";
-import { playerHref } from "@/components/nfl-ui";
-import { cfbPlayerHref, cfbTeamHref } from "@/components/cfb-ui";
-import { formatCfbStat, formatCount } from "@/lib/format";
+import { ScoreTiles } from "@/components/nfl/score-tiles";
+import { gameWeekLabel, playerHref } from "@/components/nfl-ui";
+import { cfbLogo, cfbPlayerHref, cfbWeekName } from "@/components/cfb-ui";
+import { CfbScoreTiles } from "@/components/college/score-tiles";
+import { formatCfbStat } from "@/lib/format";
 import { Skeleton } from "@/components/ui/skeleton";
-
-const CFB_HEADLINES = ["passYds", "rushYds", "recYds"];
 
 /** The same frame for both leagues: name and season, a snapshot, leaders, sections. */
 function LeaguePanel({
@@ -81,43 +82,57 @@ function Unavailable() {
   return <p className="py-6 text-sm text-muted-foreground">Data is temporarily unavailable.</p>;
 }
 
+const TILE_GRID = "grid-cols-2 sm:grid-cols-3 xl:grid-cols-2";
+
 export async function NflPanel() {
-  let directory;
-  let leaders;
-  let today;
+  let snapshot;
+  let teams: NflTeam[] = [];
   try {
-    [directory, leaders, today] = await Promise.all([
-      getNflDirectory(undefined, "games"),
-      getNflLeaders(undefined, 1),
-      getFootballToday(),
-    ]);
+    snapshot = await getNflSnapshot();
+    if (snapshot) teams = await getNflTeams(snapshot.season).catch(() => []);
   } catch {
     return (
       <LeaguePanel league="nfl" snapshotTitle="Latest" snapshot={<Unavailable />} leaders={null} />
     );
   }
-  const results = directory ? latestResults(directory.games, today) : null;
-  const shown = results?.games.length
-    ? results
-    : directory
-      ? nextGames(directory.games, today)
-      : null;
-  const season = directory?.season;
-  const abbreviation = new Map(
-    (directory?.teams ?? []).map((team) => [team.id, team.abbreviation ?? team.name]),
-  );
+  if (!snapshot)
+    return (
+      <LeaguePanel league="nfl" snapshotTitle="Latest" snapshot={<Unavailable />} leaders={null} />
+    );
+  const { season } = snapshot;
+  const byId = new Map(teams.map((team) => [team.id, team]));
+  for (const game of snapshot.games)
+    for (const side of [game.away, game.home])
+      if (!byId.has(side.id))
+        byId.set(side.id, {
+          id: side.id,
+          name: side.name,
+          abbreviation: side.abbreviation ?? undefined,
+          logo: side.logo,
+          conference: null,
+          division: null,
+        });
+  const games: NflGame[] = snapshot.games.map((game) => ({
+    id: game.id,
+    season,
+    week: snapshot.week,
+    seasonType: snapshot.seasonType,
+    date: game.date,
+    awayTeam: game.away.id,
+    homeTeam: game.home.id,
+    awayScore: game.awayScore,
+    homeScore: game.homeScore,
+    completed: true,
+    status: game.status,
+  }));
   return (
     <LeaguePanel
       league="nfl"
       season={season}
-      snapshotTitle={shown?.label ?? "Latest"}
+      snapshotTitle={gameWeekLabel(snapshot.seasonType, snapshot.week)}
       snapshot={
-        shown?.games.length && directory ? (
-          <ScoreTiles
-            games={shown.games.slice(0, 6)}
-            teams={directory.teams}
-            className="grid-cols-2 sm:grid-cols-3 xl:grid-cols-2"
-          />
+        games.length ? (
+          <ScoreTiles games={games.slice(0, 6)} teams={[...byId.values()]} className={TILE_GRID} />
         ) : (
           <Unavailable />
         )
@@ -126,17 +141,15 @@ export async function NflPanel() {
         <RankedList
           ranked={false}
           label="NFL leaders"
-          rows={leaders.flatMap((category) =>
-            category.rows.slice(0, 1).map((player) => ({
+          rows={snapshot.leaders.flatMap((category) =>
+            category.rows.slice(0, 1).map((row) => ({
               key: category.key,
-              name: player.name,
-              href: playerHref(player.id, season),
-              image: player.headshot,
-              imageKind: "headshot" as const,
-              detail: [category.label, player.team && abbreviation.get(player.team)]
-                .filter(Boolean)
-                .join(" · "),
-              value: formatCount(player[category.key]),
+              name: row.name,
+              href: playerHref(row.playerId, season),
+              image: row.teamId ? (byId.get(row.teamId)?.logo ?? null) : null,
+              imageKind: "logo" as const,
+              detail: [category.label, row.team].filter(Boolean).join(" · "),
+              value: formatCfbStat(row.value, category.format),
             })),
           )}
         />
@@ -146,67 +159,50 @@ export async function NflPanel() {
 }
 
 export async function CollegePanel() {
-  let overview;
-  let leaders;
+  let snapshot;
   try {
-    [overview, leaders] = await Promise.all([getCfbOverview(), getCfbLeaders()]);
+    snapshot = await getCfbSnapshot();
   } catch {
+    snapshot = undefined;
+  }
+  if (!snapshot)
     return (
       <LeaguePanel
         league="college"
-        snapshotTitle="AP Top 25"
+        snapshotTitle="Latest"
         snapshot={<Unavailable />}
         leaders={null}
       />
     );
-  }
-  const season = overview?.season ?? leaders?.season;
-  const categories = (leaders?.categories ?? []).filter((category) =>
-    CFB_HEADLINES.includes(category.key),
-  );
+  const { season } = snapshot;
   return (
     <LeaguePanel
       league="college"
       season={season}
-      snapshotTitle={overview?.poll ? `AP Top 25 · ${overview.poll.label}` : "AP Top 25"}
+      snapshotTitle={`${cfbWeekName(snapshot.seasonType, snapshot.week)} · FBS`}
       snapshot={
-        overview?.poll && season ? (
-          <RankedList
-            label="AP Top 25, top five"
-            rows={overview.poll.ranks.slice(0, 5).map((entry) => ({
-              key: `${entry.rank}-${entry.name}`,
-              rank: entry.rank,
-              name: entry.name,
-              href: entry.teamId ? cfbTeamHref(entry.teamId, season) : undefined,
-              image: entry.teamId
-                ? `https://a.espncdn.com/i/teamlogos/ncaa/500/${entry.teamId}.png`
-                : null,
-              imageKind: "logo" as const,
-              detail: entry.record,
-              value: formatCount(entry.points),
-            }))}
-          />
+        snapshot.games.length ? (
+          <CfbScoreTiles games={snapshot.games.slice(0, 6)} className={TILE_GRID} />
         ) : (
           <Unavailable />
         )
       }
       leaders={
-        season ? (
-          <RankedList
-            ranked={false}
-            label="College leaders"
-            rows={categories.flatMap((category) =>
-              category.rows.slice(0, 1).map((row) => ({
-                key: category.key,
-                name: row.name,
-                href: cfbPlayerHref(row.playerId, season),
-                imageKind: "headshot" as const,
-                detail: `${category.label} · ${row.team}`,
-                value: formatCfbStat(row.value, category.format),
-              })),
-            )}
-          />
-        ) : null
+        <RankedList
+          ranked={false}
+          label="College leaders"
+          rows={snapshot.leaders.flatMap((category) =>
+            category.rows.slice(0, 1).map((row) => ({
+              key: category.key,
+              name: row.name,
+              href: cfbPlayerHref(row.playerId, season),
+              image: cfbLogo(row.teamId),
+              imageKind: "logo" as const,
+              detail: `${category.label} · ${row.team}`,
+              value: formatCfbStat(row.value, category.format),
+            })),
+          )}
+        />
       }
     />
   );

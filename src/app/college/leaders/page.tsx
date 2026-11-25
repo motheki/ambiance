@@ -11,10 +11,10 @@ import {
 import { getCfbLeaders, getCfbSeasons } from "@/lib/cfb-server";
 
 export const metadata = {
-  title: "College stat leaders",
+  title: "College leaders",
   description: "National FBS statistical leaders by category and season.",
 };
-const title = "Stat leaders.";
+const title = "Leaders";
 
 async function Content({ searchParams }: CfbPageProps) {
   const season = await readCfbSeason(searchParams, getFootballToday());
@@ -40,7 +40,7 @@ async function Content({ searchParams }: CfbPageProps) {
 export default function CollegeLeadersPage(props: CfbPageProps) {
   return (
     <div data-testid="cfb-leaders-shell">
-      <DataReveal fallback={<CfbLoading title={title} />}>
+      <DataReveal fallback={<CfbLoading title="College leaders" />}>
         <Content {...props} />
       </DataReveal>
     </div>

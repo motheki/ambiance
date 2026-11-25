@@ -1,34 +1,60 @@
-import { formatCfbStat } from "@/lib/format";
-import { Breadcrumbs } from "@/components/layout/breadcrumbs";
-import { sectionCrumbs } from "@/components/layout/nav-config";
+import type { ReactNode } from "react";
+import { BarChart3, Table2 } from "lucide-react";
 import { IntentLink as Link } from "@/components/intent-link";
-import { ProfileNavigation } from "@/components/profile-navigation";
+import { PageHeader } from "@/components/layout/page-header";
+import { SectionBar } from "@/components/layout/section-bar";
+import { sectionCrumbs } from "@/components/layout/nav-config";
+import { EntityImage } from "@/components/data/entity-image";
+import { StatGrid } from "@/components/data/stat-grid";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Table,
-  TableBody,
-  TableCaption,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { EntityAvatar, Metrics, NoData } from "@/components/nfl-shared";
 import { SeasonPicker } from "@/components/season-picker";
-import { StatSpider, type SpiderAxis } from "@/components/stat-spider";
-import { height, number } from "@/components/nfl-ui";
-import { CfbProvenance } from "@/components/cfb-shared";
-import { cfbPlayerHref, cfbTeamHref, cfbTeamStyle } from "@/components/cfb-ui";
+import { height } from "@/components/nfl-ui";
+import { Panel } from "@/components/nfl/panel";
+import { SwitchPanel } from "@/components/nfl/switch-panel";
+import { MetricChart } from "@/components/nfl/metric-chart";
+import { PercentileMeters } from "@/components/nfl/percentile";
+import { PercentileRadar } from "@/components/nfl/percentile-radar";
+import { GroupedStatTable, StatLineTables } from "@/components/nfl/stat-table";
+import { recordedColumns, type Lookup, type StatRef } from "@/components/nfl/stat-columns";
+import { CfbEmpty, CfbProvenance } from "@/components/cfb-shared";
+import { cfbPlayerHref, cfbTeamStyle } from "@/components/cfb-ui";
+import { CfbTeamMark } from "@/components/college/team-mark";
 import {
-  CFB_AXES,
-  CFB_GROUP_LABELS,
-  CFB_STAT_TABLES,
-  type CfbAxisKey,
-  type CfbGroup,
-  type CfbStats,
-} from "@/lib/cfb/metrics";
+  categoriesFor,
+  cfbLookup,
+  keyStats,
+  lineStats,
+  sumStats,
+} from "@/components/college/stat-columns";
+import { formatCfbStat, formatCount, formatStat } from "@/lib/format";
+import { CFB_AXES, CFB_GROUP_LABELS, type CfbAxisKey, type CfbGroup } from "@/lib/cfb/metrics";
+import type { SpiderAxis } from "@/lib/football/spider";
 import type { CfbPlayerProfile } from "@/lib/cfb-types";
+
+export const VIEW_ICONS = {
+  table: (
+    <>
+      <Table2 aria-hidden="true" />
+      <span className="sr-only sm:not-sr-only">Table</span>
+    </>
+  ),
+  chart: (
+    <>
+      <BarChart3 aria-hidden="true" />
+      <span className="sr-only sm:not-sr-only">Chart</span>
+    </>
+  ),
+};
+
+/** Meter labels fit one line on a phone; the abbreviation keeps the meaning. */
+function meterLabel(label: string) {
+  if (label.length <= 21) return label;
+  if (label === "Rushing and receiving touchdowns") return "Scrimmage touchdowns";
+  return label
+    .replace(/ yards per game$/, " yds/game")
+    .replace(/ per game$/, "/game")
+    .replace(/ percentage$/, " %");
+}
 
 /** Stored percentile axes → chart axes. Unranked axes say why. */
 export function spiderAxes(spider: CfbPlayerProfile["player"]["spider"]): SpiderAxis[] {
@@ -38,7 +64,7 @@ export function spiderAxes(spider: CfbPlayerProfile["player"]["spider"]): Spider
     return [
       {
         key: axis.key,
-        label: definition.label,
+        label: meterLabel(definition.label),
         short: definition.short,
         display: formatCfbStat(axis.value, definition.format),
         percentile: axis.percentile,
@@ -55,241 +81,338 @@ export function spiderAxes(spider: CfbPlayerProfile["player"]["spider"]): Spider
   });
 }
 
-function seasonMetrics(stats: CfbStats) {
-  return CFB_STAT_TABLES.filter((table) => stats[table.key]).map((table) => ({
-    table,
-    metrics: table.columns.map((column) => {
-      const display = formatCfbStat(column.value(stats), column.format);
-      return {
-        category: "",
-        key: `${table.key}-${column.key}`,
-        label: column.title,
-        value: null,
-        displayValue: display === "—" ? null : display,
-      };
-    }),
-  }));
-}
-
-function Career({ profile }: { profile: CfbPlayerProfile }) {
-  const seasons = [...profile.career].sort((a, b) => a.season - b.season);
-  const tables = CFB_STAT_TABLES.filter((table) => seasons.some((entry) => entry.stats[table.key]));
-  if (!tables.length)
-    return (
-      <NoData
-        title="No career statistics"
-        detail="This player has no box-score lines in the imported seasons."
-      />
-    );
-  return (
-    <div className="flex flex-col gap-8">
-      {tables.map((table) => (
-        <section
-          key={table.key}
-          aria-labelledby={`career-${table.key}`}
-          className="flex flex-col gap-2"
-        >
-          <h3 id={`career-${table.key}`} className="font-medium">
-            {table.label} by season
-          </h3>
-          <Table>
-            <TableCaption>Imported seasons only · Oldest first</TableCaption>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Season</TableHead>
-                <TableHead>Team</TableHead>
-                <TableHead className="text-right">
-                  <abbr title="Games with a box-score line">GP</abbr>
-                </TableHead>
-                {table.columns.map((column) => (
-                  <TableHead key={column.key} className="text-right">
-                    <abbr title={column.title}>{column.label}</abbr>
-                  </TableHead>
-                ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {seasons.map((entry) => (
-                <TableRow key={entry.season}>
-                  <TableCell>
-                    <Link
-                      href={cfbPlayerHref(profile.player.playerId, entry.season)}
-                      transitionTypes={["nav-lateral"]}
-                      aria-current={entry.season === profile.season ? "page" : undefined}
-                      className="inline-flex min-h-11 items-center font-medium hover:underline aria-[current=page]:underline"
-                    >
-                      {entry.season}
-                    </Link>
-                  </TableCell>
-                  <TableCell>
-                    <Link
-                      href={cfbTeamHref(entry.teamId, entry.season)}
-                      transitionTypes={["nav-forward"]}
-                      className="inline-flex min-h-11 items-center hover:underline"
-                    >
-                      {entry.team}
-                    </Link>
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {entry.games ? entry.games : "—"}
-                  </TableCell>
-                  {table.columns.map((column) => (
-                    <TableCell key={column.key} className="text-right tabular-nums">
-                      {formatCfbStat(column.value(entry.stats), column.format)}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </section>
-      ))}
-    </div>
+/** Columns for a player's tables: the group's line, else everything recorded. */
+export function playerColumns(group: string | null, lookups: Lookup[]): StatRef[] {
+  const listed = group ? recordedColumns(lineStats(group), lookups) : [];
+  if (listed.length) return listed;
+  return recordedColumns(
+    categoriesFor(group, lookups).flatMap((category) =>
+      category.columns.map((column) => ({ category, column })),
+    ),
+    lookups,
   );
 }
 
-export function CfbPlayerProfile({ profile }: { profile: CfbPlayerProfile }) {
+type SeasonRow = {
+  key: string;
+  season: number;
+  teamId: string | null;
+  team: string | null;
+  games: number | null;
+  get: Lookup;
+};
+
+function Bio({ items }: { items: (string | null | undefined)[] }) {
+  const shown = items.filter((item): item is string => Boolean(item));
+  if (!shown.length) return null;
+  return <span className="w-full text-muted-foreground sm:w-auto">{shown.join(" · ")}</span>;
+}
+
+export function CfbPlayerProfile({
+  profile,
+  gameLog,
+}: {
+  profile: CfbPlayerProfile;
+  /** The streamed game log panel; the page supplies it inside its own Suspense boundary. */
+  gameLog?: ReactNode;
+}) {
   const { player, season, team } = profile;
   const group = player.group as CfbGroup | null;
   const labels = group ? CFB_GROUP_LABELS[group] : undefined;
   const axes = spiderAxes(player.spider);
-  const categories = seasonMetrics(player.stats);
+  const showSpider = Boolean(labels) && axes.some((axis) => axis.display !== "—");
+  const seasonGet = cfbLookup(player.stats);
+  const careerStats = sumStats(profile.career.map((entry) => entry.stats));
+  const careerGet = cfbLookup(careerStats);
+  const seasonCategories = categoriesFor(group, [seasonGet]);
+  const careerCategories = categoriesFor(group, [careerGet]);
+  const seasons: SeasonRow[] = [...profile.career]
+    .sort((a, b) => b.season - a.season)
+    .map((entry) => ({
+      key: String(entry.season),
+      season: entry.season,
+      teamId: entry.teamId,
+      team: entry.team,
+      games: entry.games || null,
+      get: cfbLookup(entry.stats),
+    }));
+  const careerGames = seasons.reduce((sum, row) => sum + (row.games ?? 0), 0);
+  const seasonColumns = playerColumns(
+    group,
+    seasons.map((row) => row.get),
+  );
+  const key = keyStats(group);
+  const keyItems = (key.length ? key : seasonColumns.slice(0, 6))
+    .map(({ category, column }) => ({
+      key: `${category.id}-${column.id}`,
+      label: column.short,
+      title: column.label,
+      value: formatStat(column.value(seasonGet), column.kind),
+    }))
+    .slice(0, 6);
+  const sections = [
+    { id: "overview", label: "Overview" },
+    { id: "statistics", label: "Statistics" },
+    ...(seasons.length ? [{ id: "career", label: "Career" }] : []),
+    ...(gameLog ? [{ id: "games", label: "Game log" }] : []),
+  ];
   return (
-    <div className="team-surface flex flex-col gap-7" style={cfbTeamStyle(team)}>
-      <Breadcrumbs
-        items={[
-          ...sectionCrumbs("college", "players", season),
-          ...(team ? [{ label: team.name, href: cfbTeamHref(team.teamId, season) }] : []),
-          { label: player.name },
-        ]}
-      />
-      <ProfileNavigation
-        sections={[
-          { id: "overview", label: "Overview" },
-          { id: "percentiles", label: "Percentile profile" },
-          { id: "season", label: "Season statistics" },
-          { id: "career", label: "Career" },
-        ]}
-      />
-      <Card id="overview" className="profile-card">
-        <CardHeader>
-          <CardDescription>COLLEGE PLAYER PROFILE / {season}</CardDescription>
-          <CardTitle>
-            <div className="flex flex-wrap items-center gap-6 py-4">
-              <EntityAvatar large name={player.name} src={player.headshot} />
-              <div className="flex min-w-0 flex-col gap-4">
-                <h1 className="text-4xl font-semibold tracking-tight sm:text-6xl">{player.name}</h1>
-                <div className="flex flex-wrap items-center gap-3 text-base font-normal">
-                  <Badge variant="secondary">
-                    {player.position ?? (labels ? labels.singular : "Position unavailable")}
-                  </Badge>
-                  {player.jersey !== null && <span>#{player.jersey}</span>}
-                  <Link
-                    href={cfbTeamHref(player.teamId, season)}
-                    transitionTypes={["nav-forward"]}
-                    className="inline-flex min-h-11 items-center underline underline-offset-4"
-                  >
-                    {player.team}
-                  </Link>
-                  {team && <Badge variant="outline">{team.conference}</Badge>}
-                </div>
-              </div>
-            </div>
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <dl className="grid grid-cols-2 gap-5 text-sm sm:grid-cols-4">
-            {[
-              ["Height", height(player.height)],
-              ["Weight", player.weight === null ? null : `${number(player.weight)} lb`],
-              ["Class", player.classYear],
-              ["Hometown", player.hometown],
-            ].map(([label, value]) => (
-              <div key={label}>
-                <dt className="text-xs text-muted-foreground">{label}</dt>
-                <dd className="mt-1 font-medium">{value ?? "—"}</dd>
-              </div>
-            ))}
-          </dl>
-        </CardContent>
-      </Card>
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <SeasonPicker
-          pathname={`/college/players/${player.playerId}`}
-          selected={season}
-          seasons={profile.seasons}
-        />
-      </div>
-      <section id="percentiles">
-        {labels && axes.length ? (
-          <StatSpider
-            title="Percentile profile"
-            description={`${season} · ${player.games} of ${player.teamGames} team games with a box-score line · ${player.peers} ${labels.plural} compared${player.groupInferred ? " · Position group inferred from production because the roster lists none" : ""}`}
-            comparison={`FBS ${labels.plural}, ${season}`}
-            axes={axes}
+    <div className="team-surface flex flex-col gap-4" style={cfbTeamStyle(team)}>
+      <PageHeader
+        breadcrumbs={[...sectionCrumbs("college", "players", season), { label: player.name }]}
+        title={player.name}
+        media={
+          <EntityImage
+            name={player.name}
+            src={player.headshot}
+            size="lg"
+            kind="headshot"
+            priority
           />
-        ) : (
-          <Card>
-            <CardHeader>
-              <CardTitle>
-                <h2>Percentile profile</h2>
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <NoData
-                title="No percentile profile"
-                detail={
-                  labels
-                    ? `Box scores record no statistics for ${labels.plural}.`
-                    : "This player has no box-score statistics to compare this season."
+        }
+        meta={
+          <>
+            <Badge variant="secondary">{player.position ?? group ?? "—"}</Badge>
+            {player.jersey !== null && <span className="tabular-nums">#{player.jersey}</span>}
+            <CfbTeamMark
+              team={{ teamId: player.teamId, name: player.team, logo: team?.logo }}
+              season={season}
+              linked={Boolean(team)}
+              className="font-medium text-foreground"
+            />
+            {team && <span>{team.conference}</span>}
+            <Bio
+              items={[
+                height(player.height),
+                player.weight === null ? null : `${formatCount(player.weight)} lb`,
+                player.classYear,
+                player.hometown,
+              ]}
+            />
+          </>
+        }
+        actions={
+          <SeasonPicker
+            pathname={`/college/players/${player.playerId}`}
+            selected={season}
+            seasons={profile.seasons}
+          />
+        }
+      />
+      <SectionBar sections={sections} label="Profile sections" />
+
+      <Panel
+        id="overview"
+        title={`${season} season`}
+        meta={`${formatCount(player.games)} of ${formatCount(player.teamGames)} games`}
+        info={
+          <>
+            Totals from games with an ESPN box-score line, bowls and playoffs included.
+            {showSpider && labels && (
+              <>
+                {" "}
+                Percentiles rank {player.name} among {player.peers} FBS {labels.plural} with
+                box-score production in {season}; 100 is best. Rate statistics need a minimum
+                sample.
+                {player.groupInferred &&
+                  " The roster lists no position, so the group is inferred from production."}
+              </>
+            )}
+          </>
+        }
+        infoLabel="About this season"
+      >
+        {keyItems.length || showSpider ? (
+          <div
+            className={
+              showSpider
+                ? "grid items-center gap-x-8 gap-y-5 md:grid-cols-[minmax(0,1fr)_16rem] xl:grid-cols-[minmax(0,19rem)_minmax(0,1fr)_17rem]"
+                : "flex flex-col"
+            }
+          >
+            {keyItems.length > 0 && (
+              <StatGrid
+                items={keyItems}
+                className={
+                  showSpider
+                    ? "grid-cols-2 self-start sm:grid-cols-3 md:col-span-2 xl:col-span-1 xl:grid-cols-2"
+                    : "grid-cols-[repeat(auto-fill,minmax(min(7rem,100%),1fr))]"
                 }
               />
-            </CardContent>
-          </Card>
-        )}
-      </section>
-      <section id="season" aria-labelledby="season-heading" className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1">
-          <h2 id="season-heading" className="text-2xl font-semibold tracking-tight">
-            {season} season statistics
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            Totals from the {player.games} games with an ESPN box-score line, bowls and playoffs
-            included
-          </p>
-        </div>
-        {categories.length ? (
-          <div className="grid gap-6 lg:grid-cols-2">
-            {categories.map(({ table, metrics }) => (
-              <Metrics
-                key={table.key}
-                title={table.label}
-                metrics={metrics}
-                compact
-                headingLevel={3}
-              />
-            ))}
+            )}
+            {showSpider && labels && (
+              <div className="flex min-w-0 flex-col gap-1">
+                <h3 className="text-xs font-medium text-muted-foreground">
+                  Percentile vs {player.peers} {labels.plural}
+                </h3>
+                <PercentileMeters
+                  axes={axes}
+                  label={`Percentile rank among FBS ${labels.plural}, ${season}`}
+                />
+              </div>
+            )}
+            {showSpider && (
+              <PercentileRadar axes={axes} label={`${player.name} percentile profile`} />
+            )}
           </div>
         ) : (
-          <NoData
-            title="No season statistics"
-            detail="This player is on the roster but has no box-score line this season."
-          />
+          <CfbEmpty>
+            {labels && !axes.length
+              ? `Box scores record no statistics for ${labels.plural}`
+              : "No box-score statistics this season"}
+          </CfbEmpty>
         )}
-      </section>
-      <Card id="career">
-        <CardHeader>
-          <CardTitle>
-            <h2>Career, season by season</h2>
-          </CardTitle>
-          <CardDescription>
-            One row per imported season · A dash is an unrecorded statistic
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Career profile={profile} />
-        </CardContent>
-      </Card>
+      </Panel>
+
+      <SwitchPanel
+        id="statistics"
+        title="Statistics"
+        label="Statistics scope"
+        keepMounted
+        info="Season totals include bowls and playoffs. Career adds every imported season; seasons that were not imported are missing, not zero."
+        infoLabel="About these statistics"
+        views={[
+          {
+            id: "season",
+            label: String(season),
+            content: seasonCategories.length ? (
+              <StatLineTables
+                categories={seasonCategories}
+                label={`${season} season`}
+                lines={[{ key: "season", label: String(season), get: seasonGet }]}
+              />
+            ) : (
+              <CfbEmpty>No statistics recorded in {season}</CfbEmpty>
+            ),
+          },
+          {
+            id: "career",
+            label: "Career",
+            content: careerCategories.length ? (
+              <StatLineTables
+                categories={careerCategories}
+                label="career"
+                lines={[{ key: "career", label: "Career", get: careerGet }]}
+              />
+            ) : (
+              <CfbEmpty>No career statistics recorded</CfbEmpty>
+            ),
+          },
+        ]}
+      />
+
+      {seasons.length > 0 && (
+        <SwitchPanel
+          id="career"
+          title="Career"
+          meta={`${seasons.length} ${seasons.length === 1 ? "season" : "seasons"}`}
+          label="Career view"
+          info="Imported seasons only."
+          infoLabel="About the career table"
+          views={[
+            {
+              id: "table",
+              label: VIEW_ICONS.table,
+              title: "Table",
+              content: (
+                <GroupedStatTable<SeasonRow>
+                  label="Career by season"
+                  stats={seasonColumns}
+                  rows={seasons}
+                  footer={
+                    seasons.length > 1
+                      ? [
+                          {
+                            key: "career",
+                            season: 0,
+                            teamId: null,
+                            team: null,
+                            games: careerGames || null,
+                            get: careerGet,
+                          },
+                        ]
+                      : undefined
+                  }
+                  lead={[
+                    {
+                      key: "season",
+                      header: "Season",
+                      className: "w-16",
+                      cell: (row) =>
+                        row.season ? (
+                          <Link
+                            href={cfbPlayerHref(player.playerId, row.season)}
+                            transitionTypes={["nav-lateral"]}
+                            className="inline-flex min-h-8 items-center font-medium tabular-nums hover:underline aria-[current=page]:underline"
+                            aria-current={row.season === season ? "page" : undefined}
+                          >
+                            {row.season}
+                          </Link>
+                        ) : (
+                          "Career"
+                        ),
+                    },
+                    {
+                      key: "team",
+                      header: "Team",
+                      cell: (row) =>
+                        row.teamId && row.team ? (
+                          <CfbTeamMark
+                            team={{ teamId: row.teamId, name: row.team }}
+                            season={row.season}
+                          />
+                        ) : null,
+                    },
+                    {
+                      key: "gp",
+                      header: (
+                        <abbr title="Games with a box-score line" className="no-underline">
+                          GP
+                        </abbr>
+                      ),
+                      numeric: true,
+                      cell: (row) => formatCount(row.games),
+                    },
+                  ]}
+                />
+              ),
+            },
+            {
+              id: "chart",
+              label: VIEW_ICONS.chart,
+              title: "Chart",
+              content: (
+                <MetricChart
+                  label="Career"
+                  series={[
+                    ...seasonColumns.map(({ category, column }) => ({
+                      key: `${category.id}-${column.id}`,
+                      label: column.label,
+                      kind: column.kind,
+                      points: [...seasons].reverse().map((row) => ({
+                        label: String(row.season),
+                        value: column.value(row.get),
+                      })),
+                    })),
+                    {
+                      key: "games",
+                      label: "Games",
+                      kind: "count" as const,
+                      points: [...seasons].reverse().map((row) => ({
+                        label: String(row.season),
+                        value: row.games,
+                      })),
+                    },
+                  ]}
+                />
+              ),
+            },
+          ]}
+        />
+      )}
+
+      {gameLog}
+
       <CfbProvenance retrievedAt={profile.retrievedAt}>
         Percentiles compare FBS players in the same position group and season; rate statistics
         require a minimum sample.

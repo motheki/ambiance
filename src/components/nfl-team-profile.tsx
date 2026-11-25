@@ -1,5 +1,6 @@
 import { BarChart3, Table2 } from "lucide-react";
 import { IntentLink as Link } from "@/components/intent-link";
+import { RowPreview } from "@/components/data/row-preview";
 import { PageHeader } from "@/components/layout/page-header";
 import { SectionBar } from "@/components/layout/section-bar";
 import { sectionCrumbs } from "@/components/layout/nav-config";
@@ -346,73 +347,77 @@ export function NflTeamProfile({
               label: VIEW_ICONS.table,
               title: "Table",
               content: (
-                <Table aria-label={`${p.team.name} season history`}>
-                  <TableHeader>
-                    <TableRow className="hover:bg-transparent">
-                      <TableHead scope="col">Season</TableHead>
-                      <TableHead scope="col" numeric>
-                        Record
-                      </TableHead>
-                      <TableHead scope="col" numeric>
-                        <abbr title="Win percentage" className="no-underline">
-                          PCT
-                        </abbr>
-                      </TableHead>
-                      <TableHead scope="col" numeric>
-                        <abbr title="Points for" className="no-underline">
-                          PF
-                        </abbr>
-                      </TableHead>
-                      <TableHead scope="col" numeric>
-                        <abbr title="Points against" className="no-underline">
-                          PA
-                        </abbr>
-                      </TableHead>
-                      <TableHead scope="col" numeric>
-                        <abbr title="Point differential" className="no-underline">
-                          DIFF
-                        </abbr>
-                      </TableHead>
-                      <TableHead scope="col" numeric>
-                        <abbr title="Points per game" className="no-underline">
-                          PF/G
-                        </abbr>
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {history.map((row) => (
-                      <TableRow key={row.season}>
-                        <TableHead scope="row" className="font-normal">
-                          <Link
-                            href={`/nfl/teams/${encodeURIComponent(p.team.id)}?season=${row.season}`}
-                            transitionTypes={["nav-lateral"]}
-                            aria-current={row.season === p.season ? "page" : undefined}
-                            className="inline-flex min-h-8 items-center font-medium tabular-nums hover:underline"
-                          >
-                            {row.season}
-                          </Link>
+                <RowPreview count={history.length} noun="seasons">
+                  <Table aria-label={`${p.team.name} season history`}>
+                    <TableHeader>
+                      <TableRow className="hover:bg-transparent">
+                        <TableHead scope="col">Season</TableHead>
+                        <TableHead scope="col" numeric>
+                          Record
                         </TableHead>
-                        <TableCell numeric>
-                          {formatRecord(row.wins, row.losses, row.ties)}
-                        </TableCell>
-                        <TableCell numeric>
-                          {row.games && row.wins !== null
-                            ? formatPercent(((row.wins + (row.ties ?? 0) / 2) / row.games) * 100)
-                            : "—"}
-                        </TableCell>
-                        <TableCell numeric>{formatCount(row.pf)}</TableCell>
-                        <TableCell numeric>{formatCount(row.pa)}</TableCell>
-                        <TableCell numeric>{row.diff === null ? "—" : signed(row.diff)}</TableCell>
-                        <TableCell numeric>
-                          {row.pf !== null && row.games
-                            ? formatStat(row.pf / row.games, "average")
-                            : "—"}
-                        </TableCell>
+                        <TableHead scope="col" numeric>
+                          <abbr title="Win percentage" className="no-underline">
+                            PCT
+                          </abbr>
+                        </TableHead>
+                        <TableHead scope="col" numeric>
+                          <abbr title="Points for" className="no-underline">
+                            PF
+                          </abbr>
+                        </TableHead>
+                        <TableHead scope="col" numeric>
+                          <abbr title="Points against" className="no-underline">
+                            PA
+                          </abbr>
+                        </TableHead>
+                        <TableHead scope="col" numeric>
+                          <abbr title="Point differential" className="no-underline">
+                            DIFF
+                          </abbr>
+                        </TableHead>
+                        <TableHead scope="col" numeric>
+                          <abbr title="Points per game" className="no-underline">
+                            PF/G
+                          </abbr>
+                        </TableHead>
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                    </TableHeader>
+                    <TableBody>
+                      {history.map((row) => (
+                        <TableRow key={row.season}>
+                          <TableHead scope="row" className="font-normal">
+                            <Link
+                              href={`/nfl/teams/${encodeURIComponent(p.team.id)}?season=${row.season}`}
+                              transitionTypes={["nav-lateral"]}
+                              aria-current={row.season === p.season ? "page" : undefined}
+                              className="inline-flex min-h-8 items-center font-medium tabular-nums hover:underline"
+                            >
+                              {row.season}
+                            </Link>
+                          </TableHead>
+                          <TableCell numeric>
+                            {formatRecord(row.wins, row.losses, row.ties)}
+                          </TableCell>
+                          <TableCell numeric>
+                            {row.games && row.wins !== null
+                              ? formatPercent(((row.wins + (row.ties ?? 0) / 2) / row.games) * 100)
+                              : "—"}
+                          </TableCell>
+                          <TableCell numeric>{formatCount(row.pf)}</TableCell>
+                          <TableCell numeric>{formatCount(row.pa)}</TableCell>
+                          <TableCell numeric>
+                            {row.diff === null ? "—" : signed(row.diff)}
+                          </TableCell>
+                          <TableCell numeric>
+                            {row.pf !== null && row.games
+                              ? formatStat(row.pf / row.games, "average")
+                              : "—"}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </RowPreview>
               ),
             },
             {

@@ -37,7 +37,8 @@ describe("navigation config", () => {
     expect(activeSection("/nfl/players/00-1")?.id).toBe("players");
     expect(activeSection("/nfl/games/2024_01_KC_BAL")?.id).toBe("games");
     expect(activeSection("/college/players/101")?.id).toBe("players");
-    expect(activeSection("/college/teams/1")).toBeUndefined();
+    expect(activeSection("/college/teams/1")?.id).toBe("teams");
+    expect(activeSection("/college/games/401")?.id).toBe("games");
   });
 
   test("section links keep a valid season; breadcrumbs lead back up the hierarchy", () => {
@@ -96,7 +97,15 @@ describe("moved routes", () => {
       "college/search",
     ])
       expect(existsSync(new URL(`src/app/${old}/page.tsx`, root).pathname)).toBe(false);
-    for (const page of ["", "/nfl", "/nfl/leaders", "/college/players"])
+    for (const page of [
+      "",
+      "/nfl",
+      "/nfl/leaders",
+      "/college/players",
+      "/college/teams",
+      "/college/games",
+      "/college/games/[id]",
+    ])
       expect(existsSync(pageFor(page || "/"))).toBe(true);
   });
 });

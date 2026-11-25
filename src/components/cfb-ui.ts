@@ -6,6 +6,29 @@ import type { CfbRecord } from "@/lib/cfb-types";
 export function cfbHref(season: number, path = ""): string {
   return `/college${path}?season=${season}`;
 }
+export type CfbSection = "" | "players" | "teams" | "games" | "leaders";
+/** A section of the college league, keeping the season and any extra filters. */
+export function cfbSectionHref(
+  section: CfbSection,
+  season?: number | null,
+  params: Record<string, string | number | null | undefined> = {},
+): string {
+  const search = new URLSearchParams();
+  if (season) search.set("season", String(season));
+  for (const [key, value] of Object.entries(params))
+    if (value !== undefined && value !== null && value !== "") search.set(key, String(value));
+  const query = search.toString();
+  return `/college${section ? `/${section}` : ""}${query ? `?${query}` : ""}`;
+}
+export function cfbGameHref(id: string): string {
+  return `/college/games/${encodeURIComponent(id)}`;
+}
+/** ESPN's logo for a numeric team id; anything else has no logo. */
+export function cfbLogo(teamId: string | null | undefined): string | null {
+  return teamId && /^\d{1,12}$/.test(teamId)
+    ? `https://a.espncdn.com/i/teamlogos/ncaa/500/${teamId}.png`
+    : null;
+}
 export function cfbTeamHref(id: string, season: number): string {
   return cfbHref(season, `/teams/${encodeURIComponent(id)}`);
 }
@@ -44,4 +67,20 @@ export function cfbTeamStyle(
 /** Locale-independent UTC timestamp, e.g. "2026-11-24 11:30 UTC". */
 export function retrievedText(retrievedAt: number): string {
   return `${new Date(retrievedAt).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+}
+/** "Week 13"; the postseason says so, since its week numbers restart. */
+export function cfbWeekName(seasonType: "regular" | "postseason", week: number): string {
+  if (seasonType === "postseason") return week > 1 ? `Postseason ${week}` : "Postseason";
+  return `Week ${week}`;
+}
+/** The `week` query value: "13" in the regular season, "post-1" after it. */
+export function cfbWeekParam(seasonType: "regular" | "postseason", week: number): string {
+  return seasonType === "postseason" ? `post-${week}` : String(week);
+}
+export function parseCfbWeek(
+  value: string,
+): { seasonType: "regular" | "postseason"; week: number } | undefined {
+  const match = /^(post-)?(\d{1,2})$/.exec(value);
+  if (!match || Number(match[2]) > 30) return undefined;
+  return { seasonType: match[1] ? "postseason" : "regular", week: Number(match[2]) };
 }

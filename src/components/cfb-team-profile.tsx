@@ -1,158 +1,189 @@
-import { formatCfbStat } from "@/lib/format";
-import { Breadcrumbs } from "@/components/layout/breadcrumbs";
-import { sectionCrumbs } from "@/components/layout/nav-config";
+import { BarChart3, Table2 } from "lucide-react";
 import { IntentLink as Link } from "@/components/intent-link";
-import { ProfileNavigation } from "@/components/profile-navigation";
+import { RowPreview } from "@/components/data/row-preview";
+import { PageHeader } from "@/components/layout/page-header";
+import { SectionBar } from "@/components/layout/section-bar";
+import { sectionCrumbs } from "@/components/layout/nav-config";
+import { EntityImage } from "@/components/data/entity-image";
+import { StatGrid } from "@/components/data/stat-grid";
+import { GroupFilter } from "@/components/data/group-filter";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
   TableBody,
-  TableCaption,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { EntityAvatar, Metrics, NoData } from "@/components/nfl-shared";
 import { SeasonPicker } from "@/components/season-picker";
-import { gameDate } from "@/components/nfl-ui";
-import { CfbLeaderTable } from "@/components/cfb-leaders";
-import { CfbProvenance, CfbRank, CfbTeamLink } from "@/components/cfb-shared";
+import { Panel } from "@/components/nfl/panel";
+import { SwitchPanel } from "@/components/nfl/switch-panel";
+import { MetricChart } from "@/components/nfl/metric-chart";
+import { GroupedStatTable, StatLineTables } from "@/components/nfl/stat-table";
+import { OutcomeChip } from "@/components/nfl/game-bits";
+import { signed } from "@/components/nfl/standings";
 import {
+  recordedColumns,
+  type Lookup,
+  type StatCategory,
+  type StatColumn,
+} from "@/components/nfl/stat-columns";
+import { CfbEmpty, CfbProvenance } from "@/components/cfb-shared";
+import {
+  cfbGameHref,
   cfbPlayerHref,
   cfbTeamHref,
   cfbTeamStyle,
   recordOrDash,
-  recordText,
 } from "@/components/cfb-ui";
-import { CFB_GROUPS, productionSummary, ratio } from "@/lib/cfb/metrics";
-import type { CfbRosterPlayer, CfbScheduleGame, CfbTeamProfile } from "@/lib/cfb-types";
+import { CfbTeamMark } from "@/components/college/team-mark";
+import { CfbWeekLabel, SiteMark } from "@/components/college/game-bits";
+import { BOARD_GRID, CfbLeaderBoard } from "@/components/college/leader-board";
+import { cfbLookup, lineStats } from "@/components/college/stat-columns";
+import { formatCount, formatAverage, MISSING } from "@/lib/format";
+import { CFB_GROUP_LABELS, CFB_GROUPS, ratio, type CfbGroup } from "@/lib/cfb/metrics";
+import type { CfbRecord, CfbRosterPlayer, CfbScheduleGame, CfbTeamProfile } from "@/lib/cfb-types";
 
-const metric = (key: string, label: string, displayValue: string | null) => ({
-  category: "",
-  key,
-  label,
-  value: null,
-  displayValue: displayValue === "—" ? null : displayValue,
-});
+const VIEW_ICONS = {
+  table: (
+    <>
+      <Table2 aria-hidden="true" />
+      <span className="sr-only sm:not-sr-only">Table</span>
+    </>
+  ),
+  chart: (
+    <>
+      <BarChart3 aria-hidden="true" />
+      <span className="sr-only sm:not-sr-only">Chart</span>
+    </>
+  ),
+};
 
-function recordMetrics({ team }: CfbTeamProfile) {
-  return [
-    metric("overall", "Overall record", recordOrDash(team.overall)),
-    metric("conference", "Conference record", recordOrDash(team.conferenceRecord)),
-    metric("home", "Home", recordOrDash(team.home)),
-    metric("away", "Away", recordOrDash(team.away)),
-    metric("neutral", "Neutral site", recordOrDash(team.neutral)),
-    metric("rank", "AP rank", team.rank === null ? null : `#${team.rank}`),
-    metric("pf", "Points for", team.games ? formatCfbStat(team.pointsFor) : null),
-    metric("pa", "Points against", team.games ? formatCfbStat(team.pointsAgainst) : null),
-    metric("ppg", "Points per game", formatCfbStat(ratio(team.pointsFor, team.games), "dec1")),
-    metric(
-      "papg",
-      "Points allowed per game",
-      formatCfbStat(ratio(team.pointsAgainst, team.games), "dec1"),
-    ),
-  ];
+const played = (r: CfbRecord) => r.wins + r.losses + r.ties;
+
+type Totals = NonNullable<CfbTeamProfile["team"]["totals"]>;
+const total =
+  (key: keyof Totals) =>
+  (get: Lookup): number | null =>
+    get(key);
+const column = (
+  id: keyof Totals | string,
+  abbr: string,
+  label: string,
+  value: (get: Lookup) => number | null,
+  kind: StatColumn["kind"] = "count",
+): StatColumn => ({ id, abbr, label, short: label, kind, value });
+/** Team box-score totals in the shared table vocabulary. */
+const TEAM_CATEGORIES: StatCategory[] = [
+  {
+    id: "passing",
+    label: "Offense",
+    columns: [
+      column("totalYards", "YDS", "Total yards", total("totalYards")),
+      column("passYards", "PASS", "Passing yards", total("passYards")),
+      column("rushYards", "RUSH", "Rushing yards", total("rushYards")),
+      column("firstDowns", "1D", "First downs", total("firstDowns")),
+      column(
+        "third",
+        "3D%",
+        "Third-down conversion rate",
+        (get) => ratio(get("thirdDownConversions"), get("thirdDownAttempts"), 100),
+        "percent",
+      ),
+      column("turnovers", "TO", "Turnovers", total("turnovers")),
+      column("penalties", "PEN", "Penalties", total("penalties")),
+      column("penaltyYards", "PEN YDS", "Penalty yards", total("penaltyYards")),
+    ],
+  },
+  {
+    id: "defense",
+    label: "Defense",
+    columns: [
+      column("yardsAllowed", "YDS", "Yards allowed", total("yardsAllowed")),
+      column("passYardsAllowed", "PASS", "Passing yards allowed", total("passYardsAllowed")),
+      column("rushYardsAllowed", "RUSH", "Rushing yards allowed", total("rushYardsAllowed")),
+      column("takeaways", "TAKE", "Takeaways", total("takeaways")),
+    ],
+  },
+];
+function totalsLookup(totals: Totals): Lookup {
+  return (key) => {
+    const value = (totals as Record<string, unknown>)[key];
+    return typeof value === "number" && Number.isFinite(value) ? value : null;
+  };
 }
 
-function totalMetrics(totals: NonNullable<CfbTeamProfile["team"]["totals"]>) {
-  const perGame = (value: number | null) => formatCfbStat(ratio(value, totals.games), "dec1");
-  return [
-    metric("yards", "Total yards per game", perGame(totals.totalYards)),
-    metric("pass", "Passing yards per game", perGame(totals.passYards)),
-    metric("rush", "Rushing yards per game", perGame(totals.rushYards)),
-    metric("allowed", "Yards allowed per game", perGame(totals.yardsAllowed)),
-    metric("passAllowed", "Passing yards allowed per game", perGame(totals.passYardsAllowed)),
-    metric("rushAllowed", "Rushing yards allowed per game", perGame(totals.rushYardsAllowed)),
-    metric("firstDowns", "First downs per game", perGame(totals.firstDowns)),
-    metric(
-      "third",
-      "Third-down conversions",
-      formatCfbStat(ratio(totals.thirdDownConversions, totals.thirdDownAttempts, 100), "pct1"),
-    ),
-    metric("turnovers", "Turnovers", formatCfbStat(totals.turnovers)),
-    metric("takeaways", "Takeaways", formatCfbStat(totals.takeaways)),
-    metric("penalties", "Penalties per game", perGame(totals.penalties)),
-    metric("penaltyYards", "Penalty yards per game", perGame(totals.penaltyYards)),
-  ];
-}
-
-function gameResult(game: CfbScheduleGame) {
-  if (game.result) return `${game.result} ${game.pointsFor}–${game.pointsAgainst}`;
-  return game.completed ? "No result recorded" : "Not played";
-}
-
-function Schedule({ games, season }: { games: CfbScheduleGame[]; season: number }) {
+function ScheduleList({ games, season }: { games: CfbScheduleGame[]; season: number }) {
   return (
-    <Card id="schedule">
-      <CardHeader>
-        <CardTitle>
-          <h2>Schedule & results</h2>
-        </CardTitle>
-        <CardDescription>
-          Dates in UTC · Rankings are the team&apos;s rank at kickoff as recorded by ESPN
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        {games.length ? (
-          <Table>
-            <TableCaption>Regular season and postseason, in order played</TableCaption>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Date</TableHead>
-                <TableHead>Opponent</TableHead>
-                <TableHead>Result</TableHead>
-                <TableHead>Game</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {games.map((game) => (
-                <TableRow key={game.gameId}>
-                  <TableCell className="whitespace-nowrap">
-                    {game.date ? gameDate(game.date) : "—"}
-                  </TableCell>
-                  <TableCell>
-                    <span className="flex items-center gap-2">
-                      <span className="w-6 shrink-0 text-xs text-muted-foreground">
-                        {game.site === "away" ? "at" : "vs"}
-                      </span>
-                      <CfbTeamLink
-                        season={season}
-                        linked={game.opponentLinked}
-                        team={{
-                          teamId: game.opponentId,
-                          name: game.opponent,
-                          rank: game.opponentRank,
-                          logo: game.opponentLinked
-                            ? `https://a.espncdn.com/i/teamlogos/ncaa/500/${game.opponentId}.png`
-                            : null,
-                        }}
-                      />
+    <ol className="flex flex-col">
+      {games.map((game) => {
+        const outcome = game.result;
+        return (
+          <li key={game.gameId} className="border-b border-border last:border-0">
+            <div className="grid min-h-10 grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-2 text-sm">
+              <CfbWeekLabel
+                seasonType={game.seasonType}
+                week={game.week}
+                className="text-muted-foreground"
+              />
+              <span className="flex min-w-0 items-center gap-1.5" title={game.notes ?? undefined}>
+                <SiteMark site={game.site} />
+                <CfbTeamMark
+                  team={{
+                    teamId: game.opponentId,
+                    name: game.opponent,
+                    rank: game.opponentRank,
+                  }}
+                  season={season}
+                  linked={game.opponentLinked}
+                  className="min-w-0"
+                />
+                {game.conferenceGame && (
+                  <abbr
+                    title="Conference game"
+                    className="shrink-0 text-[0.625rem] font-semibold text-muted-foreground no-underline"
+                  >
+                    CONF
+                  </abbr>
+                )}
+              </span>
+              <Link
+                href={cfbGameHref(game.gameId)}
+                transitionTypes={["nav-forward"]}
+                className="flex min-h-9 items-center justify-end gap-1.5 text-right tabular-nums hover:underline"
+                aria-label={
+                  outcome
+                    ? `${outcome === "W" ? "Win" : outcome === "L" ? "Loss" : "Tie"} ${game.pointsFor}–${game.pointsAgainst}, game details`
+                    : "Game details"
+                }
+              >
+                {outcome ? (
+                  <>
+                    <OutcomeChip outcome={outcome} />
+                    <span className="w-12 font-medium">
+                      {formatCount(game.pointsFor)}–{formatCount(game.pointsAgainst)}
                     </span>
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap tabular-nums">
-                    {gameResult(game)}
-                  </TableCell>
-                  <TableCell>
-                    <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                      {game.conferenceGame && <Badge variant="secondary">Conference</Badge>}
-                      {game.seasonType === "postseason" && (
-                        <Badge variant="outline">Postseason</Badge>
-                      )}
-                      {game.site === "neutral" && <span>Neutral site</span>}
-                      {game.notes && <span>{game.notes}</span>}
-                    </span>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        ) : (
-          <NoData title="No games available" />
-        )}
-      </CardContent>
-    </Card>
+                  </>
+                ) : (
+                  <span className="text-xs text-muted-foreground">
+                    {game.completed
+                      ? "No result"
+                      : game.date
+                        ? new Date(game.date).toLocaleDateString("en-US", {
+                            month: "short",
+                            day: "numeric",
+                            timeZone: "UTC",
+                          })
+                        : MISSING}
+                  </span>
+                )}
+              </Link>
+            </div>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
@@ -169,256 +200,457 @@ export function orderRoster(roster: CfbRosterPlayer[]): CfbRosterPlayer[] {
   );
 }
 
-function Roster({ roster, season }: { roster: CfbRosterPlayer[]; season: number }) {
-  return (
-    <Table>
-      <TableCaption>
-        Season roster · Totals from games with an ESPN box score · GP counts games with a box-score
-        line
-      </TableCaption>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Player</TableHead>
-          <TableHead>Pos</TableHead>
-          <TableHead className="text-right">No.</TableHead>
-          <TableHead>Class</TableHead>
-          <TableHead className="text-right">GP</TableHead>
-          <TableHead>Season production</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {orderRoster(roster).map((player) => {
-          const production = productionSummary(player.stats);
-          return (
-            <TableRow key={player.playerId}>
-              <TableCell>
-                <Link
-                  href={cfbPlayerHref(player.playerId, season)}
-                  transitionTypes={["nav-forward"]}
-                  className="flex min-h-11 w-fit items-center gap-3 font-medium hover:underline"
-                >
-                  <EntityAvatar decorative name={player.name} src={player.headshot} />
-                  {player.name}
-                </Link>
-              </TableCell>
-              <TableCell>
-                <Badge variant="secondary">{player.position ?? player.group ?? "—"}</Badge>
-              </TableCell>
-              <TableCell className="text-right tabular-nums">{player.jersey ?? "—"}</TableCell>
-              <TableCell>{player.classYear ?? "—"}</TableCell>
-              <TableCell className="text-right tabular-nums">
-                {player.games ? player.games : "—"}
-              </TableCell>
-              <TableCell>
-                {production.length ? (
-                  <dl className="flex flex-wrap gap-x-5 gap-y-1">
-                    {production.map((line) => (
-                      <div className="flex gap-2" key={line.label}>
-                        <dt className="text-muted-foreground">{line.label}</dt>
-                        <dd className="tabular-nums">{line.value}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                ) : (
-                  <span className="text-muted-foreground">—</span>
-                )}
-              </TableCell>
-            </TableRow>
-          );
-        })}
-      </TableBody>
-    </Table>
+const CLASS_YEARS: Record<string, string> = {
+  freshman: "FR",
+  sophomore: "SO",
+  junior: "JR",
+  senior: "SR",
+  graduate: "GR",
+};
+function ClassYear({ value }: { value: string | null }) {
+  if (!value) return MISSING;
+  const short =
+    CLASS_YEARS[
+      value
+        .trim()
+        .toLowerCase()
+        .replace(/^redshirt\s+/, "")
+    ];
+  return short ? (
+    <abbr title={value} className="no-underline">
+      {/^redshirt/i.test(value) ? `R-${short}` : short}
+    </abbr>
+  ) : (
+    value
   );
+}
+
+type RosterRow = { key: string; get: Lookup; player: CfbRosterPlayer };
+
+function Roster({
+  roster,
+  season,
+  teamName,
+}: {
+  roster: CfbRosterPlayer[];
+  season: number;
+  teamName: string;
+}) {
+  const ordered = orderRoster(roster);
+  const groups = [...new Set(ordered.map((player) => player.group ?? "OTHER"))].map((id) => {
+    const players = ordered.filter((player) => (player.group ?? "OTHER") === id);
+    const rows: RosterRow[] = players.map((player) => ({
+      key: player.playerId,
+      get: cfbLookup(player.stats),
+      player,
+    }));
+    const label = id === "OTHER" ? "Other" : (CFB_GROUP_LABELS[id as CfbGroup]?.singular ?? id);
+    return {
+      id,
+      label: id === "OTHER" ? "Other" : id,
+      title: `${label} (${players.length})`,
+      count: players.length,
+      content: (
+        <section aria-label={`${teamName} ${label}`} className="flex flex-col">
+          <h3 className="flex items-baseline gap-2 text-xs font-semibold">
+            {label}
+            <span className="font-normal text-muted-foreground tabular-nums">{players.length}</span>
+          </h3>
+          <GroupedStatTable<RosterRow>
+            label={`${teamName} ${label}`}
+            stats={recordedColumns(
+              lineStats(id === "OTHER" ? null : id),
+              rows.map((row) => row.get),
+            )}
+            rows={rows}
+            lead={[
+              {
+                key: "player",
+                header: "Player",
+                className: "min-w-44",
+                cell: (row) => (
+                  <Link
+                    href={cfbPlayerHref(row.player.playerId, season)}
+                    transitionTypes={["nav-forward"]}
+                    className="inline-flex min-h-8 max-w-52 items-center gap-2 hover:underline"
+                  >
+                    <EntityImage
+                      decorative
+                      src={row.player.headshot}
+                      name={row.player.name}
+                      size="xs"
+                      kind="headshot"
+                    />
+                    <span className="truncate font-medium">{row.player.name}</span>
+                    {row.player.jersey && (
+                      <span className="text-xs text-muted-foreground tabular-nums">
+                        {row.player.jersey}
+                      </span>
+                    )}
+                  </Link>
+                ),
+              },
+              {
+                key: "pos",
+                header: "Pos",
+                cell: (row) => row.player.position ?? MISSING,
+              },
+              {
+                key: "class",
+                header: (
+                  <abbr title="Class year" className="no-underline">
+                    Cl
+                  </abbr>
+                ),
+                cell: (row) => <ClassYear value={row.player.classYear} />,
+              },
+              {
+                key: "gp",
+                header: (
+                  <abbr title="Games with a box-score line" className="no-underline">
+                    GP
+                  </abbr>
+                ),
+                numeric: true,
+                cell: (row) => formatCount(row.player.games || null),
+              },
+            ]}
+          />
+        </section>
+      ),
+    };
+  });
+  return <GroupFilter label="Position group" groups={groups} />;
 }
 
 export function CfbTeamProfile({ profile }: { profile: CfbTeamProfile }) {
   const { team, season } = profile;
   const fbs = team.subdivision === "fbs";
   const history = [...profile.history].sort((a, b) => b.season - a.season);
+  const schedule = team.schedule;
+  const results = schedule.filter((game) => game.result);
+  const remaining = schedule.filter((game) => !game.result && !game.completed).length;
+  const diff = team.pointsFor - team.pointsAgainst;
+  const totals = team.totals ? totalsLookup(team.totals) : null;
+  const headshots = new Map(profile.roster.map((player) => [player.playerId, player.headshot]));
+  const items = [
+    { key: "record", label: "Record", value: recordOrDash(team.overall) },
+    { key: "conf", label: team.conference, value: recordOrDash(team.conferenceRecord) },
+    { key: "home", label: "Home", value: recordOrDash(team.home) },
+    { key: "away", label: "Away", value: recordOrDash(team.away) },
+    ...(played(team.neutral)
+      ? [{ key: "neutral", label: "Neutral", value: recordOrDash(team.neutral) }]
+      : []),
+    {
+      key: "ppg",
+      label: "Points/game",
+      title: "Points scored per game",
+      value: formatAverage(ratio(team.pointsFor, team.games)),
+    },
+    {
+      key: "papg",
+      label: "Allowed/game",
+      title: "Points allowed per game",
+      value: formatAverage(ratio(team.pointsAgainst, team.games)),
+    },
+    { key: "diff", label: "Point diff", value: team.games ? signed(diff) : MISSING },
+    { key: "rank", label: "AP rank", value: team.rank === null ? MISSING : `#${team.rank}` },
+  ];
+  const sections = [
+    { id: "overview", label: "Overview" },
+    { id: "games", label: "Results" },
+    { id: "statistics", label: "Statistics" },
+    ...(team.leaders.length ? [{ id: "leaders", label: "Leaders" }] : []),
+    { id: "roster", label: "Roster" },
+    ...(history.length ? [{ id: "history", label: "History" }] : []),
+  ];
   return (
-    <div className="team-surface flex flex-col gap-7" style={cfbTeamStyle(team)}>
-      <Breadcrumbs items={[...sectionCrumbs("college", undefined, season), { label: team.name }]} />
-      <ProfileNavigation
-        sections={[
-          { id: "overview", label: "Overview" },
-          { id: "schedule", label: "Schedule" },
-          { id: "leaders", label: "Leaders" },
-          { id: "roster", label: "Roster" },
-          { id: "history", label: "History" },
-        ]}
+    <div className="team-surface flex flex-col gap-4" style={cfbTeamStyle(team)}>
+      <PageHeader
+        breadcrumbs={[...sectionCrumbs("college", "teams", season), { label: team.name }]}
+        title={team.name}
+        media={<EntityImage name={team.name} src={team.logo} size="lg" kind="logo" priority />}
+        meta={
+          <>
+            {team.rank !== null && (
+              <Badge variant="secondary" className="h-6 px-2 text-sm tabular-nums">
+                <span className="sr-only">AP rank </span>#{team.rank}
+              </Badge>
+            )}
+            {team.mascot && <span>{team.mascot}</span>}
+            <span>
+              {team.conference} · {team.subdivision.toUpperCase()}
+            </span>
+            {team.games > 0 && (
+              <span className="font-medium text-foreground tabular-nums">
+                {recordOrDash(team.overall)}
+              </span>
+            )}
+            {(team.venue || team.location) && (
+              <span className="hidden md:inline">
+                {[team.venue, team.location].filter(Boolean).join(", ")}
+              </span>
+            )}
+          </>
+        }
+        actions={
+          <SeasonPicker
+            pathname={`/college/teams/${team.teamId}`}
+            selected={season}
+            seasons={profile.seasons}
+          />
+        }
       />
-      <Card id="overview" className="profile-card">
-        <CardHeader>
-          <CardDescription>COLLEGE TEAM PROFILE / {season}</CardDescription>
-          <CardTitle>
-            <div className="flex flex-wrap items-center gap-6 py-6">
-              <EntityAvatar large name={team.name} src={team.logo} />
-              <div className="flex min-w-0 flex-col gap-3">
-                <h1 className="text-4xl font-semibold tracking-tight sm:text-6xl">{team.name}</h1>
-                <div className="flex flex-wrap items-center gap-3 text-base font-normal">
-                  {team.mascot && <span>{team.mascot}</span>}
-                  <Badge variant="secondary">{team.conference}</Badge>
-                  <Badge variant="outline">{team.subdivision.toUpperCase()}</Badge>
-                  <CfbRank rank={team.rank} />
-                </div>
-              </div>
-            </div>
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="text-muted-foreground">
-            {[team.venue, team.location].filter(Boolean).join(" · ") || "Venue unavailable"}
-          </p>
-        </CardContent>
-      </Card>
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <SeasonPicker
-          pathname={`/college/teams/${team.teamId}`}
-          selected={season}
-          seasons={profile.seasons}
+      <SectionBar label="Profile sections" sections={sections} />
+      <Panel
+        id="overview"
+        title={`${season} season`}
+        meta={`${team.games} games`}
+        info="Records include bowls and playoffs; the conference record excludes championship games. AP rank is the latest of the season."
+        infoLabel="About the record"
+      >
+        <StatGrid
+          items={items}
+          className="grid-cols-3 sm:grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))]"
+        />
+        {results.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span>Last {Math.min(5, results.length)}</span>
+            <span className="flex gap-1">
+              {results.slice(-5).map((game) => (
+                <OutcomeChip key={game.gameId} outcome={game.result!} />
+              ))}
+            </span>
+          </div>
+        )}
+      </Panel>
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
+        <Panel
+          id="games"
+          title="Results"
+          meta={`${results.length} played${remaining ? ` · ${remaining} left` : ""}`}
+          info="Opponent ranks are at kickoff. Postseason games are marked POST; N is a neutral site. Dates in UTC."
+          infoLabel="About the schedule"
+        >
+          {schedule.length ? (
+            <ScheduleList games={schedule} season={season} />
+          ) : (
+            <CfbEmpty>No games scheduled</CfbEmpty>
+          )}
+        </Panel>
+        <SwitchPanel
+          id="statistics"
+          title="Team statistics"
+          meta={team.totals ? `${team.totals.games} of ${team.games} games` : undefined}
+          label="Statistics scale"
+          keepMounted
+          info="From ESPN team box scores, which some games lack; per-game values divide by the games that have one."
+          infoLabel="About team statistics"
+          views={
+            totals && team.totals
+              ? [
+                  {
+                    id: "total",
+                    label: "Total",
+                    content: (
+                      <StatLineTables
+                        categories={TEAM_CATEGORIES}
+                        label={`${season} totals`}
+                        lines={[{ key: "total", label: String(season), get: totals }]}
+                      />
+                    ),
+                  },
+                  {
+                    id: "game",
+                    label: "Per game",
+                    content: (
+                      <StatLineTables
+                        categories={TEAM_CATEGORIES}
+                        label={`${season} per game`}
+                        lines={[
+                          { key: "game", label: "Per game", get: totals, games: team.totals.games },
+                        ]}
+                      />
+                    ),
+                  },
+                ]
+              : [
+                  {
+                    id: "none",
+                    label: "Total",
+                    content: <CfbEmpty>No team box scores recorded</CfbEmpty>,
+                  },
+                ]
+          }
         />
       </div>
-      <Metrics
-        metrics={recordMetrics(profile)}
-        title={`${season} season`}
-        description={`${team.games} completed games with a recorded score, bowls and playoffs included · Conference record excludes championship games`}
-      />
-      {team.totals ? (
-        <Metrics
-          metrics={totalMetrics(team.totals)}
-          title="Team statistics"
-          description={`From ${team.totals.games} of ${team.games} games with an ESPN team box score`}
-        />
-      ) : (
-        <Card>
-          <CardHeader>
-            <CardTitle>
-              <h2>Team statistics</h2>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <NoData
-              title="Team statistics unavailable"
-              detail="No ESPN team box scores were recorded for this team's games."
-            />
-          </CardContent>
-        </Card>
-      )}
-      <Schedule games={team.schedule} season={season} />
-      <section id="leaders" aria-labelledby="leaders-heading" className="flex flex-col gap-4">
-        <h2 id="leaders-heading" className="text-2xl font-semibold tracking-tight">
-          Team leaders
-        </h2>
-        {team.leaders.length ? (
-          <div className="grid gap-6 lg:grid-cols-2 xl:grid-cols-3">
+      {team.leaders.length > 0 && (
+        <Panel id="leaders" title="Team leaders" meta={String(season)}>
+          <div className={BOARD_GRID}>
             {team.leaders.map((category) => (
-              <CfbLeaderTable
+              <CfbLeaderBoard
                 key={category.key}
-                category={{ ...category, minimum: null }}
+                category={category}
                 season={season}
                 showTeam={false}
-                headingLevel={3}
+                headshots={headshots}
               />
             ))}
           </div>
+        </Panel>
+      )}
+      <Panel
+        id="roster"
+        title="Roster"
+        meta={`${profile.roster.length} players`}
+        info="Totals from games with an ESPN box score; GP counts games with a box-score line."
+        infoLabel="About roster statistics"
+      >
+        {profile.roster.length ? (
+          <Roster roster={profile.roster} season={season} teamName={team.name} />
         ) : (
-          <NoData
-            title="Leaders unavailable"
-            detail={
-              fbs
-                ? "No player box scores were recorded for this team."
-                : "Player statistics are imported for FBS programs only."
-            }
-          />
+          <CfbEmpty>
+            {fbs ? "No roster published for this season" : "Rosters are imported for FBS programs"}
+          </CfbEmpty>
         )}
-      </section>
-      <Card id="roster">
-        <CardHeader>
-          <CardTitle>
-            <h2>Roster</h2>
-          </CardTitle>
-          <CardDescription>
-            {profile.roster.length
-              ? `${profile.roster.length} players · Ordered by position group and games played`
-              : "Players and season statistics"}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {profile.roster.length ? (
-            <Roster roster={profile.roster} season={season} />
-          ) : (
-            <NoData
-              title="Roster unavailable"
-              detail={
-                fbs
-                  ? "No roster was published by the source for this season."
-                  : "Rosters and player statistics are imported for FBS programs only."
-              }
-            />
-          )}
-        </CardContent>
-      </Card>
-      <Card id="history">
-        <CardHeader>
-          <CardTitle>
-            <h2>Season by season</h2>
-          </CardTitle>
-          <CardDescription>Imported seasons only</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Table>
-            <TableCaption>Overall records include bowls and playoffs</TableCaption>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Season</TableHead>
-                <TableHead>Conference</TableHead>
-                <TableHead className="text-right">Overall</TableHead>
-                <TableHead className="text-right">Conf</TableHead>
-                <TableHead className="text-right">PF</TableHead>
-                <TableHead className="text-right">PA</TableHead>
-                <TableHead className="text-right">AP rank</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {history.map((entry) => (
-                <TableRow key={entry.season}>
-                  <TableCell>
-                    <Link
-                      href={cfbTeamHref(team.teamId, entry.season)}
-                      transitionTypes={["nav-lateral"]}
-                      aria-current={entry.season === season ? "page" : undefined}
-                      className="inline-flex min-h-11 items-center font-medium hover:underline aria-[current=page]:underline"
-                    >
-                      {entry.season}
-                    </Link>
-                  </TableCell>
-                  <TableCell>
-                    {entry.conference}
-                    <span className="ml-2 text-xs text-muted-foreground">
-                      {entry.subdivision.toUpperCase()}
-                    </span>
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {entry.games ? recordText(entry.overall) : "—"}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {recordOrDash(entry.conferenceRecord)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {entry.games ? formatCfbStat(entry.pointsFor) : "—"}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {entry.games ? formatCfbStat(entry.pointsAgainst) : "—"}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {entry.rank === null ? "—" : `#${entry.rank}`}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+      </Panel>
+      {history.length > 0 && (
+        <SwitchPanel
+          id="history"
+          title="Season history"
+          meta={`${history.length} ${history.length === 1 ? "season" : "seasons"}`}
+          label="History view"
+          info="Imported seasons only; this is not a complete program history."
+          infoLabel="About season history"
+          views={[
+            {
+              id: "table",
+              label: VIEW_ICONS.table,
+              title: "Table",
+              content: (
+                <RowPreview count={history.length} noun="seasons">
+                  <Table aria-label={`${team.name} season history`}>
+                    <TableHeader>
+                      <TableRow className="hover:bg-transparent">
+                        <TableHead scope="col">Season</TableHead>
+                        <TableHead scope="col">Conference</TableHead>
+                        <TableHead scope="col" numeric>
+                          <abbr title="Overall record" className="no-underline">
+                            W-L
+                          </abbr>
+                        </TableHead>
+                        <TableHead scope="col" numeric>
+                          <abbr title="Conference record" className="no-underline">
+                            CONF
+                          </abbr>
+                        </TableHead>
+                        <TableHead scope="col" numeric>
+                          <abbr title="Points for" className="no-underline">
+                            PF
+                          </abbr>
+                        </TableHead>
+                        <TableHead scope="col" numeric>
+                          <abbr title="Points against" className="no-underline">
+                            PA
+                          </abbr>
+                        </TableHead>
+                        <TableHead scope="col" numeric>
+                          <abbr title="Point differential" className="no-underline">
+                            DIFF
+                          </abbr>
+                        </TableHead>
+                        <TableHead scope="col" numeric>
+                          <abbr title="Latest AP rank of the season" className="no-underline">
+                            AP
+                          </abbr>
+                        </TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {history.map((entry) => (
+                        <TableRow key={entry.season}>
+                          <TableHead scope="row" className="font-normal">
+                            <Link
+                              href={cfbTeamHref(team.teamId, entry.season)}
+                              transitionTypes={["nav-lateral"]}
+                              aria-current={entry.season === season ? "page" : undefined}
+                              className="inline-flex min-h-8 items-center font-medium text-foreground tabular-nums hover:underline aria-[current=page]:underline"
+                            >
+                              {entry.season}
+                            </Link>
+                          </TableHead>
+                          <TableCell>
+                            {entry.conference}
+                            <span className="ml-1.5 text-xs text-muted-foreground">
+                              {entry.subdivision.toUpperCase()}
+                            </span>
+                          </TableCell>
+                          <TableCell numeric>{recordOrDash(entry.overall)}</TableCell>
+                          <TableCell numeric>{recordOrDash(entry.conferenceRecord)}</TableCell>
+                          <TableCell numeric>
+                            {entry.games ? formatCount(entry.pointsFor) : MISSING}
+                          </TableCell>
+                          <TableCell numeric>
+                            {entry.games ? formatCount(entry.pointsAgainst) : MISSING}
+                          </TableCell>
+                          <TableCell numeric>
+                            {entry.games ? signed(entry.pointsFor - entry.pointsAgainst) : MISSING}
+                          </TableCell>
+                          <TableCell numeric>
+                            {entry.rank === null ? MISSING : `#${entry.rank}`}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </RowPreview>
+              ),
+            },
+            {
+              id: "chart",
+              label: VIEW_ICONS.chart,
+              title: "Chart",
+              content: (
+                <MetricChart
+                  label="Season history"
+                  series={[
+                    {
+                      key: "wins",
+                      label: "Wins",
+                      kind: "count" as const,
+                      value: (e: (typeof history)[number]) => (e.games ? e.overall.wins : null),
+                    },
+                    {
+                      key: "ppg",
+                      label: "Points per game",
+                      kind: "average" as const,
+                      value: (e: (typeof history)[number]) => ratio(e.pointsFor, e.games),
+                    },
+                    {
+                      key: "papg",
+                      label: "Points allowed per game",
+                      kind: "average" as const,
+                      value: (e: (typeof history)[number]) => ratio(e.pointsAgainst, e.games),
+                    },
+                    {
+                      key: "diff",
+                      label: "Point differential",
+                      kind: "count" as const,
+                      value: (e: (typeof history)[number]) =>
+                        e.games ? e.pointsFor - e.pointsAgainst : null,
+                    },
+                  ].map(({ value, ...series }) => ({
+                    ...series,
+                    points: [...history]
+                      .reverse()
+                      .map((entry) => ({ label: String(entry.season), value: value(entry) })),
+                  }))}
+                />
+              ),
+            },
+          ]}
+        />
+      )}
       <CfbProvenance retrievedAt={profile.retrievedAt}>
         Player box scores cover {team.boxScoreGames} of {team.games} completed games.
       </CfbProvenance>
