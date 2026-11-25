@@ -13,5 +13,8 @@ export const insightTables = {
     final: v.boolean(),
     fetchedAt: v.number(),
     data: v.union(insight, v.null()),
+    /** When a page last asked for this stale document to be read again; set
+     * until the read lands, so one refresh is queued at a time. */
+    refreshRequestedAt: v.optional(v.number()),
   }).index("by_league_and_game", ["league", "gameId"]),
 };
