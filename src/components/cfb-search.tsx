@@ -1,108 +1,260 @@
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { IntentLink as Link } from "@/components/intent-link";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { EntityAvatar, NoData } from "@/components/nfl-shared";
-import {
-  CfbHeading,
-  CfbNavigation,
-  CfbProvenance,
-  CfbSearchForm,
-  CfbTeamLink,
-} from "@/components/cfb-shared";
-import { cfbPlayerHref } from "@/components/cfb-ui";
-import type { CfbSearch } from "@/lib/cfb-types";
+import { EntityImage } from "@/components/data/entity-image";
+import { Panel } from "@/components/nfl/panel";
+import { GroupedStatTable } from "@/components/nfl/stat-table";
+import { recordedColumns, type Lookup } from "@/components/nfl/stat-columns";
+import { CfbEmpty } from "@/components/cfb-shared";
+import { cfbPlayerHref, cfbSectionHref } from "@/components/cfb-ui";
+import { CfbTeamMark } from "@/components/college/team-mark";
+import { cfbLookup, lineStats } from "@/components/college/stat-columns";
+import { formatCount } from "@/lib/format";
+import { CFB_GROUP_LABELS, type CfbGroup } from "@/lib/cfb/metrics";
+import type { CfbBrowsePlayer, CfbSearch } from "@/lib/cfb-types";
+import { cn } from "@/lib/utils";
 
+export const BROWSE_PAGE_SIZE = 25;
+export type TeamIndex = Map<string, { abbreviation: string | null; logo: string | null }>;
+
+type Row = { key: string; get: Lookup; player: CfbBrowsePlayer; rank: number };
+
+const pagerButton =
+  "inline-flex size-9 items-center justify-center rounded-md border border-input bg-background text-foreground shadow-xs hover:bg-accent";
+
+/** One page of the season's players by production, with the group's stat line. */
+export function CfbPlayersTable({
+  players,
+  season,
+  group,
+  page,
+  hasMore,
+  teams,
+  params,
+}: {
+  players: CfbBrowsePlayer[];
+  season: number;
+  group: string;
+  page: number;
+  hasMore: boolean;
+  teams: TeamIndex;
+  /** The current filters, kept by the pager links. */
+  params: Record<string, string>;
+}) {
+  const offset = (page - 1) * BROWSE_PAGE_SIZE;
+  const rows: Row[] = players.map((player, index) => ({
+    key: player.playerId,
+    get: cfbLookup(player.stats),
+    player,
+    rank: offset + index + 1,
+  }));
+  const stats = recordedColumns(
+    lineStats(group || null),
+    rows.map((row) => row.get),
+  );
+  const label = group ? CFB_GROUP_LABELS[group as CfbGroup].plural : "players";
+  const pageHref = (n: number) =>
+    cfbSectionHref("players", season, { ...params, page: n > 1 ? n : undefined });
+  return (
+    <Panel
+      id="player-results"
+      title={
+        group
+          ? CFB_GROUP_LABELS[group as CfbGroup].plural.replace(/^./, (c) => c.toUpperCase())
+          : "Players"
+      }
+      meta={`${season} · by production`}
+      info="FBS players with a box-score line, ordered by a season production score that weighs yards, touchdowns, tackles and kicks. Totals include bowls and playoffs."
+      infoLabel="About the order"
+      actions={
+        <nav aria-label="Pages" className="flex items-center gap-1">
+          <p className="mr-2 text-xs text-muted-foreground tabular-nums">
+            {players.length
+              ? `${formatCount(offset + 1)}–${formatCount(offset + players.length)}`
+              : "No results"}
+          </p>
+          {page > 1 ? (
+            <Link
+              href={pageHref(page - 1)}
+              transitionTypes={["nav-lateral"]}
+              scroll={false}
+              aria-label="Previous page"
+              className={pagerButton}
+            >
+              <ChevronLeft aria-hidden="true" className="size-4" />
+            </Link>
+          ) : (
+            <span aria-hidden="true" className={cn(pagerButton, "opacity-50 hover:bg-background")}>
+              <ChevronLeft className="size-4" />
+            </span>
+          )}
+          {hasMore ? (
+            <Link
+              href={pageHref(page + 1)}
+              transitionTypes={["nav-lateral"]}
+              scroll={false}
+              aria-label="Next page"
+              className={pagerButton}
+            >
+              <ChevronRight aria-hidden="true" className="size-4" />
+            </Link>
+          ) : (
+            <span aria-hidden="true" className={cn(pagerButton, "opacity-50 hover:bg-background")}>
+              <ChevronRight className="size-4" />
+            </span>
+          )}
+        </nav>
+      }
+    >
+      {rows.length ? (
+        <GroupedStatTable<Row>
+          label={`College ${label}, ${season}`}
+          stats={stats}
+          rows={rows}
+          lead={[
+            {
+              key: "player",
+              header: "Player",
+              className: "min-w-44",
+              cell: (row) => (
+                <span className="flex items-center gap-2">
+                  <span className="w-6 shrink-0 text-right text-xs text-muted-foreground tabular-nums">
+                    {row.rank}
+                  </span>
+                  <Link
+                    href={cfbPlayerHref(row.player.playerId, season)}
+                    transitionTypes={["nav-forward"]}
+                    className="inline-flex min-h-8 min-w-0 items-center gap-2 hover:underline"
+                  >
+                    <EntityImage
+                      decorative
+                      src={row.player.headshot}
+                      name={row.player.name}
+                      size="xs"
+                      kind="headshot"
+                    />
+                    <span className="truncate font-medium">{row.player.name}</span>
+                  </Link>
+                  <span className="text-xs text-muted-foreground">
+                    {row.player.position ?? row.player.group ?? ""}
+                  </span>
+                </span>
+              ),
+            },
+            {
+              key: "team",
+              header: "Team",
+              cell: (row) => (
+                <CfbTeamMark
+                  team={{
+                    teamId: row.player.teamId,
+                    name: row.player.team,
+                    abbreviation: teams.get(row.player.teamId)?.abbreviation,
+                    logo: teams.get(row.player.teamId)?.logo,
+                  }}
+                  season={season}
+                  name="abbr"
+                />
+              ),
+            },
+            {
+              key: "gp",
+              header: (
+                <abbr title="Games with a box-score line" className="no-underline">
+                  GP
+                </abbr>
+              ),
+              numeric: true,
+              cell: (row) => formatCount(row.player.games || null),
+            },
+          ]}
+        />
+      ) : (
+        <CfbEmpty>No players match these filters</CfbEmpty>
+      )}
+    </Panel>
+  );
+}
+
+/** Name matches across the season: teams as chips, players as a list. */
 export function CfbSearchResults({ result, query }: { result: CfbSearch; query: string }) {
   const { season } = result;
   const searched = query.length >= 2;
   return (
-    <div className="flex flex-col gap-7">
-      <CfbHeading title="Find a player or team.">
-        <p className="flex min-h-11 items-center gap-2 text-sm">
-          <span className="text-muted-foreground">Season</span>
-          <span className="font-medium">{season}</span>
-        </p>
-      </CfbHeading>
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <CfbNavigation season={season} />
-        <CfbSearchForm season={season} query={query} />
+    <div className="flex flex-col gap-4" data-testid="cfb-search-results">
+      <div className="flex flex-wrap items-center gap-2">
+        <Link
+          href={cfbSectionHref("players", season)}
+          transitionTypes={["nav-lateral"]}
+          className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-secondary px-3 text-xs font-medium hover:bg-accent"
+          aria-label={`Clear search “${query}”`}
+        >
+          “{query}”
+          <X aria-hidden="true" className="size-3.5" />
+        </Link>
+        {searched && (
+          <span className="text-xs text-muted-foreground">
+            {result.players.length} players · {result.teams.length} teams in {season}
+          </span>
+        )}
       </div>
       {!searched ? (
-        <NoData
-          title="Search by name"
-          detail="Enter at least two characters of a player or team name."
-        />
+        <CfbEmpty>Type at least two letters of a name</CfbEmpty>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-2">
-          <Card>
-            <CardHeader>
-              <CardTitle>
-                <h2>Teams</h2>
-              </CardTitle>
-              <CardDescription>
-                {result.teams.length} matching FBS and FCS teams in {season}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {result.teams.length ? (
-                <ul className="flex flex-col divide-y divide-border">
-                  {result.teams.map((team) => (
-                    <li
-                      key={team.teamId}
-                      className="flex flex-wrap items-center justify-between gap-3 py-1"
-                    >
-                      <CfbTeamLink team={team} season={season} />
+        <>
+          {result.teams.length > 0 && (
+            <Panel id="team-results" title="Teams" meta={String(result.teams.length)}>
+              <ul className="flex flex-wrap gap-2">
+                {result.teams.map((team) => (
+                  <li key={team.teamId}>
+                    <span className="inline-flex items-center gap-2 rounded-lg border border-border px-2.5">
+                      <CfbTeamMark team={team} season={season} size="sm" className="font-medium" />
                       <span className="text-xs text-muted-foreground">
                         {team.conference} · {team.subdivision.toUpperCase()}
                       </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <NoData title="No teams found" detail="Try a different name or season." />
-              )}
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle>
-                <h2>Players</h2>
-              </CardTitle>
-              <CardDescription>
-                {result.players.length} best-matching FBS players in {season}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {result.players.length ? (
-                <ul className="flex flex-col divide-y divide-border">
-                  {result.players.map((player) => (
-                    <li
-                      key={player.playerId}
-                      className="flex flex-wrap items-center justify-between gap-3 py-1"
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          )}
+          <Panel id="player-results" title="Players" meta={String(result.players.length)}>
+            {result.players.length ? (
+              <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(18rem,100%),1fr))] gap-x-6">
+                {result.players.map((player) => (
+                  <li
+                    key={player.playerId}
+                    className="flex min-h-11 items-center justify-between gap-3 border-b border-border"
+                  >
+                    <Link
+                      href={cfbPlayerHref(player.playerId, season)}
+                      transitionTypes={["nav-forward"]}
+                      className="flex min-h-10 min-w-0 items-center gap-2 font-medium hover:underline"
                     >
-                      <Link
-                        href={cfbPlayerHref(player.playerId, season)}
-                        transitionTypes={["nav-forward"]}
-                        className="flex min-h-11 w-fit items-center gap-3 font-medium hover:underline"
-                      >
-                        <EntityAvatar decorative name={player.name} src={player.headshot} />
-                        {player.name}
-                      </Link>
-                      <span className="flex items-center gap-2 text-xs text-muted-foreground">
-                        {player.position && <Badge variant="secondary">{player.position}</Badge>}
-                        {player.team}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <NoData title="No players found" detail="Try a different name or season." />
-              )}
-            </CardContent>
-          </Card>
-        </div>
+                      <EntityImage
+                        decorative
+                        name={player.name}
+                        src={player.headshot}
+                        size="sm"
+                        kind="headshot"
+                      />
+                      <span className="truncate">{player.name}</span>
+                    </Link>
+                    <span className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+                      {player.position && <Badge variant="secondary">{player.position}</Badge>}
+                      {player.team}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <CfbEmpty>
+                No players named “{query}” in {season}
+              </CfbEmpty>
+            )}
+          </Panel>
+        </>
       )}
-      <CfbProvenance retrievedAt={result.retrievedAt} />
     </div>
   );
 }

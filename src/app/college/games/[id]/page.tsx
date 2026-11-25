@@ -1,0 +1,36 @@
+import { notFound } from "next/navigation";
+import { DataReveal } from "@/components/page-transition";
+import { CfbGameProfile } from "@/components/cfb-game-profile";
+import { CfbLoading, CfbUnavailable } from "@/components/cfb-shared";
+import { isCfbId } from "@/components/cfb-ui";
+import { getCfbGame } from "@/lib/cfb-server";
+
+export const metadata = { title: "College game" };
+type Props = { params: Promise<{ id: string }> };
+
+async function Content({ params }: Props) {
+  const { id } = await params;
+  if (!isCfbId(id)) notFound();
+  let profile;
+  try {
+    profile = await getCfbGame(id);
+  } catch {
+    return <CfbUnavailable title="Game" />;
+  }
+  if (!profile) notFound();
+  return (
+    <div data-testid="cfb-game-content">
+      <CfbGameProfile profile={profile} />
+    </div>
+  );
+}
+
+export default function CollegeGamePage(props: Props) {
+  return (
+    <div data-testid="cfb-game-shell">
+      <DataReveal fallback={<CfbLoading title="Game" />}>
+        <Content {...props} />
+      </DataReveal>
+    </div>
+  );
+}

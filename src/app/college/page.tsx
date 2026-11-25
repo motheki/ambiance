@@ -8,21 +8,35 @@ import {
   readCfbSeason,
   type CfbPageProps,
 } from "@/components/cfb-shared";
-import { getCfbOverview, getCfbSeasons } from "@/lib/cfb-server";
+import { getCfbLeaders, getCfbOverview, getCfbScoreboard, getCfbSeasons } from "@/lib/cfb-server";
 
 export const metadata = {
   title: "College football",
   description:
-    "College football by season: the AP Top 25, conference standings, team and player profiles, and national stat leaders.",
+    "College football by season: this week's games, the AP Top 25, national leaders and conference standings.",
 };
-const title = "College football.";
+const title = "College football";
 
 async function Content({ searchParams }: CfbPageProps) {
   const season = await readCfbSeason(searchParams, getFootballToday());
   let overview;
+  let scoreboard;
+  let leaders;
   let seasons: number[] = [];
+  // A failed section is "unavailable", never shown as an empty week or season.
+  const failed = { scoreboard: false, leaders: false };
   try {
-    overview = await getCfbOverview(season);
+    [overview, scoreboard, leaders] = await Promise.all([
+      getCfbOverview(season),
+      getCfbScoreboard({ season, subdivision: "fbs" }).catch(() => {
+        failed.scoreboard = true;
+        return null;
+      }),
+      getCfbLeaders(season).catch(() => {
+        failed.leaders = true;
+        return null;
+      }),
+    ]);
     if (!overview) seasons = await getCfbSeasons();
   } catch {
     return <CfbUnavailable title={title} />;
@@ -31,7 +45,12 @@ async function Content({ searchParams }: CfbPageProps) {
     return <CfbNoSeason title={title} pathname="/college" seasons={seasons} requested={season} />;
   return (
     <div data-testid="cfb-content">
-      <CfbLanding overview={overview} />
+      <CfbLanding
+        overview={overview}
+        scoreboard={scoreboard}
+        leaders={leaders}
+        unavailable={failed}
+      />
     </div>
   );
 }
