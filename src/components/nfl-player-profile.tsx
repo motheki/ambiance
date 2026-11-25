@@ -10,6 +10,9 @@ import type { NflGame, NflTeam, PlayerProfile } from "@/lib/nfl-types";
 import { Badge } from "@/components/ui/badge";
 import { SeasonPicker } from "@/components/season-picker";
 import { gameHref, height, teamStyle } from "@/components/nfl-ui";
+import type { ThemeColor } from "@/lib/football/team-colors";
+import { cn } from "@/lib/utils";
+
 import { formatCount, formatStat } from "@/lib/format";
 import { contextMetrics } from "@/lib/football/position-metrics";
 import { SPIDER_GROUPS, spiderAxes, type SpiderPeers } from "@/lib/football/spider";
@@ -80,12 +83,15 @@ export function NflPlayerProfile({
   teams,
   asOfDate,
   peers,
+  chart,
 }: {
   profile: PlayerProfile;
   teams: NflTeam[];
   asOfDate?: string;
   /** Same-position distributions for the selected season; absent when unranked. */
   peers?: SpiderPeers | null;
+  /** The club's chart color per theme; the clamped team color without it. */
+  chart?: ThemeColor | null;
 }) {
   const p = profile.player;
   const byId = teamIndex(teams);
@@ -181,7 +187,10 @@ export function NflPlayerProfile({
   ];
 
   return (
-    <div className="team-surface flex flex-col gap-4" style={teamStyle(team)}>
+    <div
+      className={cn("team-surface flex flex-col gap-4", chart && "team-brand")}
+      style={teamStyle(team, chart)}
+    >
       <PageHeader
         breadcrumbs={[...sectionCrumbs("nfl", "players", p.season), { label: p.name }]}
         title={p.name}

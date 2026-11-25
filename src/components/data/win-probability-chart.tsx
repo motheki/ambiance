@@ -53,8 +53,8 @@ export default function WinProbabilityChart({
       <AreaChart data={data} margin={{ left: 0, right: 8, top: 8, bottom: 0 }}>
         <defs>
           <linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">
-            <stop offset={split} stopColor={HOME_COLOR} stopOpacity={0.35} />
-            <stop offset={split} stopColor={AWAY_COLOR} stopOpacity={0.35} />
+            <stop offset={split} stopColor={HOME_COLOR} stopOpacity={0.7} />
+            <stop offset={split} stopColor={AWAY_COLOR} stopOpacity={0.7} />
           </linearGradient>
         </defs>
         <CartesianGrid vertical={false} strokeOpacity={0.5} />
@@ -118,6 +118,8 @@ export default function WinProbabilityChart({
           strokeOpacity={0.7}
           strokeWidth={1.25}
           fill={`url(#${gradient})`}
+          // The gradient sets the opacity. Recharts' own 60% on top turns a dark club color gray.
+          fillOpacity={1}
           isAnimationActive={false}
           dot={false}
           activeDot={{ r: 3 }}

@@ -2,6 +2,8 @@ import { DataReveal } from "@/components/page-transition";
 import { notFound } from "next/navigation";
 import { getPlayerProfile, getFootballToday, getPositionPeers } from "@/lib/nfl-server";
 import { getNflTeams } from "@/lib/nfl-teams-server";
+import { teamChartColor } from "@/lib/football/team-colors";
+
 import { NflPlayerProfile } from "@/components/nfl-player-profile";
 import { NflUnavailable, readSeason, type NflPageProps } from "@/components/nfl-data-boundary";
 import { NflLoading } from "@/components/nfl-shared";
@@ -43,6 +45,7 @@ async function PlayerContent({ params, searchParams }: Props) {
         teams={teams}
         asOfDate={await getFootballToday()}
         peers={await peersRequest}
+        chart={await teamChartColor("nfl", profile.player.team)}
       />
     </div>
   );

@@ -1,146 +1,18 @@
 import { Panel } from "@/components/nfl/panel";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { WinProbability } from "@/components/data/win-probability";
+import { BettingLines, type InsightSide } from "@/components/betting-lines";
 import {
   getGameInsights,
-  type BettingLine,
   type InsightLeague,
   type WinProbabilityPoint,
 } from "@/lib/insights-server";
-import { MISSING } from "@/lib/format";
 
-export type InsightSide = { abbreviation: string; score: number | null };
 type Props = { league: InsightLeague; id: string; home: InsightSide; away: InsightSide };
 
 const WIN_INFO = "The home team's chance to win after each play.";
 const BETTING_INFO =
   "Pre-game lines. Spreads are shown for the favorite; open is the first posted line. For information only.";
-
-const signed = (value: number) => (value > 0 ? `+${value}` : String(value));
-const american = (value: number | null) => (value === null ? MISSING : signed(value));
-
-/** A home-side spread written for the favorite: "KC -4.5", or "PK". */
-function spreadText(spread: number | null, home: string, away: string) {
-  if (spread === null) return MISSING;
-  if (spread === 0) return "PK";
-  return spread < 0 ? `${home} ${spread}` : `${away} -${spread}`;
-}
-
-function withOpen(current: string, open: string) {
-  return current === open || open === MISSING ? current : `${current} (open ${open})`;
-}
-
-/** Against the spread and the total, once the game is final. */
-function outcomes(line: BettingLine, home: InsightSide, away: InsightSide) {
-  if (home.score === null || away.score === null) return null;
-  let spread: string | null = null;
-  if (line.spread !== null) {
-    const margin = home.score - away.score + line.spread;
-    spread =
-      margin === 0
-        ? "Push"
-        : `${margin > 0 ? home.abbreviation : away.abbreviation} covered by ${Math.abs(margin)}`;
-  }
-  let total: string | null = null;
-  if (line.total !== null) {
-    const points = home.score + away.score;
-    total =
-      points === line.total
-        ? `Push (${points})`
-        : `${points > line.total ? "Over" : "Under"} (${points} points)`;
-  }
-  return { spread, total };
-}
-
-function Lines({
-  lines,
-  home,
-  away,
-}: {
-  lines: BettingLine[];
-  home: InsightSide;
-  away: InsightSide;
-}) {
-  const h = home.abbreviation;
-  const a = away.abbreviation;
-  return (
-    <div className="flex flex-col gap-4">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Book</TableHead>
-            <TableHead>Spread</TableHead>
-            <TableHead>Total</TableHead>
-            <TableHead className="text-right">{a} ML</TableHead>
-            <TableHead className="text-right">{h} ML</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {lines.map((line) => (
-            <TableRow key={line.provider}>
-              <TableCell className="font-medium">{line.provider}</TableCell>
-              <TableCell className="whitespace-normal tabular-nums">
-                {withOpen(spreadText(line.spread, h, a), spreadText(line.openSpread, h, a))}
-              </TableCell>
-              <TableCell className="whitespace-normal tabular-nums">
-                {withOpen(
-                  line.total === null ? MISSING : `O/U ${line.total}`,
-                  line.openTotal === null ? MISSING : String(line.openTotal),
-                )}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {american(line.awayMoneyline)}
-                {line.openAwayMoneyline !== null &&
-                  line.openAwayMoneyline !== line.awayMoneyline && (
-                    <span className="block text-xs text-muted-foreground">
-                      open {american(line.openAwayMoneyline)}
-                    </span>
-                  )}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {american(line.homeMoneyline)}
-                {line.openHomeMoneyline !== null &&
-                  line.openHomeMoneyline !== line.homeMoneyline && (
-                    <span className="block text-xs text-muted-foreground">
-                      open {american(line.openHomeMoneyline)}
-                    </span>
-                  )}
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-      {(() => {
-        const result = outcomes(lines[0], home, away);
-        if (!result || (!result.spread && !result.total)) return null;
-        return (
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-            {result.spread && (
-              <>
-                <dt className="text-muted-foreground">Against the spread</dt>
-                <dd>{result.spread}</dd>
-              </>
-            )}
-            {result.total && (
-              <>
-                <dt className="text-muted-foreground">Total</dt>
-                <dd>{result.total}</dd>
-              </>
-            )}
-          </dl>
-        );
-      })()}
-    </div>
-  );
-}
 
 function Empty({ children }: { children: string }) {
   return <p className="py-6 text-center text-sm text-muted-foreground">{children}</p>;
@@ -180,7 +52,7 @@ export async function GameInsights({ league, id, home, away }: Props) {
       </Panel>
       <Panel id="betting" title="Betting lines" info={BETTING_INFO} infoLabel="About betting lines">
         {lines.length ? (
-          <Lines lines={lines} home={home} away={away} />
+          <BettingLines lines={lines} home={home} away={away} />
         ) : (
           <Empty>No betting lines published for this game</Empty>
         )}

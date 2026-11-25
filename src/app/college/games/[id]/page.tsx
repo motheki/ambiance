@@ -5,6 +5,7 @@ import { GameInsights, GameInsightsLoading } from "@/components/game-insights";
 import { CfbLoading, CfbUnavailable } from "@/components/cfb-shared";
 import { isCfbId } from "@/components/cfb-ui";
 import { getCfbGame } from "@/lib/cfb-server";
+import { matchupChartColors } from "@/lib/football/team-colors";
 
 export const metadata = { title: "College game" };
 type Props = { params: Promise<{ id: string }> };
@@ -23,6 +24,7 @@ async function Content({ params }: Props) {
     <div data-testid="cfb-game-content">
       <CfbGameProfile
         profile={profile}
+        colors={await matchupChartColors("cfb", profile.game.home.teamId, profile.game.away.teamId)}
         insights={
           <DataReveal fallback={<GameInsightsLoading />}>
             <GameInsights
