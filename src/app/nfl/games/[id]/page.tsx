@@ -1,4 +1,4 @@
-import { PageTransition, DataReveal } from "@/components/page-transition";
+import { DataReveal } from "@/components/page-transition";
 import { notFound } from "next/navigation";
 import { getGameProfile } from "@/lib/nfl-server";
 import { NflGameProfile } from "@/components/nfl-game-profile";
@@ -25,12 +25,10 @@ async function GameContent({ params }: Props) {
 }
 export default function GamePage(props: Props) {
   return (
-    <PageTransition>
-      <div data-testid="game-shell">
-        <DataReveal fallback={<NflLoading title="Game details" />}>
-          <GameContent {...props} />
-        </DataReveal>
-      </div>
-    </PageTransition>
+    <div data-testid="game-shell">
+      <DataReveal fallback={<NflLoading title="Game details" />}>
+        <GameContent {...props} />
+      </DataReveal>
+    </div>
   );
 }

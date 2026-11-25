@@ -241,7 +241,9 @@ describe("relevant, complete football exploration", () => {
     expect(html).not.toContain("Recent appearances");
     expect(html).toContain("Rushing yards after contact");
     expect(html).toContain("Receiving yards after catch");
-    expect(html).toContain("2.46");
+    // Per-attempt averages use one decimal everywhere.
+    expect(html).toContain("2.5");
+    expect(html).not.toContain("2.46");
     expect(html).not.toContain("Time to throw");
     expect(html).not.toContain("Source notes");
   });

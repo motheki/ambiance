@@ -4,17 +4,18 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { ArrowRight, Search } from "lucide-react";
+import { formatStat, statKind } from "@/lib/format";
 import { QUESTION_METRICS, QUESTION_EXAMPLES } from "@/lib/nfl-question-catalog";
 import { FilterSelect, FilterSelectOption } from "@/components/ui/filter-select";
 import { isNflQuestionResult } from "@/lib/nfl-question-types";
 import type { NflQuestionResult } from "@/lib/nfl-question-types";
-import { number, playerHref } from "@/components/nfl-ui";
+import { playerHref } from "@/components/nfl-ui";
 import { NoData } from "@/components/nfl-shared";
 import { ChartViewport } from "@/components/chart-viewport";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
-import { Field, FieldGroup, FieldLabel, FieldDescription } from "@/components/ui/field";
+import { Card, CardContent } from "@/components/ui/card";
+import { Field, FieldLabel, FieldDescription } from "@/components/ui/field";
 import {
   InputGroup,
   InputGroupInput,
@@ -35,7 +36,7 @@ import {
 
 const QuestionChart = dynamic(() => import("@/components/nfl-question-chart"), {
   ssr: false,
-  loading: () => <Skeleton className="h-72 w-full" aria-label="Loading comparison chart" />,
+  loading: () => <Skeleton className="size-full" aria-label="Loading comparison chart" />,
 });
 
 export function NflQuestion({ season }: { season?: number }) {
@@ -94,101 +95,93 @@ export function NflQuestion({ season }: { season?: number }) {
   }
 
   return (
-    <section aria-label="Ask a football question" className="flex flex-col gap-5">
+    <section aria-label="Ask a football question">
       <Card>
-        <CardHeader>
-          <CardTitle>
-            <h2>What do you want to know?</h2>
-          </CardTitle>
-          <CardDescription>
-            Find players, compare performances, or explore season leaders and advanced statistics.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-5">
-          <form onSubmit={submit}>
-            <FieldGroup>
-              <Field data-invalid={invalid || undefined}>
-                <FieldLabel htmlFor="football-question">Your football question</FieldLabel>
-                <InputGroup>
-                  <InputGroupAddon>
-                    <Search aria-hidden="true" />
-                  </InputGroupAddon>
-                  <InputGroupInput
-                    id="football-question"
-                    value={question}
-                    onValueChange={(value) => {
-                      setQuestion(value);
-                      setInvalid(false);
-                    }}
-                    placeholder={`Who had the most passing yards${season ? ` in ${season}` : ""}?`}
-                    maxLength={200}
-                    required
-                    autoComplete="off"
-                    aria-invalid={invalid || undefined}
-                    aria-describedby="question-help"
-                    aria-controls="football-answer"
-                  />
-                  <InputGroupAddon align="inline-end">
-                    <InputGroupButton
-                      type="submit"
-                      variant="default"
-                      size="sm"
-                      disabled={pending || !question.trim()}
-                    >
-                      {pending ? "Searching…" : "Ask"}
-                      <ArrowRight data-icon="inline-end" />
-                    </InputGroupButton>
-                  </InputGroupAddon>
-                </InputGroup>
-                <FieldDescription id="question-help">
-                  Names, comparisons, counting stats, and advanced metrics · Regular season by
-                  default
-                  {season ? ` · Defaults to ${season} unless you name a year` : ""}
-                </FieldDescription>
-              </Field>
-            </FieldGroup>
-          </form>
-          <Field>
-            <FieldLabel htmlFor="question-statistic">Explore a statistic</FieldLabel>
-            <FilterSelect
-              id="question-statistic"
-              value=""
-              className="w-full sm:max-w-sm"
-              disabled={pending}
-              onValueChange={(value) => {
-                const metric = QUESTION_METRICS.find((item) => item.key === value);
-                if (metric) void ask(`${metric.label} leaders${season ? ` in ${season}` : ""}`);
-              }}
-            >
-              <FilterSelectOption value="" disabled>
-                Choose from {QUESTION_METRICS.length} statistics
-              </FilterSelectOption>
-              {QUESTION_METRICS.map((metric) => (
-                <FilterSelectOption key={metric.key} value={metric.key}>
-                  {metric.label}
-                </FilterSelectOption>
-              ))}
-            </FilterSelect>
-          </Field>
-          <section className="flex flex-wrap gap-2" aria-label="Example questions">
-            {QUESTION_EXAMPLES.map((example) => (
-              <Button
-                key={example}
-                className="h-auto min-h-11 max-w-full whitespace-normal py-2 text-left"
-                variant="outline"
-                size="sm"
+        <CardContent className="flex flex-col gap-4">
+          <form onSubmit={submit} className="flex flex-col gap-3 md:flex-row md:items-end">
+            <Field data-invalid={invalid || undefined} className="min-w-0 flex-1">
+              <FieldLabel htmlFor="football-question">Your football question</FieldLabel>
+              <InputGroup>
+                <InputGroupAddon>
+                  <Search aria-hidden="true" />
+                </InputGroupAddon>
+                <InputGroupInput
+                  id="football-question"
+                  value={question}
+                  onValueChange={(value) => {
+                    setQuestion(value);
+                    setInvalid(false);
+                  }}
+                  placeholder="Most passing yards…"
+                  maxLength={200}
+                  required
+                  autoComplete="off"
+                  enterKeyHint="search"
+                  aria-invalid={invalid || undefined}
+                  aria-describedby="question-help"
+                  aria-controls="football-answer"
+                />
+                <InputGroupAddon align="inline-end">
+                  <InputGroupButton
+                    type="submit"
+                    variant="default"
+                    size="sm"
+                    disabled={pending || !question.trim()}
+                  >
+                    {pending ? "Asking…" : "Ask"}
+                  </InputGroupButton>
+                </InputGroupAddon>
+              </InputGroup>
+              <FieldDescription id="question-help" className="sr-only">
+                Regular season{season ? `, ${season} unless you name a year` : ""}
+              </FieldDescription>
+            </Field>
+            <Field className="md:w-64">
+              <FieldLabel htmlFor="question-statistic">Explore a statistic</FieldLabel>
+              <FilterSelect
+                id="question-statistic"
+                value=""
+                className="w-full"
                 disabled={pending}
-                onClick={() => void ask(example)}
+                onValueChange={(value) => {
+                  const metric = QUESTION_METRICS.find((item) => item.key === value);
+                  if (metric) void ask(`${metric.label} leaders${season ? ` in ${season}` : ""}`);
+                }}
               >
-                {example}
-                <ArrowRight data-icon="inline-end" />
-              </Button>
+                <FilterSelectOption value="" disabled>
+                  Choose a statistic
+                </FilterSelectOption>
+                {QUESTION_METRICS.map((metric) => (
+                  <FilterSelectOption key={metric.key} value={metric.key}>
+                    {metric.label}
+                  </FilterSelectOption>
+                ))}
+              </FilterSelect>
+            </Field>
+          </form>
+          <ul className="flex flex-wrap gap-1.5" aria-label="Example questions">
+            {QUESTION_EXAMPLES.map((example) => (
+              <li key={example} className="max-w-full">
+                <Button
+                  className="h-auto min-h-9 max-w-full rounded-full px-3 py-1 text-left text-xs whitespace-normal text-muted-foreground hover:text-foreground"
+                  variant="outline"
+                  size="xs"
+                  disabled={pending}
+                  onClick={() => void ask(example)}
+                >
+                  {example}
+                </Button>
+              </li>
             ))}
-          </section>
-          <div id="football-answer" aria-busy={pending} className="flex flex-col gap-5">
+          </ul>
+          <div
+            id="football-answer"
+            aria-busy={pending}
+            className="flex flex-col gap-5 empty:hidden"
+          >
             {pending && (
               <>
-                <p role="status" className="text-sm text-muted-foreground">
+                <p role="status" className="sr-only">
                   Looking up published statistics…
                 </p>
                 <Skeleton className="h-40 w-full" />
@@ -255,7 +248,7 @@ export function QuestionAnswer({ result }: { result: NflQuestionResult }) {
       ) : result.rows.length ? (
         <>
           {result.rows.length > 1 && (
-            <ChartViewport className="h-80 w-full">
+            <ChartViewport size="lg">
               <QuestionChart
                 rows={result.rows.slice(0, 10).map(({ name, value }) => ({ name, value }))}
                 label={result.metric.label}
@@ -268,17 +261,17 @@ export function QuestionAnswer({ result }: { result: NflQuestionResult }) {
             </TableCaption>
             <TableHeader>
               <TableRow>
-                <TableHead>Rank</TableHead>
+                <TableHead numeric>#</TableHead>
                 <TableHead>Player</TableHead>
                 <TableHead>Team</TableHead>
                 <TableHead>Position</TableHead>
-                <TableHead className="text-right">{result.metric.label}</TableHead>
+                <TableHead numeric>{result.metric.label}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {result.rows.map((row) => (
                 <TableRow key={row.playerId}>
-                  <TableCell className="tabular-nums">{row.rank}</TableCell>
+                  <TableCell numeric>{row.rank}</TableCell>
                   <TableCell>
                     <Link
                       className="inline-flex min-h-11 items-center font-medium hover:underline"
@@ -290,7 +283,9 @@ export function QuestionAnswer({ result }: { result: NflQuestionResult }) {
                   </TableCell>
                   <TableCell>{row.team ?? "—"}</TableCell>
                   <TableCell>{row.position || "—"}</TableCell>
-                  <TableCell className="text-right tabular-nums">{number(row.value)}</TableCell>
+                  <TableCell numeric className="font-semibold">
+                    {formatStat(row.value, statKind(result.metric.key, result.metric.label))}
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>

@@ -1,4 +1,6 @@
-import { ArrowLeft } from "lucide-react";
+import { formatCfbStat } from "@/lib/format";
+import { Breadcrumbs } from "@/components/layout/breadcrumbs";
+import { sectionCrumbs } from "@/components/layout/nav-config";
 import { IntentLink as Link } from "@/components/intent-link";
 import { ProfileNavigation } from "@/components/profile-navigation";
 import { Badge } from "@/components/ui/badge";
@@ -18,14 +20,13 @@ import { gameDate } from "@/components/nfl-ui";
 import { CfbLeaderTable } from "@/components/cfb-leaders";
 import { CfbProvenance, CfbRank, CfbTeamLink } from "@/components/cfb-shared";
 import {
-  cfbHref,
   cfbPlayerHref,
   cfbTeamHref,
   cfbTeamStyle,
   recordOrDash,
   recordText,
 } from "@/components/cfb-ui";
-import { CFB_GROUPS, formatCfb, productionSummary, ratio } from "@/lib/cfb/metrics";
+import { CFB_GROUPS, productionSummary, ratio } from "@/lib/cfb/metrics";
 import type { CfbRosterPlayer, CfbScheduleGame, CfbTeamProfile } from "@/lib/cfb-types";
 
 const metric = (key: string, label: string, displayValue: string | null) => ({
@@ -44,19 +45,19 @@ function recordMetrics({ team }: CfbTeamProfile) {
     metric("away", "Away", recordOrDash(team.away)),
     metric("neutral", "Neutral site", recordOrDash(team.neutral)),
     metric("rank", "AP rank", team.rank === null ? null : `#${team.rank}`),
-    metric("pf", "Points for", team.games ? formatCfb(team.pointsFor) : null),
-    metric("pa", "Points against", team.games ? formatCfb(team.pointsAgainst) : null),
-    metric("ppg", "Points per game", formatCfb(ratio(team.pointsFor, team.games), "dec1")),
+    metric("pf", "Points for", team.games ? formatCfbStat(team.pointsFor) : null),
+    metric("pa", "Points against", team.games ? formatCfbStat(team.pointsAgainst) : null),
+    metric("ppg", "Points per game", formatCfbStat(ratio(team.pointsFor, team.games), "dec1")),
     metric(
       "papg",
       "Points allowed per game",
-      formatCfb(ratio(team.pointsAgainst, team.games), "dec1"),
+      formatCfbStat(ratio(team.pointsAgainst, team.games), "dec1"),
     ),
   ];
 }
 
 function totalMetrics(totals: NonNullable<CfbTeamProfile["team"]["totals"]>) {
-  const perGame = (value: number | null) => formatCfb(ratio(value, totals.games), "dec1");
+  const perGame = (value: number | null) => formatCfbStat(ratio(value, totals.games), "dec1");
   return [
     metric("yards", "Total yards per game", perGame(totals.totalYards)),
     metric("pass", "Passing yards per game", perGame(totals.passYards)),
@@ -68,10 +69,10 @@ function totalMetrics(totals: NonNullable<CfbTeamProfile["team"]["totals"]>) {
     metric(
       "third",
       "Third-down conversions",
-      formatCfb(ratio(totals.thirdDownConversions, totals.thirdDownAttempts, 100), "pct1"),
+      formatCfbStat(ratio(totals.thirdDownConversions, totals.thirdDownAttempts, 100), "pct1"),
     ),
-    metric("turnovers", "Turnovers", formatCfb(totals.turnovers)),
-    metric("takeaways", "Takeaways", formatCfb(totals.takeaways)),
+    metric("turnovers", "Turnovers", formatCfbStat(totals.turnovers)),
+    metric("takeaways", "Takeaways", formatCfbStat(totals.takeaways)),
     metric("penalties", "Penalties per game", perGame(totals.penalties)),
     metric("penaltyYards", "Penalty yards per game", perGame(totals.penaltyYards)),
   ];
@@ -236,13 +237,7 @@ export function CfbTeamProfile({ profile }: { profile: CfbTeamProfile }) {
   const history = [...profile.history].sort((a, b) => b.season - a.season);
   return (
     <div className="team-surface flex flex-col gap-7" style={cfbTeamStyle(team)}>
-      <Link
-        href={cfbHref(season)}
-        transitionTypes={["nav-back"]}
-        className="inline-flex min-h-11 w-fit items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
-      >
-        <ArrowLeft aria-hidden="true" className="size-4" /> College football
-      </Link>
+      <Breadcrumbs items={[...sectionCrumbs("college", undefined, season), { label: team.name }]} />
       <ProfileNavigation
         sections={[
           { id: "overview", label: "Overview" },
@@ -410,10 +405,10 @@ export function CfbTeamProfile({ profile }: { profile: CfbTeamProfile }) {
                     {recordOrDash(entry.conferenceRecord)}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {entry.games ? formatCfb(entry.pointsFor) : "—"}
+                    {entry.games ? formatCfbStat(entry.pointsFor) : "—"}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {entry.games ? formatCfb(entry.pointsAgainst) : "—"}
+                    {entry.games ? formatCfbStat(entry.pointsAgainst) : "—"}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
                     {entry.rank === null ? "—" : `#${entry.rank}`}
