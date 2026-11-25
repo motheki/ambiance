@@ -115,4 +115,12 @@ export default defineSchema({
     seasonType: v.number(),
     metrics: v.array(leaderMetric),
   }).index("by_season_and_type", ["season", "seasonType"]),
+  // Rebuildable percentile peer distributions of an active snapshot.
+  footballPeers: defineTable({
+    season: v.number(),
+    generation: v.id("footballGenerations"),
+    group: v.string(),
+    players: v.number(),
+    distributions: v.record(v.string(), v.array(v.number())),
+  }).index("by_season_and_group", ["season", "group"]),
 });

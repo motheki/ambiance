@@ -8,6 +8,7 @@ import { compactName, type StatisticRow } from "../src/lib/convex-model";
 import type { NflPlayer, NflTeam } from "../src/lib/nfl-types";
 import type { NflQuestionResult, QuestionPlayerMatch } from "../src/lib/nfl-question-types";
 import { source } from "./validators";
+import { LEADER_METRICS, LEADER_ROWS } from "./nflverse/leaders";
 
 const matchValidator = v.object({
   playerId: v.string(),
@@ -34,10 +35,11 @@ const resultValidator = v.object({
   sources: v.array(source),
 });
 
-async function answer(
+export async function answer(
   ctx: QueryCtx,
   question: string,
   requested?: number,
+  options: { precomputed?: boolean } = {},
 ): Promise<NflQuestionResult> {
   const parsed = parseNflQuestion(question, requested);
   const seasons = parsed.explicitSeason ? [{ season: parsed.season! }] : await seasonCatalog(ctx);
@@ -209,6 +211,39 @@ async function answer(
     cache.set(year, rows);
     return rows;
   }
+  // A plain season leaderboard (no player, team, position, per-game or
+  // ascending order, at most LEADER_ROWS rows) is exactly the top of the
+  // precomputed leaders of the active snapshot: same qualification, same order.
+  const leaderboard =
+    options.precomputed !== false &&
+    !parsed.career &&
+    !names.length &&
+    !matches.length &&
+    !parsed.team &&
+    !parsed.position &&
+    !parsed.perGame &&
+    parsed.direction !== "asc" &&
+    (parsed.limit ?? 10) <= LEADER_ROWS &&
+    LEADER_METRICS.some((m) => m.key === metric.key);
+  async function stored(year: number): Promise<StatisticRow[] | null> {
+    const reader = await readerFor(year);
+    if (!reader) return null;
+    const doc = await ctx.db
+      .query("footballLeaders")
+      .withIndex("by_season_and_type", (q) => q.eq("season", year).eq("seasonType", type))
+      .unique();
+    if (!doc || doc.generation !== reader.ref._id) return null;
+    return (doc.metrics.find((m) => m.key === metric.key)?.rows ?? []).map((row) => ({
+      playerId: row.playerId,
+      name: row.name,
+      position: row.position,
+      team: row.team,
+      season: year,
+      value: row.value,
+      perGame: null,
+      qualified: true,
+    }));
+  }
   async function career(): Promise<StatisticRow[]> {
     if (!matches.length)
       throw new NflQuestionError(
@@ -285,7 +320,10 @@ async function answer(
               return row ? observation(row, metric, type, parsed.team ?? "", year) : null;
             }),
           )
-        : await observations(year);
+        : leaderboard
+          ? // availableMetrics already records that the season has an observation.
+            [true]
+          : await observations(year);
       if (present.length && (parsed.career ? present.some(Boolean) : present.every(Boolean))) {
         season = year;
         break;
@@ -297,7 +335,13 @@ async function answer(
       "NO_DATA",
       "No season has this statistic yet. Try another statistic or choose a year.",
     );
-  let values = (await (parsed.career ? career() : observations(season)))
+  let values = (
+    await (parsed.career
+      ? career()
+      : leaderboard
+        ? ((await stored(season)) ?? observations(season))
+        : observations(season))
+  )
     .filter(
       (r) => (!parsed.position || r.position === parsed.position) && (names.length || r.qualified),
     )
