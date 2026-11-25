@@ -2,7 +2,6 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import type { ComponentProps } from "react";
-import { SearchTypeahead } from "../../src/components/search/typeahead";
 import { SearchPalette } from "../../src/components/search/search-palette";
 import { SectionBar } from "../../src/components/layout/section-bar";
 
@@ -53,37 +52,30 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-test("suggests while typing with one debounced request and keyboard-navigable options", async () => {
-  const fetcher = stubSuggest();
+async function openPalette() {
   const user = userEvent.setup();
-  render(<SearchTypeahead />);
-  const input = screen.getByRole("combobox", { name: "Search players and teams" });
+  render(<SearchPalette />);
+  await user.keyboard("/");
+  const input = await screen.findByRole("combobox", { name: "Search players and teams" });
+  await act(async () => input.focus());
+  return { user, input };
+}
+
+test("the palette suggests while typing with one debounced request", async () => {
+  const fetcher = stubSuggest();
+  const { user, input } = await openPalette();
   await user.type(input, "tom");
   const option = await screen.findByRole("option", { name: /Tom Brady/ });
   expect(fetcher).toHaveBeenCalledTimes(1);
   expect(fetcher.mock.calls[0][0]).toBe("/api/search/suggest?q=tom&league=all&limit=8");
   expect(option.getAttribute("href")).toBe("/nfl/players/00-0019596");
   expect(option.textContent).toContain("NFL");
-  await user.keyboard("{ArrowDown}");
-  expect(input.getAttribute("aria-activedescendant")).toBe(option.id);
-});
-
-test("Enter with nothing highlighted runs the league's full search", async () => {
-  stubSuggest();
-  const user = userEvent.setup();
-  render(<SearchTypeahead league="college" hiddenFields={{ season: 2025 }} />);
-  const input = screen.getByRole("combobox", { name: "Search players and teams" });
-  await user.type(input, "ala");
-  await screen.findByRole("option", { name: /Alabama/ });
-  await user.keyboard("{Enter}");
-  expect(push).toHaveBeenCalledWith("/college/players?season=2025&q=ala", expect.anything());
 });
 
 test("a missing endpoint shows no options and no error", async () => {
   const fetcher = stubSuggest(404);
-  const user = userEvent.setup();
-  render(<SearchTypeahead />);
-  await user.type(screen.getByRole("combobox"), "tom");
+  const { user, input } = await openPalette();
+  await user.type(input, "tom");
   await waitFor(() => expect(fetcher).toHaveBeenCalled());
   expect(screen.queryAllByRole("option")).toHaveLength(0);
   expect(screen.queryByRole("alert")).toBeNull();

@@ -2,7 +2,6 @@
 
 import { useId, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { SearchTypeahead } from "@/components/search/typeahead";
 import { FilterSelect, FilterSelectOption } from "@/components/ui/filter-select";
 import { cfbSectionHref } from "@/components/cfb-ui";
 
@@ -45,15 +44,14 @@ function Filter({
 }
 
 /**
- * Search, position group, team and season for the college players table.
- * Filters browse every player, so choosing one leaves a name search. Each
+ * Position group, team and season for the college players table. Filters
+ * browse every player, so choosing one leaves a name search. Each
  * change is a navigation, so the table is server-rendered, Back undoes a
  * filter and every view has a shareable URL.
  */
 export function CfbPlayerFilters({
   season,
   seasons,
-  query,
   group,
   team,
   groups,
@@ -61,7 +59,6 @@ export function CfbPlayerFilters({
 }: {
   season: number;
   seasons: number[];
-  query: string;
   group: string;
   team: string;
   groups: FilterOption[];
@@ -83,16 +80,8 @@ export function CfbPlayerFilters({
   return (
     <div
       aria-busy={pending}
-      className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_5.75rem] gap-2 sm:grid-cols-[minmax(0,1fr)_11rem_13rem_7.5rem]"
+      className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_5.75rem] gap-2 sm:grid-cols-[11rem_14rem_7.5rem]"
     >
-      <SearchTypeahead
-        league="college"
-        label="Search college players"
-        placeholder="Search players and teams…"
-        defaultValue={query}
-        hiddenFields={{ season }}
-        className="col-span-3 sm:col-span-1"
-      />
       <Filter
         label="Position group"
         value={group}

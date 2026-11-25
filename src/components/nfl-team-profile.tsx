@@ -224,7 +224,7 @@ export function NflTeamProfile({
           {schedule.length ? (
             <ol className="flex flex-col">
               {[...played, ...unresolved, ...upcoming].map((entry) => (
-                <li key={entry.game.id} className="border-b border-border last:border-0">
+                <li key={entry.game.id} className="border-b dotted-edge last:border-0">
                   <div className="grid min-h-10 grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-2 text-sm">
                     <WeekLabel game={entry.game} className="text-muted-foreground" />
                     <span className="flex min-w-0 items-center gap-1.5">

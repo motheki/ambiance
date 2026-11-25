@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { NflPlayer } from "@/lib/nfl-types";
-import { Segmented } from "@/components/data/segmented";
+import { FilterBar } from "@/components/data/filter-bar";
 import { PREVIEW_ROWS } from "@/components/data/group-filter";
 import { orderPlayers } from "@/components/nfl-order";
 import {
@@ -30,21 +30,19 @@ export function TeamRoster({
   const shown = groups.filter((group) => filter === "ALL" || group.id === filter);
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <div className="no-scrollbar -mx-1 overflow-x-auto px-1 py-0.5">
-        <Segmented
-          label="Position group"
-          value={filter}
-          onValueChange={setFilter}
-          options={[
-            { value: "ALL" as const, label: "All" },
-            ...groups.map((group) => ({
-              value: group.id,
-              label: group.id === "OTHER" ? "Other" : group.id,
-              title: `${group.label} (${group.players.length})`,
-            })),
-          ]}
-        />
-      </div>
+      <FilterBar
+        label="Position group"
+        value={filter}
+        onValueChange={setFilter}
+        options={[
+          { value: "ALL" as const, label: "All" },
+          ...groups.map((group) => ({
+            value: group.id,
+            label: group.id === "OTHER" ? "Other" : group.id,
+            title: `${group.label} (${group.players.length})`,
+          })),
+        ]}
+      />
       {shown.map((group) => {
         const preview = filter === "ALL" && group.players.length > PREVIEW_ROWS;
         return (

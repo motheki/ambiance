@@ -462,21 +462,17 @@ test("players table: production rank, the group's stat line and page links", () 
   );
 });
 
-test("filters navigate, keep the season and leave a name search", async () => {
+test("filters navigate and keep the season", async () => {
   render(
     <CfbPlayerFilters
       season={2025}
       seasons={[2025, 2024]}
-      query="ann"
       group=""
       team=""
       groups={[{ value: "QB", label: "QB" }]}
       teams={[{ value: "1", label: "Alpha" }]}
     />,
   );
-  const field = screen.getByRole("combobox", { name: "Search college players" });
-  expect((field as HTMLInputElement).value).toBe("ann");
-  expect(field.closest("form")?.getAttribute("action")).toBe("/college/players");
   await act(async () => {
     const result = await agent.act({
       steps: [{ ref: "Position group", action: "setValue", args: ["QB"] }],

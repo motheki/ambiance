@@ -13,6 +13,7 @@ export type SuggestResponse = { query: string; suggestions: Suggestion[] };
 
 export const SUGGEST_MIN_LENGTH = 2;
 export const SUGGEST_LIMIT = 8;
+export const SUGGEST_DEBOUNCE_MS = 150;
 
 export function suggestUrl(query: string, league: SuggestLeague, limit = SUGGEST_LIMIT): string {
   const params = new URLSearchParams({
