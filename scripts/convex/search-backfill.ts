@@ -1,4 +1,4 @@
-/** Derived-view backfill: the typeahead index and NFL leaderboards. Importing this module performs no auth or remote
+/** Derived-view backfill: the typeahead index, NFL leaderboards and peers. Importing this module performs no auth or remote
  * I/O. Same conventions as scripts/convex/refresh.ts and cfb-refresh.ts:
  * explicit deployment, dry run by default, confirmed writes, a second
  * confirmation for production. Publication keeps the index current on its
@@ -12,7 +12,7 @@ import { internal } from "../../convex/_generated/api";
 
 export const HELP = `Usage: data:search --deployment <exact-name> [--view search|stats] [--league nfl|college|all] [--from <year>] [--to <year>] [mode]
 Views: search (default) is the cross-league typeahead index; stats is the NFL
-  precomputed leaderboards (NFL only, --status unsupported).
+  precomputed leaderboards and percentile peers (NFL only, --status unsupported).
 Modes (exclusive): --dry-run (default), --status, --write
   --dry-run: read each published season and report entities and transactions; no writes.
   --status: report each season's indexed membership; no season reads.
@@ -163,7 +163,7 @@ function built(raw: BuildResult, season: number, dryRun: boolean) {
     result.season !== season ||
     !(dryRun ? ["planned", "missing"] : ["built", "missing"]).includes(result.outcome as string) ||
     (result.generation !== null && typeof result.generation !== "string") ||
-    ["leaders", "ms"].some(
+    ["leaders", "peers", "ms"].some(
       (key) => !Number.isSafeInteger(result[key]) || (result[key] as number) < 0,
     )
   )
@@ -175,6 +175,7 @@ function built(raw: BuildResult, season: number, dryRun: boolean) {
     outcome: raw.outcome,
     generation: raw.generation,
     leaders: raw.leaders,
+    peers: raw.peers,
     ms: raw.ms,
   };
 }

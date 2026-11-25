@@ -186,7 +186,13 @@ function indexedHistory() {
         get: async (id: string) => charge(generations.get(id) ?? null),
         query: (table: string) => ({
           withIndex: (index: string, range?: (q: unknown) => void) => {
-            expect(index).toBe(table === "footballSeasons" ? "by_season" : "by_season_and_hash");
+            expect(index).toBe(
+              table === "footballSeasons"
+                ? "by_season"
+                : table === "searchEntries"
+                  ? "by_entity"
+                  : "by_season_and_hash",
+            );
             const fields = new Map<string, unknown>();
             const q = {
               eq: (key: string, value: unknown) => {
@@ -198,9 +204,12 @@ function indexedHistory() {
             return {
               unique: async () =>
                 charge(
-                  table === "footballSeasons"
-                    ? (pointers.get(Number(fields.get("season"))) ?? null)
-                    : (content.get(`${fields.get("season")}/${fields.get("hash")}`) ?? null),
+                  // No typeahead entry: profiles hydrate every season, as before.
+                  table === "searchEntries"
+                    ? null
+                    : table === "footballSeasons"
+                      ? (pointers.get(Number(fields.get("season"))) ?? null)
+                      : (content.get(`${fields.get("season")}/${fields.get("hash")}`) ?? null),
                 ),
               order: (direction: string) => {
                 expect(table).toBe("footballSeasons");

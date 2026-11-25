@@ -1,8 +1,9 @@
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import { query, type QueryCtx } from "./_generated/server";
 import {
   readMany,
   activeSeason,
+  type ActiveSeason,
   activeSeasons,
   seasonCatalog,
   snapshots,
@@ -135,6 +136,21 @@ export const positionPeers = query({
     if (!Object.hasOwn(SPIDER_GROUPS, args.group)) return null;
     const reader = await selected(ctx, args.season);
     if (!reader) return null;
+    // Precomputed at publication (nflverse/derived); live for a snapshot it
+    // has not reached yet. Live decodes every player of the season.
+    const stored = await ctx.db
+      .query("footballPeers")
+      .withIndex("by_season_and_group", (q) =>
+        q.eq("season", reader.ref.season).eq("group", args.group),
+      )
+      .unique();
+    if (stored && stored.generation === reader.ref._id)
+      return {
+        group: stored.group,
+        season: stored.season,
+        players: stored.players,
+        distributions: stored.distributions,
+      };
     return spiderPeers(args.group as SpiderGroup, reader.ref.season, await reader.players());
   },
 });
@@ -174,14 +190,40 @@ export const search = query({
     return { players, total, hasMore: n.offset + n.limit < total };
   },
 });
+/** The active seasons an entity appears in, from the typeahead index, plus
+ * the requested and the latest season (a sync may trail a publication by a few
+ * seconds). Null when the index has no entry: callers hydrate every season. */
+async function indexedSeasons(
+  ctx: QueryCtx,
+  kind: "player" | "team",
+  id: string,
+  requested?: number,
+): Promise<ActiveSeason[] | null> {
+  const entry = await ctx.db
+    .query("searchEntries")
+    .withIndex("by_entity", (q) => q.eq("league", "nfl").eq("kind", kind).eq("entityId", id))
+    .unique();
+  if (!entry) return null;
+  const catalog = await seasonCatalog(ctx);
+  const wanted = new Set([...entry.seasons.map((s) => s.season), catalog[0]?.season]);
+  if (requested !== undefined) wanted.add(requested);
+  const refs = await readMany(
+    catalog.filter((p) => wanted.has(p.season)),
+    (p) => activeSeason(ctx, p.season),
+  );
+  return refs.filter((ref): ref is ActiveSeason => ref !== null);
+}
+
 export const playerProfile = query({
   args: { id: v.string(), ...seasonArgs },
   returns: v.union(t.playerProfile, v.null()),
   handler: async (ctx, args) => {
     footballId(args.id);
     if (args.season !== undefined) validateNflSeason(args.season);
-    // Profiles return season history and career totals, not just the selection.
-    const readers = snapshots(ctx, await activeSeasons(ctx));
+    // Profiles return season history and career totals, not just the selection,
+    // but only the seasons the player appears in need hydrating.
+    const listed = await indexedSeasons(ctx, "player", args.id, args.season);
+    const readers = snapshots(ctx, listed ?? (await activeSeasons(ctx)));
     async function history(id: string) {
       const rows = await readMany(readers, async (reader) => ({
         reader,
@@ -192,6 +234,8 @@ export const playerProfile = query({
     let id = args.id,
       rows = await history(id);
     if (!rows.length) {
+      // Aliases resolve across every season, as before.
+      if (listed) readers.splice(0, readers.length, ...snapshots(ctx, await activeSeasons(ctx)));
       const alias = await resolveId(readers, "player", id);
       if (!alias) return null;
       id = alias;
@@ -254,7 +298,12 @@ export const teamProfile = query({
   handler: async (ctx, args) => {
     const id = footballTeamId(args.id);
     if (args.season !== undefined) validateNflSeason(args.season);
-    const readers = snapshots(ctx, await activeSeasons(ctx));
+    // A historical source team exists in one season only; franchises are indexed.
+    const historical = /^historical-(\d{4})-/.exec(id);
+    const refs = historical
+      ? await activeSeason(ctx, Number(historical[1])).then((ref) => (ref ? [ref] : []))
+      : ((await indexedSeasons(ctx, "team", id, args.season)) ?? (await activeSeasons(ctx)));
+    const readers = snapshots(ctx, refs);
     const rows = await readMany(readers, async (reader) => ({
       reader,
       row: await reader.team(id),
@@ -442,11 +491,23 @@ export const gameProfile = query({
       if (page.kind !== "appearances") throw new Error("BROKEN_APPEARANCES");
       return page.items;
     });
+    // Appearances show only biography, which the two rosters already hold:
+    // a handful of roster pages instead of one detail lookup per player.
+    // Anyone not on either roster (a mid-season move) is looked up directly.
+    const rosters = new Map<string, Infer<typeof c.compactPlayer>>();
+    const rosterPages = await readMany(
+      teamRows.flatMap((team) => team?.roster ?? []),
+      (hash) => reader.hash(hash),
+    );
+    for (const page of rosterPages) {
+      if (page.kind !== "players") throw new Error("BROKEN_ROSTER");
+      for (const item of page.items) if (!rosters.has(item.id)) rosters.set(item.id, item);
+    }
     const playerStats = await readMany(stats, async (s) => {
-      const player = await reader.player(s.playerId);
-      if (!player) throw new Error("BROKEN_PLAYER_LINK");
+      const packed = rosters.get(s.playerId) ?? (await reader.player(s.playerId))?.player;
+      if (!packed) throw new Error("BROKEN_PLAYER_LINK");
       return {
-        player: c.appearancePlayer(c.unpackPlayer(player.player), s.team),
+        player: c.appearancePlayer(c.unpackPlayer(packed), s.team),
         metrics: c.expand(s.metrics),
       };
     });

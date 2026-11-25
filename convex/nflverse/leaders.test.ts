@@ -6,6 +6,7 @@ import { api, internal } from "../_generated/api";
 import { runRefresh } from "./refresh_runner";
 import { nflSeason, DEFAULT_PLAYERS } from "../../__tests__/fixtures/nfl-season";
 import { ranked } from "./leaders";
+import { answer } from "../questions";
 
 const modules = import.meta.glob([
   "/convex/**/*.ts",
@@ -133,5 +134,102 @@ describe("NFL leaders", () => {
       "sacks",
     ]);
     expect(snapshot.leaders[0].rows).toHaveLength(3);
+  });
+});
+
+describe("question fast path", () => {
+  const questions = [
+    "Who had the most passing yards in 2025?",
+    "Top 3 passing yards in 2025",
+    "Top 2 completion percentage 2025",
+    "most passing yards",
+    "most rushing yards in 2025",
+    "most rushing yards",
+    "Who had the most passing yards in 2024?",
+    "fewest passing yards in 2025",
+    "Test Quarterback passing yards 2025",
+  ];
+  const run = async (
+    t: Test,
+    question: string,
+    season: number | undefined,
+    precomputed: boolean,
+  ) => {
+    try {
+      return await t.run((ctx) => answer(ctx as never, question, season, { precomputed }));
+    } catch (error) {
+      return { error: (error as { code?: string }).code ?? String(error) };
+    }
+  };
+  test("precomputed leaderboards answer exactly like the full computation", async () => {
+    const t = makeTest();
+    await publish(t, 2024);
+    await publish(t, 2025);
+    for (const season of [2024, 2025])
+      await t.action(internal.nflverse.derived.buildSeason, { season });
+    for (const question of questions)
+      for (const season of [undefined, 2025]) {
+        const fast = await run(t, question, season, true);
+        const slow = await run(t, question, season, false);
+        expect(fast, `${question} @ ${season}`).toEqual(slow);
+      }
+    const leaderboard = await t.query(api.questions.ask, { question: questions[1] });
+    expect(leaderboard.rows.map((r) => r.name)).toEqual([
+      "Test Quarterback",
+      "Tied Passer",
+      "Volume Passer",
+    ]);
+    // The answer really comes from the stored rows (not a recomputation).
+    await t.run(async (ctx) => {
+      const doc = (await ctx.db.query("footballLeaders").collect()).find(
+        (d) => d.season === 2025 && d.seasonType === 2,
+      )!;
+      await ctx.db.patch(doc._id, {
+        metrics: doc.metrics.map((m) =>
+          m.key === "passingYards"
+            ? { ...m, rows: m.rows.map((r) => ({ ...r, name: `Stored ${r.name}` })) }
+            : m,
+        ),
+      });
+    });
+    const marked = await t.query(api.questions.ask, { question: questions[1] });
+    expect(marked.rows[0].name).toBe("Stored Test Quarterback");
+  });
+});
+
+describe("profiles and peers", () => {
+  test("precomputed peers equal the live distributions", async () => {
+    const t = makeTest();
+    await publish(t);
+    const live = await t.query(api.football.positionPeers, { season: 2025, group: "QB" });
+    expect(live!.players).toBe(4);
+    await t.action(internal.nflverse.derived.buildSeason, { season: 2025 });
+    const stored = await t.run((ctx) => ctx.db.query("footballPeers").collect());
+    expect(stored.map((p) => p.group).sort()).toEqual(
+      ["DB", "DL", "K", "LB", "P", "QB", "RB", "TE", "WR"].sort(),
+    );
+    expect(await t.query(api.football.positionPeers, { season: 2025, group: "QB" })).toEqual(live);
+    expect(await t.query(api.football.positionPeers, { season: 2025, group: "XX" })).toBeNull();
+  });
+
+  test("profiles read only indexed seasons and match the full hydration", async () => {
+    const t = makeTest();
+    await publish(t, 2024);
+    await publish(t, 2025, PLAYERS.slice(0, 2));
+    const before = {
+      player: await t.query(api.football.playerProfile, { id: "00-0000004" }),
+      recent: await t.query(api.football.playerProfile, { id: "00-0000001", season: 2024 }),
+      team: await t.query(api.football.teamProfile, { id: "12" }),
+    };
+    expect(before.player!.seasons).toEqual([2024]);
+    expect(before.recent!.seasons).toEqual([2025, 2024]);
+    for (const season of [2024, 2025])
+      await t.action(internal.search.sync.syncSeason, { league: "nfl", season });
+    expect(await t.query(api.football.playerProfile, { id: "00-0000004" })).toEqual(before.player);
+    expect(await t.query(api.football.playerProfile, { id: "00-0000001", season: 2024 })).toEqual(
+      before.recent,
+    );
+    expect(await t.query(api.football.teamProfile, { id: "12" })).toEqual(before.team);
+    expect(await t.query(api.football.playerProfile, { id: "00-0000099" })).toBeNull();
   });
 });

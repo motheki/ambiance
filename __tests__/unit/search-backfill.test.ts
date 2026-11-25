@@ -44,6 +44,7 @@ function harness(type = "dev", sync?: SearchOperatorSession["sync"]) {
       outcome: dryRun ? ("planned" as const) : ("built" as const),
       generation: "generation-id",
       leaders: 40,
+      peers: 9,
       ms: 900,
     })),
   };
@@ -195,6 +196,13 @@ test("the stats view builds NFL leaderboards per published season", async () => 
   expect(emitted[1]).toEqual({
     league: "nfl",
     season: 2026,
-    result: { season: 2026, outcome: "built", generation: "generation-id", leaders: 40, ms: 900 },
+    result: {
+      season: 2026,
+      outcome: "built",
+      generation: "generation-id",
+      leaders: 40,
+      peers: 9,
+      ms: 900,
+    },
   });
 });
