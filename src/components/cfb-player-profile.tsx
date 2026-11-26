@@ -12,7 +12,7 @@ import { height } from "@/components/nfl-ui";
 import { Panel } from "@/components/nfl/panel";
 import { SwitchPanel } from "@/components/nfl/switch-panel";
 import { MetricChart } from "@/components/nfl/metric-chart";
-import { PercentileMeters } from "@/components/nfl/percentile";
+import { PercentileTable } from "@/components/nfl/percentile";
 import { PercentileRadar } from "@/components/nfl/percentile-radar";
 import { GroupedStatTable, StatLineTables } from "@/components/nfl/stat-table";
 import { recordedColumns, type Lookup, type StatRef } from "@/components/nfl/stat-columns";
@@ -70,6 +70,7 @@ export function spiderAxes(spider: CfbPlayerProfile["player"]["spider"]): Spider
         label: meterLabel(definition.label),
         short: definition.short,
         display: formatCfbStat(axis.value, definition.format),
+        ...(axis.value !== null && definition.unit ? { unit: definition.unit } : {}),
         percentile: axis.percentile,
         note:
           axis.value === null
@@ -250,11 +251,11 @@ export function CfbPlayerProfile({
               />
             )}
             {showSpider && labels && (
-              <div className="flex min-w-0 flex-col gap-1">
+              <div className="flex min-w-0 flex-col gap-2">
                 <h3 className="text-xs font-medium text-muted-foreground">
                   Percentile vs {player.peers} {labels.plural}
                 </h3>
-                <PercentileMeters
+                <PercentileTable
                   axes={axes}
                   label={`Percentile rank among FBS ${labels.plural}, ${season}`}
                 />

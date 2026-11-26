@@ -1,19 +1,16 @@
 "use client";
 import { PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart } from "recharts";
 import { ChartContainer, ChartTooltip } from "@/components/ui/chart";
+import { ordinalSuffix } from "@/lib/format";
 
 export type SpiderPoint = {
   axis: string;
   label: string;
   display: string;
+  unit?: string;
   percentile: number;
 };
 
-function ordinal(value: number) {
-  const tens = value % 100;
-  const suffix = tens >= 11 && tens <= 13 ? "th" : (["th", "st", "nd", "rd"][value % 10] ?? "th");
-  return `${value}${suffix}`;
-}
 function SpiderTooltip({
   active,
   payload,
@@ -27,7 +24,9 @@ function SpiderTooltip({
     <div className="grid gap-1 rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl">
       <span className="font-medium">{point.label}</span>
       <span className="text-muted-foreground tabular-nums">
-        {point.display} · {ordinal(point.percentile)} percentile
+        {point.unit ? `${point.display} ${point.unit}` : point.display} ·{" "}
+        {Math.round(point.percentile)}
+        {ordinalSuffix(Math.round(point.percentile))} percentile
       </span>
     </div>
   );

@@ -323,13 +323,24 @@ test("player profile: key stats, percentiles, statistics switch and career", () 
   expect(screen.getByText(/Springfield, IL/)).toBeTruthy();
   expect(term("Pass yds")).toContain("400");
   expect(term("Cmp %")).toContain("60.0%");
-  // Percentile meters: value, rank, and the inversion note on hover.
+  // Percentile table: each column is named, values carry their unit, ranks
+  // read as ordinals, and the inversion note shows on hover.
   const meters = within(
-    screen.getByRole("list", { name: "Percentile rank among FBS quarterbacks, 2025" }),
+    screen.getByRole("table", { name: "Percentile rank among FBS quarterbacks, 2025" }),
   );
-  const yards = meters.getByTitle(/^Passing yds\/game/);
-  expect(yards.textContent).toContain("200.0");
-  expect(yards.textContent).toContain("46");
+  expect(meters.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
+    "Statistic",
+    "Value",
+    "Percentile",
+  ]);
+  const yards = within(meters.getByRole("row", { name: /^Passing yds\/game/ }));
+  expect(yards.getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
+    "200.0yds/g",
+    "46th",
+  ]);
+  // A percentage is its own unit: nothing is appended to it.
+  const completion = within(meters.getByRole("row", { name: /^Completion percentage/ }));
+  expect(completion.getAllByRole("cell")[0].textContent).toBe("60.0%");
   expect(meters.getByTitle(/Interception rate: Lower is better/)).toBeTruthy();
   // Season statistics name each category; unrecorded ones are absent, not zeros.
   expect(screen.getByRole("table", { name: "Passing, 2025 season" })).toBeTruthy();
@@ -349,12 +360,15 @@ test("unranked axes keep their value and say why; unknown axes are dashes", () =
   const sparse = spiderAxes(model.players.find((p) => p.playerId === "299")!.spider);
   const completion = sparse.find((axis) => axis.key === "cmpPct")!;
   expect(completion).toMatchObject({ display: "33.3%", percentile: null });
+  expect(completion.unit).toBeUndefined();
   expect(completion.note).toMatch(/Minimum 5 pass attempts/);
   expect(sparse.find((axis) => axis.key === "rushYdsG")).toMatchObject({
     display: "—",
     percentile: null,
     note: "Not recorded",
   });
+  // A dash has nothing to measure, so it takes no unit.
+  expect(sparse.find((axis) => axis.key === "rushYdsG")!.unit).toBeUndefined();
 });
 
 test("a lineman has no percentile profile or statistics, stated plainly", () => {
