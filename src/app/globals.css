@@ -86,7 +86,7 @@
   --sidebar-accent-foreground: #493b2b;
   --sidebar-border: #ddd0bd;
   --sidebar-ring: #8d643a;
-  /* Depth: cards sit flat or at level 1, sticky bars at 2, overlays at 3. */
+  /* Depth: controls sit flat or at level 1, cards and bars at 2, overlays at 3. */
   --shadow-color: 41 35 27;
   --elevation-1:
     0 1px 0 rgb(var(--shadow-color) / 0.04), 0 1px 3px -1px rgb(var(--shadow-color) / 0.12);
@@ -100,17 +100,23 @@
   --surface-glass: color-mix(in srgb, var(--card) 88%, transparent);
   --glass-blur: 18px;
   --section-bar-height: 2.75rem;
+  /* Space kept between the header and the section bar stuck under it. */
+  --section-bar-gap: 0.5rem;
   /* Dotted outlines: cards and bars draw --dotted-line, smaller elements
      inside them the quieter --dotted-edge. Both follow the theme's ink. */
   --dotted-line: color-mix(in srgb, var(--foreground) 45%, transparent);
   --dotted-edge: color-mix(in srgb, var(--foreground) 30%, transparent);
 }
 
+/* The card look: a dotted outline and the same soft drop the bars cast. */
 @utility dotted-card {
   border-width: 1px;
   --tw-border-style: dotted;
   border-style: dotted;
   border-color: var(--dotted-line);
+  box-shadow:
+    inset 0 1px 0 var(--edge-highlight),
+    var(--elevation-2);
 }
 @utility dotted-edge {
   --tw-border-style: dotted;
@@ -142,7 +148,9 @@
     color: var(--primary-foreground);
   }
   html {
-    scroll-padding-top: calc(var(--header-height) + var(--section-bar-height) + 1rem);
+    scroll-padding-top: calc(
+      var(--header-height) + var(--section-bar-gap) + var(--section-bar-height) + 1rem
+    );
     @apply font-sans;
   }
 }
@@ -297,6 +305,9 @@ body {
   z-index: 40;
   padding-top: env(safe-area-inset-top);
   border-bottom: 1px dotted var(--dotted-line);
+  /* The corners that face the page are rounded like its cards; the ones on
+     the screen edge stay square. */
+  border-radius: 0 0 var(--radius-xl) var(--radius-xl);
   view-transition-name: site-header;
   /* Flat at the top of the page, lifted once content scrolls under it. */
   box-shadow: inset 0 1px 0 var(--edge-highlight);
@@ -498,6 +509,7 @@ body {
 .site-footer {
   view-transition-name: site-footer;
   border-top: 1px dotted var(--dotted-line);
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   background: var(--background);
   /* Clear Safari's floating toolbar and the home indicator. */
   padding-top: 2rem;
@@ -505,7 +517,7 @@ body {
 }
 .section-bar {
   position: sticky;
-  top: var(--header-height);
+  top: calc(var(--header-height) + var(--section-bar-gap));
   z-index: 30;
   height: var(--section-bar-height);
   display: flex;
@@ -523,6 +535,9 @@ body {
   border-radius: var(--radius-lg);
   border: 1px dotted var(--dotted-line);
   background: var(--card);
+  box-shadow:
+    inset 0 1px 0 var(--edge-highlight),
+    var(--elevation-2);
 }
 /* A section-bar jump focuses its section so keyboard and screen reader users
    continue from there. The section is not a control, so it draws no ring.
