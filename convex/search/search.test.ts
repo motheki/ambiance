@@ -283,6 +283,64 @@ describe("NFL index", () => {
   });
 });
 
+describe("suggest", () => {
+  /** Writes an entry and its prefix keys directly, bypassing a published season. */
+  async function seed(t: Test, id: string, seasons: Contribution[]) {
+    const d = deriveEntry("nfl", "player", seasons);
+    await t.run(async (ctx) => {
+      const display = {
+        name: d.name,
+        aliases: d.aliases,
+        detail: d.detail,
+        image: d.image,
+        score: d.score,
+      };
+      const entry = await ctx.db.insert("searchEntries", {
+        league: "nfl",
+        kind: "player",
+        entityId: id,
+        ...display,
+        text: d.text,
+        first: d.first,
+        last: d.last,
+        seasons,
+        version: 1,
+      });
+      for (const key of d.keys)
+        await ctx.db.insert("searchKeys", {
+          league: "nfl",
+          key,
+          entry,
+          kind: "player",
+          entityId: id,
+          ...display,
+        });
+    });
+  }
+
+  test("an old player behind crowded prefixes is found by full name", async () => {
+    const t = makeTest();
+    // Prominent modern players fill both prefix scans ("te", "br").
+    for (let i = 0; i < 110; i++)
+      await seed(t, `00-te${i}`, [
+        season(2025, { name: `Ted${i} Brook${i}`, production: 5000, games: 200 }),
+      ]);
+    // Other entries sharing the surname compete for the full-text rows.
+    for (let i = 0; i < 20; i++)
+      await seed(t, `roster-b${i}`, [
+        season(1966, { name: `Charlie${i} Bradshaw`, production: 0 }),
+      ]);
+    // A pre-1999 roster observation: one season, one entity.
+    await seed(t, "roster-terry", [
+      season(1975, { name: "Terry Bradshaw", team: "Pittsburgh Steelers", production: 90 }),
+    ]);
+    for (const q of ["Terry Bradshaw", "terry brad", "terry bradshaw "]) {
+      const found = await suggest(t, q, "nfl");
+      expect(found[0], q).toMatchObject({ id: "roster-terry", name: "Terry Bradshaw" });
+    }
+  });
+});
+
 describe("college index", () => {
   test("publication schedules the sync; teams and players become suggestions", async () => {
     const t = makeTest();
