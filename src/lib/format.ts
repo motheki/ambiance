@@ -40,6 +40,13 @@ export function formatPercent(value: number | null | undefined): string {
 export function formatPercentile(value: number | null | undefined): string {
   return finite(value) ? integer.format(clean(Math.round(value), 0)) : MISSING;
 }
+/** "st", "nd", "rd" or "th" for a whole number: 1st, 22nd, 13th. */
+export function ordinalSuffix(value: number): string {
+  const whole = Math.abs(Math.trunc(value));
+  const tens = whole % 100;
+  if (tens >= 11 && tens <= 13) return "th";
+  return ["th", "st", "nd", "rd"][whole % 10] ?? "th";
+}
 export function formatYear(value: number | null | undefined): string {
   return finite(value) ? String(Math.trunc(value)) : MISSING;
 }

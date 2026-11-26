@@ -9,6 +9,7 @@ import {
   formatRecord,
   formatStat,
   MISSING,
+  ordinalSuffix,
   statKind,
 } from "../../src/lib/format";
 
@@ -28,6 +29,9 @@ describe("one number formatter", () => {
     expect(formatStat(101.44, "rating")).toBe("101.4");
     expect(formatPercentile(91.6)).toBe("92");
     expect(formatPercentile(0)).toBe("0");
+    expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 63, 99, 100, 111].map(ordinalSuffix).join(" ")).toBe(
+      "st nd rd th th th th st nd rd th th th",
+    );
     expect(formatStat(2024, "year")).toBe("2024");
   });
   test("missing is a dash, never zero", () => {

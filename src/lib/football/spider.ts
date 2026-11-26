@@ -33,6 +33,9 @@ type AxisDefinition = {
   key: string;
   label: string;
   short: string;
+  /** What the value counts, written after it: "yds", "yds/att". A percentage
+   * carries its own sign, so a rate formatted as one has none. */
+  unit?: string;
   /** Observed value; null when an input is unavailable. Never an inferred zero. */
   value: (get: Lookup) => number | null;
   /** Rate statistics rank only among players with a meaningful sample. */
@@ -40,10 +43,11 @@ type AxisDefinition = {
   lowerIsBetter?: boolean;
   format?: (value: number) => string;
 };
-const total = (key: string, label: string, short = label): AxisDefinition => ({
+const total = (key: string, label: string, unit: string, short = label): AxisDefinition => ({
   key,
   label,
   short,
+  unit,
   value: (get) => get(key),
 });
 const ratio = (numerator: number | null, denominator: number | null, scale = 1) =>
@@ -53,21 +57,22 @@ const ratio = (numerator: number | null, denominator: number | null, scale = 1) 
 const percent = (value: number) => `${value.toFixed(1)}%`;
 const decimal = (value: number) => value.toFixed(1);
 const defense: AxisDefinition[] = [
-  total("soloTackles", "Solo tackles", "Tackles"),
-  total("tacklesForLoss", "Tackles for loss", "TFL"),
-  total("sacks", "Sacks"),
-  total("QBHits", "QB hits"),
-  total("defensiveInterceptions", "Interceptions", "INT"),
-  total("passesDefended", "Passes defended", "PD"),
+  total("soloTackles", "Solo tackles", "tkl", "Tackles"),
+  total("tacklesForLoss", "Tackles for loss", "TFL", "TFL"),
+  total("sacks", "Sacks", "sacks"),
+  total("QBHits", "QB hits", "hits"),
+  total("defensiveInterceptions", "Interceptions", "INT", "INT"),
+  total("passesDefended", "Passes defended", "PD", "PD"),
 ];
 const receiving: AxisDefinition[] = [
-  total("receptions", "Receptions", "Rec"),
-  total("receivingYards", "Receiving yards", "Rec yds"),
-  total("receivingTouchdowns", "Receiving touchdowns", "Rec TD"),
+  total("receptions", "Receptions", "rec", "Rec"),
+  total("receivingYards", "Receiving yards", "yds", "Rec yds"),
+  total("receivingTouchdowns", "Receiving touchdowns", "TD", "Rec TD"),
   {
     key: "yardsPerReception",
     label: "Yards per reception",
     short: "Yds/rec",
+    unit: "yds/rec",
     value: (get) => ratio(get("receivingYards"), get("receptions")),
     sample: { key: "receptions", minimum: 10, unit: "receptions" },
     format: decimal,
@@ -80,12 +85,12 @@ const receiving: AxisDefinition[] = [
     sample: { key: "receivingTargets", minimum: 15, unit: "targets" },
     format: percent,
   },
-  total("receivingTargets", "Targets"),
+  total("receivingTargets", "Targets", "tgt"),
 ];
 export const SPIDER_AXES: Record<SpiderGroup, AxisDefinition[]> = {
   QB: [
-    total("passingYards", "Passing yards", "Pass yds"),
-    total("passingTouchdowns", "Passing touchdowns", "Pass TD"),
+    total("passingYards", "Passing yards", "yds", "Pass yds"),
+    total("passingTouchdowns", "Passing touchdowns", "TD", "Pass TD"),
     {
       key: "completionRate",
       label: "Completion rate",
@@ -98,6 +103,7 @@ export const SPIDER_AXES: Record<SpiderGroup, AxisDefinition[]> = {
       key: "yardsPerAttempt",
       label: "Yards per attempt",
       short: "Yds/att",
+      unit: "yds/att",
       value: (get) => ratio(get("passingYards"), get("passingAttempts")),
       sample: { key: "passingAttempts", minimum: 50, unit: "attempts" },
       format: decimal,
@@ -111,22 +117,23 @@ export const SPIDER_AXES: Record<SpiderGroup, AxisDefinition[]> = {
       lowerIsBetter: true,
       format: percent,
     },
-    total("rushingYards", "Rushing yards", "Rush yds"),
+    total("rushingYards", "Rushing yards", "yds", "Rush yds"),
   ],
   RB: [
-    total("rushingYards", "Rushing yards", "Rush yds"),
+    total("rushingYards", "Rushing yards", "yds", "Rush yds"),
     {
       key: "yardsPerCarry",
       label: "Yards per carry",
       short: "Yds/car",
+      unit: "yds/car",
       value: (get) => ratio(get("rushingYards"), get("rushingAttempts")),
       sample: { key: "rushingAttempts", minimum: 25, unit: "carries" },
       format: decimal,
     },
-    total("rushingTouchdowns", "Rushing touchdowns", "Rush TD"),
-    total("receptions", "Receptions", "Rec"),
-    total("receivingYards", "Receiving yards", "Rec yds"),
-    total("receivingTouchdowns", "Receiving touchdowns", "Rec TD"),
+    total("rushingTouchdowns", "Rushing touchdowns", "TD", "Rush TD"),
+    total("receptions", "Receptions", "rec", "Rec"),
+    total("receivingYards", "Receiving yards", "yds", "Rec yds"),
+    total("receivingTouchdowns", "Receiving touchdowns", "TD", "Rec TD"),
   ],
   WR: receiving,
   TE: receiving,
@@ -134,8 +141,8 @@ export const SPIDER_AXES: Record<SpiderGroup, AxisDefinition[]> = {
   LB: defense,
   DB: defense,
   K: [
-    total("fieldGoalsMade", "Field goals made", "FG made"),
-    total("fieldGoalAttempts", "Field goal attempts", "FG att"),
+    total("fieldGoalsMade", "Field goals made", "FG", "FG made"),
+    total("fieldGoalAttempts", "Field goal attempts", "att", "FG att"),
     {
       key: "fieldGoalRate",
       label: "Field goal rate",
@@ -144,7 +151,7 @@ export const SPIDER_AXES: Record<SpiderGroup, AxisDefinition[]> = {
       sample: { key: "fieldGoalAttempts", minimum: 5, unit: "attempts" },
       format: percent,
     },
-    total("extraPointsMade", "Extra points made", "XP made"),
+    total("extraPointsMade", "Extra points made", "XP", "XP made"),
     {
       key: "extraPointRate",
       label: "Extra point rate",
@@ -155,17 +162,18 @@ export const SPIDER_AXES: Record<SpiderGroup, AxisDefinition[]> = {
     },
   ],
   P: [
-    total("punts", "Punts"),
-    total("puntYards", "Punt yards", "Punt yds"),
+    total("punts", "Punts", "punts"),
+    total("puntYards", "Punt yards", "yds", "Punt yds"),
     {
       key: "yardsPerPunt",
       label: "Yards per punt",
       short: "Yds/punt",
+      unit: "yds/punt",
       value: (get) => ratio(get("puntYards"), get("punts")),
       sample: { key: "punts", minimum: 10, unit: "punts" },
       format: decimal,
     },
-    total("puntsInside20", "Punts inside the 20", "Inside 20"),
+    total("puntsInside20", "Punts inside the 20", "punts", "Inside 20"),
     {
       key: "inside20Rate",
       label: "Inside-20 rate",
@@ -247,6 +255,8 @@ export type SpiderAxis = {
   label: string;
   short?: string;
   display: string;
+  /** Written after `display` when there is a value to label. */
+  unit?: string;
   /** 0–100 among qualified peers, higher is better. Null: unavailable or unqualified. */
   percentile: number | null;
   note?: string;
@@ -264,6 +274,7 @@ export function spiderAxes(metrics: readonly FootballMetric[], peers: SpiderPeer
       label: axis.label,
       short: axis.short,
       display,
+      ...(value !== null && axis.unit ? { unit: axis.unit } : {}),
     };
     if (value === null) return { ...base, percentile: null, note: "Not recorded" };
     if (!qualified)

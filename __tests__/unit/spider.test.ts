@@ -94,6 +94,12 @@ describe("spider axes", () => {
     expect(byKey.passingYards.percentile).toBe(92);
     expect(byKey.passingYards.display).toBe("4,000");
     expect(byKey.completionRate.display).toBe("68.0%");
+    // Counts and per-play rates name their unit; a percentage already has one.
+    expect(byKey.passingYards.unit).toBe("yds");
+    expect(byKey.passingTouchdowns.unit).toBe("TD");
+    expect(byKey.yardsPerAttempt.unit).toBe("yds/att");
+    expect(byKey.completionRate.unit).toBeUndefined();
+    expect(byKey.interceptionRate.unit).toBeUndefined();
     // 2.0% is the best (lowest) interception rate of the five qualified passers.
     expect(byKey.interceptionRate.display).toBe("2.0%");
     expect(byKey.interceptionRate.percentile).toBe(70);
@@ -115,6 +121,7 @@ describe("spider axes", () => {
       percentile: null,
       note: "Not recorded",
     });
+    expect(yards.unit).toBeUndefined();
     expect(axes.find((axis) => axis.key === "yardsPerAttempt")!.percentile).toBeNull();
   });
   test("a distribution with too few peers is not ranked", () => {
