@@ -2,8 +2,8 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * A titled block of a page. `id` makes it a section-bar target; the scroll
- * margin keeps its heading clear of the sticky header and section bar.
+ * A titled block of a page. `id` makes it a section-bar target; the root's
+ * scroll padding keeps its heading clear of the sticky header and section bar.
  */
 export function Section({
   id,
