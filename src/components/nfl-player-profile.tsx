@@ -21,7 +21,7 @@ import { SwitchPanel } from "@/components/nfl/switch-panel";
 import { BoxScoreNotice, SeasonFallbackNotice } from "@/components/nfl/notice";
 import { MetricList, metricText } from "@/components/nfl/metric-list";
 import { MetricChart } from "@/components/nfl/metric-chart";
-import { PercentileMeters } from "@/components/nfl/percentile";
+import { PercentileTable } from "@/components/nfl/percentile";
 import { PercentileRadar } from "@/components/nfl/percentile-radar";
 import { GroupedStatTable, StatLineTables } from "@/components/nfl/stat-table";
 import { TeamMark } from "@/components/nfl/team-mark";
@@ -262,11 +262,11 @@ export function NflPlayerProfile({
             }
           />
           {showSpider && peers && (
-            <div className="flex min-w-0 flex-col gap-1">
+            <div className="flex min-w-0 flex-col gap-2">
               <h3 className="text-xs font-medium text-muted-foreground">
                 Percentile vs {peers.players} {peerLabel}
               </h3>
-              <PercentileMeters
+              <PercentileTable
                 axes={spider}
                 label={`Percentile among NFL ${peerLabel}, ${p.season}`}
               />
