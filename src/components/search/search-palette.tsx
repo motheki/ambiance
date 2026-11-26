@@ -57,6 +57,10 @@ function leagueInView(): SuggestLeague {
 export function SearchPalette() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  // Closing to open a result leaves focus to the next page. Handing it back
+  // to the trigger after typing makes WebKit draw the trigger's focus ring on
+  // the page the reader lands on.
+  const [leaving, setLeaving] = useState(false);
   const [scope, setScope] = useState<SuggestLeague>("all");
   const [query, setQuery] = useState("");
   const highlighted = useRef<string | null>(null);
@@ -76,6 +80,7 @@ export function SearchPalette() {
       if (editable(event.target)) return;
       event.preventDefault();
       setScope(leagueInView());
+      setLeaving(false);
       setOpen(true);
     };
     document.addEventListener("keydown", onKey);
@@ -88,6 +93,7 @@ export function SearchPalette() {
   }, [scope, query, search]);
 
   function close() {
+    setLeaving(true);
     setOpen(false);
   }
   function runSearch() {
@@ -103,7 +109,10 @@ export function SearchPalette() {
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        if (next) setScope(leagueInView());
+        if (next) {
+          setLeaving(false);
+          setScope(leagueInView());
+        }
       }}
     >
       <DialogTrigger
@@ -116,7 +125,11 @@ export function SearchPalette() {
         <DialogShortcut className="search-trigger-kbd" />
       </DialogTrigger>
       <DialogBackdrop className="palette-backdrop" />
-      <DialogContent className="palette surface-glass" initialFocus="[data-slot=command-input]">
+      <DialogContent
+        className="palette surface-glass"
+        initialFocus="[data-slot=command-input]"
+        finalFocus={leaving ? "none" : "trigger"}
+      >
         <DialogTitle className="sr-only">Search</DialogTitle>
         <Command
           filter={false}
