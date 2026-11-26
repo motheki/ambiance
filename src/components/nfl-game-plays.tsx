@@ -145,7 +145,7 @@ export function NflGamePlays({ id, completed, ...initial }: Props) {
               aria-label={periodLabel(period)}
               className="flex flex-col"
             >
-              <h3 className="sticky top-[calc(var(--header-height)+var(--section-bar-height))] z-[1] border-b border-border bg-card py-1.5 text-xs font-semibold text-muted-foreground">
+              <h3 className="sticky top-[calc(var(--header-height)+var(--section-bar-gap)+var(--section-bar-height))] z-[1] border-b border-border bg-card py-1.5 text-xs font-semibold text-muted-foreground">
                 {periodLabel(period)}
               </h3>
               <ol className="flex flex-col">
