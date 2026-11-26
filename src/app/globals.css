@@ -635,6 +635,9 @@ body {
   z-index: 60;
   background: rgb(var(--shadow-color) / 0.28);
   transition: opacity 150ms;
+  /* Touch screens open the palette without a scroll lock: a drag here or on
+     the panel must not scroll the page. The list still scrolls itself. */
+  touch-action: none;
 }
 .palette-backdrop:is([data-starting-style], [data-ending-style]) {
   opacity: 0;
@@ -659,6 +662,7 @@ body {
   transition:
     opacity 140ms,
     translate 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  touch-action: none;
 }
 @media (min-width: 40rem) {
   .palette {

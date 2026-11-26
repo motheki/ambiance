@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { CornerDownLeft, Search } from "lucide-react";
 import { useAsyncOptions } from "@ui-sdk/react/async-options";
 import {
@@ -54,6 +54,17 @@ function leagueInView(): SuggestLeague {
   return activeLeague(window.location.pathname)?.id ?? "all";
 }
 
+// iOS Safari draws its toolbars opaque while the page can't scroll, so a
+// scroll lock flashes them on every open and close. Touch screens leave the
+// page scrollable and the backdrop and panel refuse to pan it (globals.css).
+const TOUCH_ONLY = "(hover: none) and (pointer: coarse)";
+function subscribeTouchOnly(onChange: () => void) {
+  const query = window.matchMedia?.(TOUCH_ONLY);
+  query?.addEventListener("change", onChange);
+  return () => query?.removeEventListener("change", onChange);
+}
+const touchOnly = () => window.matchMedia?.(TOUCH_ONLY).matches ?? false;
+
 export function SearchPalette() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -63,6 +74,7 @@ export function SearchPalette() {
   const [leaving, setLeaving] = useState(false);
   const [scope, setScope] = useState<SuggestLeague>("all");
   const [query, setQuery] = useState("");
+  const lockFree = useSyncExternalStore(subscribeTouchOnly, touchOnly, () => false);
   const highlighted = useRef<string | null>(null);
   const scopeRef = useRef(scope);
   useEffect(() => {
@@ -107,6 +119,7 @@ export function SearchPalette() {
   return (
     <Dialog
       open={open}
+      modal={lockFree ? "trap-focus" : true}
       onOpenChange={(next) => {
         setOpen(next);
         if (next) {
