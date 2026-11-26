@@ -415,6 +415,14 @@ body {
 .search-trigger:hover {
   background: var(--accent);
 }
+/* Inside the header row, a focus ring drawn outside a control is clipped by
+   the top of the viewport and crosses the header's bottom border. */
+.brand-link:focus-visible,
+.league-link:focus-visible,
+.section-tab:focus-visible,
+.search-trigger:focus-visible {
+  outline-offset: -2px;
+}
 .search-trigger-label,
 .search-trigger-kbd {
   display: none;
@@ -516,9 +524,12 @@ body {
   border: 1px dotted var(--dotted-line);
   background: var(--card);
 }
-.page-section,
-[id] {
-  scroll-margin-top: calc(var(--header-height) + var(--section-bar-height) + 1rem);
+/* A section-bar jump focuses its section so keyboard and screen reader users
+   continue from there. The section is not a control, so it draws no ring.
+   The root's scroll-padding-top alone keeps jump targets clear of the header
+   and bar; a scroll-margin on the target as well would add the offset twice. */
+.section-target:focus {
+  outline: none;
 }
 .no-scrollbar {
   scrollbar-width: none;
