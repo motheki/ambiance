@@ -10,7 +10,8 @@ const SpiderChart = dynamic(() => import("@/components/stat-spider-chart"), {
   loading: () => <Skeleton className="size-full rounded-full" aria-label="Loading chart" />,
 });
 
-/** The radar plots ranked axes only; it needs three to draw a shape. */
+/** The radar plots ranked axes only; it needs three to draw a shape. Every
+ * spoke is a percentile, whatever unit the statistic itself is counted in. */
 export function PercentileRadar({ axes, label }: { axes: SpiderAxis[]; label: string }) {
   const points = axes
     .filter((axis) => axis.percentile !== null && Number.isFinite(axis.percentile))
@@ -18,12 +19,18 @@ export function PercentileRadar({ axes, label }: { axes: SpiderAxis[]; label: st
       axis: axis.short ?? axis.label,
       label: axis.label,
       display: axis.display,
+      unit: axis.unit,
       percentile: Math.max(0, Math.min(100, axis.percentile!)),
     }));
   if (points.length < 3) return null;
   return (
-    <ChartViewport size="md" className="mx-auto max-w-80">
-      <SpiderChart points={points} label={label} />
-    </ChartViewport>
+    <figure className="mx-auto flex w-full max-w-80 flex-col gap-2">
+      <ChartViewport size="md">
+        <SpiderChart points={points} label={label} />
+      </ChartViewport>
+      <figcaption className="text-center text-xs text-muted-foreground">
+        Each spoke is a percentile: 0 at the center, 100 at the edge
+      </figcaption>
+    </figure>
   );
 }
