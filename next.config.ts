@@ -28,46 +28,9 @@ const nextConfig: NextConfig = {
       { source: "/college/search", destination: "/college/players", permanent: true },
     ];
   },
-  images: {
-    // Only thumbnails (40px) and profile portraits (96–128px), up to 2x.
-    deviceSizes: [256],
-    imageSizes: [40, 80, 96, 128, 192],
-    qualities: [75],
-    formats: ["image/webp"],
-    remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "static.www.nfl.com",
-        pathname: "/image/private/**",
-      },
-      {
-        protocol: "https",
-        hostname: "static.www.nfl.com",
-        pathname: "/image/upload/**",
-      },
-      {
-        protocol: "https",
-        hostname: "a.espncdn.com",
-        pathname: "/i/teamlogos/nfl/**",
-      },
-      {
-        protocol: "https",
-        hostname: "a.espncdn.com",
-        pathname: "/i/headshots/nfl/**",
-      },
-      {
-        protocol: "https",
-        hostname: "a.espncdn.com",
-        pathname: "/i/teamlogos/ncaa/**",
-      },
-      {
-        protocol: "https",
-        hostname: "a.espncdn.com",
-        pathname: "/i/headshots/college-football/**",
-      },
-    ],
-    minimumCacheTTL: 86400,
-  },
+  // Headshots and logos are resized by their publishers' CDNs (see
+  // src/components/data/image-url.ts), so nothing depends on the metered optimizer.
+  images: { unoptimized: true },
 };
 
 export default nextConfig;

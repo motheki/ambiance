@@ -1,9 +1,13 @@
 "use client";
 
-import { getImageProps } from "next/image";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
-import { imageKind, safeImageUrl, type EntityImageKind } from "@/components/data/image-url";
+import {
+  imageKind,
+  imageSources,
+  safeImageUrl,
+  type EntityImageKind,
+} from "@/components/data/image-url";
 
 /** One size scale for every avatar and logo on the site. */
 export const ENTITY_IMAGE_SIZES = { xs: 20, sm: 28, md: 40, lg: 64, xl: 96 } as const;
@@ -49,34 +53,30 @@ export function EntityImage({
     if (!element.complete) setState("loading");
     else if (element.naturalWidth === 0) setState("error");
   };
-  const props = url
-    ? getImageProps({
-        src: url,
-        alt: "",
-        width: px,
-        height: px,
-        sizes: `${px}px`,
-        quality: 75,
-        loading: priority ? "eager" : "lazy",
-      }).props
-    : undefined;
+  // Resized by the publisher's CDN; a source outside the known paths draws nothing.
+  const sources = imageSources(url, px);
   return (
     <span
       data-slot="entity-image"
       data-kind={resolved}
       data-size={size}
-      data-state={props ? state : "empty"}
+      data-state={sources ? state : "empty"}
       role={decorative ? undefined : "img"}
       aria-label={decorative ? undefined : name}
       aria-hidden={decorative || undefined}
       style={{ width: px, height: px }}
       className={cn("entity-image", className)}
     >
-      {props && state !== "error" && (
-        // getImageProps supplies the optimized srcSet; next/image cannot take a ref-driven fade.
+      {sources && state !== "error" && (
+        // A plain img: the sources are already sized, and next/image cannot take a ref-driven fade.
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          {...props}
+          src={sources.src}
+          srcSet={sources.srcSet}
+          width={px}
+          height={px}
+          loading={priority ? "eager" : "lazy"}
+          decoding="async"
           ref={image}
           alt=""
           onLoad={() => setState("idle")}
