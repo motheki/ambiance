@@ -1,66 +1,44 @@
 import { describe, expect, test } from "bun:test";
-import { hasRemoteMatch } from "next/dist/shared/lib/match-remote-pattern";
 import nextConfig from "../../next.config";
-import { getImgProps } from "next/dist/shared/lib/get-img-props";
-import { imageConfigDefault, prepareImageConfig } from "next/dist/shared/lib/image-config";
+import { allowedImage } from "../../convex/search/model";
 import { EntityAvatar } from "../../src/components/nfl-shared";
 import { ENTITY_IMAGE_SIZES } from "../../src/components/data/entity-image";
+import { imageSources, resizedImageUrl } from "../../src/components/data/image-url";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-const allowed = (src: string) =>
-  hasRemoteMatch([], nextConfig.images?.remotePatterns ?? [], new URL(src));
-
-describe("NFL image optimization", () => {
+describe("entity images", () => {
   test.each([
     // Both URL forms occur in the imported NFL player headshots.
-    "https://static.www.nfl.com/image/upload/f_auto,q_auto/league/qfhvjyssf0lwsh0kienp",
-    "https://static.www.nfl.com/image/private/f_auto,q_auto/league/pjux0et0ewdenby6vwgu",
-    "https://a.espncdn.com/i/headshots/nfl/players/full/4047646.png",
-    "https://a.espncdn.com/i/teamlogos/nfl/500/tb.png",
+    [
+      "https://static.www.nfl.com/image/upload/f_auto,q_auto/league/qfhvjyssf0lwsh0kienp",
+      "https://static.www.nfl.com/image/upload/w_192/f_auto,q_auto/league/qfhvjyssf0lwsh0kienp",
+    ],
+    [
+      "https://static.www.nfl.com/image/private/f_auto,q_auto/league/pjux0et0ewdenby6vwgu",
+      "https://static.www.nfl.com/image/private/w_192/f_auto,q_auto/league/pjux0et0ewdenby6vwgu",
+    ],
+    [
+      "https://a.espncdn.com/i/headshots/nfl/players/full/4047646.png",
+      "https://a.espncdn.com/combiner/i?img=%2Fi%2Fheadshots%2Fnfl%2Fplayers%2Ffull%2F4047646.png&w=192",
+    ],
+    [
+      "https://a.espncdn.com/i/teamlogos/nfl/500/tb.png",
+      "https://a.espncdn.com/combiner/i?img=%2Fi%2Fteamlogos%2Fnfl%2F500%2Ftb.png&w=192",
+    ],
     // College football logos and headshots as imported from sportsdataverse.
-    "https://a.espncdn.com/i/teamlogos/ncaa/500/84.png",
-    "https://a.espncdn.com/i/headshots/college-football/players/full/4837248.png",
-  ])("allows the imported image URL %s", (src) => {
-    expect(allowed(src)).toBe(true);
-  });
-
-  test("restricts optimization variants to fixed thumbnails and keeps the 24h TTL", () => {
-    expect(nextConfig.images?.deviceSizes).toEqual([256]);
-    expect(nextConfig.images?.imageSizes).toEqual([40, 80, 96, 128, 192]);
-    expect(nextConfig.images?.qualities).toEqual([75]);
-    expect(nextConfig.images?.formats).toEqual(["image/webp"]);
-    expect(nextConfig.images?.minimumCacheTTL).toBe(86400);
-  });
-
-  test("fixed-size images bound widths and defer thumbnails while loading profile portraits eagerly", () => {
-    const src = "https://a.espncdn.com/i/teamlogos/nfl/500/tb.png";
-    const { props } = getImgProps(
-      { src, alt: "Test", width: 40, height: 40, sizes: "40px", quality: 75 },
-      {
-        defaultLoader: ({ src, width, quality }) => `${src}?w=${width}&q=${quality}`,
-        imgConf: prepareImageConfig(undefined, {
-          ...imageConfigDefault,
-          ...nextConfig.images,
-        }),
-      },
-    );
-    expect(props.srcSet?.split(", ")).toHaveLength(6);
-    for (const width of [40, 80, 96, 128, 192, 256])
-      expect(props.srcSet).toContain(`w=${width}&q=75`);
-    for (const large of [false, true]) {
-      const html = renderToStaticMarkup(h(EntityAvatar, { src, name: "Test", large }));
-      expect(html).toContain(`loading="${large ? "eager" : "lazy"}"`);
-      expect(html).toContain(`sizes="${large ? 96 : 40}px"`);
-      expect(html).toContain(`width="${large ? 96 : 40}"`);
-    }
-    // Every size of the scale fits the configured variants at 2x.
-    for (const px of Object.values(ENTITY_IMAGE_SIZES))
-      expect(
-        [...(nextConfig.images?.imageSizes ?? []), ...(nextConfig.images?.deviceSizes ?? [])].some(
-          (width) => width >= px * 2,
-        ),
-      ).toBe(true);
+    [
+      "https://a.espncdn.com/i/teamlogos/ncaa/500/84.png",
+      "https://a.espncdn.com/combiner/i?img=%2Fi%2Fteamlogos%2Fncaa%2F500%2F84.png&w=192",
+    ],
+    [
+      "https://a.espncdn.com/i/headshots/college-football/players/full/4837248.png",
+      "https://a.espncdn.com/combiner/i?img=%2Fi%2Fheadshots%2Fcollege-football%2Fplayers%2Ffull%2F4837248.png&w=192",
+    ],
+  ])("resizes the imported image URL %s on its publisher's CDN", (src, resized) => {
+    expect(resizedImageUrl(src, 192)).toBe(resized);
+    // Search stores exactly the images the site can render.
+    expect(allowedImage(src)).toBe(src);
   });
 
   test.each([
@@ -69,8 +47,44 @@ describe("NFL image optimization", () => {
     "https://example.com/image/upload/league/photo",
     "https://a.espncdn.com/i/unrelated/photo.png",
     "https://a.espncdn.com/guid/9840c56b-7307-362b-9947-6ce6f5161ebd/logos/default.png",
+    "https://a.espncdn.com:8443/i/teamlogos/nfl/500/tb.png",
+    "https://user@a.espncdn.com/i/teamlogos/nfl/500/tb.png",
     "https://cdn.collegefootballdata.com/logos/500/130.png",
-  ])("rejects images outside the supported sources: %s", (src) => {
-    expect(allowed(src)).toBe(false);
+  ])("renders nothing for an image outside the supported sources: %s", (src) => {
+    expect(resizedImageUrl(src, 96)).toBeUndefined();
+    expect(imageSources(src, 96)).toBeUndefined();
+    expect(allowedImage(src)).toBeNull();
+    expect(renderToStaticMarkup(h(EntityAvatar, { src, name: "Test" }))).not.toContain("<img");
+  });
+
+  test("no image depends on the metered optimizer", () => {
+    // Past its quota the optimizer answers 402 for every image it has not cached.
+    expect(nextConfig.images).toEqual({ unoptimized: true });
+    for (const src of [
+      "https://a.espncdn.com/i/headshots/college-football/players/full/5122157.png",
+      "https://static.www.nfl.com/image/upload/f_auto,q_auto/league/qfhvjyssf0lwsh0kienp",
+    ]) {
+      const html = renderToStaticMarkup(h(EntityAvatar, { src, name: "Test", large: true }));
+      expect(html).toContain("<img");
+      expect(html).not.toContain("/_next/image");
+    }
+  });
+
+  test("offers each box at 1x, 2x and 3x, deferring thumbnails and loading portraits eagerly", () => {
+    const src = "https://a.espncdn.com/i/teamlogos/nfl/500/tb.png";
+    const img = "https://a.espncdn.com/combiner/i?img=%2Fi%2Fteamlogos%2Fnfl%2F500%2Ftb.png";
+    for (const px of Object.values(ENTITY_IMAGE_SIZES))
+      expect(imageSources(src, px)).toEqual({
+        src: `${img}&w=${px}`,
+        srcSet: `${img}&w=${px} 1x, ${img}&w=${px * 2} 2x, ${img}&w=${px * 3} 3x`,
+      });
+    for (const large of [false, true]) {
+      const px = large ? 96 : 40;
+      const html = renderToStaticMarkup(h(EntityAvatar, { src, name: "Test", large }));
+      expect(html).toContain(`loading="${large ? "eager" : "lazy"}"`);
+      expect(html).toContain(`width="${px}"`);
+      expect(html).toContain(`height="${px}"`);
+      expect(html).toContain(`${img}&amp;w=${px * 3} 3x`);
+    }
   });
 });
