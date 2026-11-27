@@ -19,7 +19,7 @@ export type Suggestion = {
   name: string;
   /** e.g. "QB · Buffalo Bills · 2018–2026" or "Big Ten · FBS". */
   detail: string;
-  /** Headshot or logo on an allowed next/image host. */
+  /** Headshot or logo on an allowed image host. */
   image: string | null;
   /** Profile path without a season parameter. */
   href: string;
