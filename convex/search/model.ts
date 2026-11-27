@@ -70,7 +70,7 @@ const IMAGE_PATHS: Record<string, string[]> = {
     "/i/headshots/college-football/",
   ],
 };
-/** Only images the site's next/image configuration can optimize. */
+/** Only images the site renders: the same paths as `src/components/data/image-url.ts`. */
 export function allowedImage(raw: string | null | undefined): string | null {
   if (!raw) return null;
   try {
