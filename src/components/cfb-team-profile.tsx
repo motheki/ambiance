@@ -456,67 +456,76 @@ export function CfbTeamProfile({
             <CfbEmpty>No games scheduled</CfbEmpty>
           )}
         </Panel>
-        <SwitchPanel
-          id="statistics"
-          title="Team statistics"
-          meta={team.totals ? `${team.totals.games} of ${team.games} games` : undefined}
-          label="Statistics scale"
-          keepMounted
-          info="From team box scores, which some games lack; per-game values divide by the games that have one."
-          infoLabel="About team statistics"
-          views={
-            totals && team.totals
-              ? [
-                  {
-                    id: "total",
-                    label: "Total",
-                    content: (
-                      <StatLineTables
-                        categories={TEAM_CATEGORIES}
-                        label={`${season} totals`}
-                        lines={[{ key: "total", label: String(season), get: totals }]}
-                      />
-                    ),
-                  },
-                  {
-                    id: "game",
-                    label: "Per game",
-                    content: (
-                      <StatLineTables
-                        categories={TEAM_CATEGORIES}
-                        label={`${season} per game`}
-                        lines={[
-                          { key: "game", label: "Per game", get: totals, games: team.totals.games },
-                        ]}
-                      />
-                    ),
-                  },
-                ]
-              : [
-                  {
-                    id: "none",
-                    label: "Total",
-                    content: <CfbEmpty>No team box scores recorded</CfbEmpty>,
-                  },
-                ]
-          }
-        />
+        {/* Statistics and leaders share the column beside the schedule, so
+            neither leaves a tall gap next to it. */}
+        <div className="flex min-w-0 flex-col gap-4">
+          <SwitchPanel
+            id="statistics"
+            title="Team statistics"
+            meta={team.totals ? `${team.totals.games} of ${team.games} games` : undefined}
+            label="Statistics scale"
+            keepMounted
+            info="From team box scores, which some games lack; per-game values divide by the games that have one."
+            infoLabel="About team statistics"
+            views={
+              totals && team.totals
+                ? [
+                    {
+                      id: "total",
+                      label: "Total",
+                      content: (
+                        <StatLineTables
+                          categories={TEAM_CATEGORIES}
+                          label={`${season} totals`}
+                          lines={[{ key: "total", label: String(season), get: totals }]}
+                        />
+                      ),
+                    },
+                    {
+                      id: "game",
+                      label: "Per game",
+                      content: (
+                        <StatLineTables
+                          categories={TEAM_CATEGORIES}
+                          label={`${season} per game`}
+                          lines={[
+                            {
+                              key: "game",
+                              label: "Per game",
+                              get: totals,
+                              games: team.totals.games,
+                            },
+                          ]}
+                        />
+                      ),
+                    },
+                  ]
+                : [
+                    {
+                      id: "none",
+                      label: "Total",
+                      content: <CfbEmpty>No team box scores recorded</CfbEmpty>,
+                    },
+                  ]
+            }
+          />
+          {team.leaders.length > 0 && (
+            <Panel id="leaders" title="Team leaders" meta={String(season)}>
+              <div className={BOARD_GRID}>
+                {team.leaders.map((category) => (
+                  <CfbLeaderBoard
+                    key={category.key}
+                    category={category}
+                    season={season}
+                    showTeam={false}
+                    headshots={headshots}
+                  />
+                ))}
+              </div>
+            </Panel>
+          )}
+        </div>
       </div>
-      {team.leaders.length > 0 && (
-        <Panel id="leaders" title="Team leaders" meta={String(season)}>
-          <div className={BOARD_GRID}>
-            {team.leaders.map((category) => (
-              <CfbLeaderBoard
-                key={category.key}
-                category={category}
-                season={season}
-                showTeam={false}
-                headshots={headshots}
-              />
-            ))}
-          </div>
-        </Panel>
-      )}
       <Panel
         id="roster"
         title="Roster"

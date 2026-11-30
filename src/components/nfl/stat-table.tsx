@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import {
   Table,
   TableBody,
@@ -42,8 +42,10 @@ export type StatLine = {
 };
 
 /**
- * One compact table per category (Passing, Rushing…): the category names the
- * first column, the statistics are the columns and each line is a row.
+ * One table per category (Passing, Rushing…): the category names the first
+ * column, the statistics are the columns and each line is a row. Compact on
+ * small screens; from lg the tables fill their panel, and shorter categories
+ * are padded with empty columns so every table shares one column grid.
  */
 export function StatLineTables({
   categories,
@@ -55,13 +57,19 @@ export function StatLineTables({
   /** Accessible table name prefix, e.g. "2026 regular season". */
   label: string;
 }) {
+  const width = Math.max(0, ...categories.map((category) => category.columns.length));
+  const spacers = (category: StatCategory) =>
+    Array.from({ length: width - category.columns.length }, (_, index) => (
+      <td key={`spacer-${index}`} aria-hidden="true" className="hidden p-0 lg:table-cell" />
+    ));
   return (
     <div className="flex flex-col gap-1">
       {categories.map((category) => (
         <Table
           key={category.id}
           aria-label={`${category.label}, ${label}`}
-          className="w-auto min-w-full sm:min-w-0"
+          className="w-auto min-w-full sm:min-w-0 lg:w-full lg:min-w-(--stat-table-min) lg:table-fixed"
+          style={{ "--stat-table-min": `${7 + width * 4}rem` } as CSSProperties}
         >
           <TableHeader>
             <TableRow className="hover:bg-transparent">
@@ -69,10 +77,16 @@ export function StatLineTables({
                 {category.label}
               </TableHead>
               {category.columns.map((column) => (
-                <TableHead key={column.id} scope="col" numeric className="w-16 min-w-14">
+                <TableHead
+                  key={column.id}
+                  scope="col"
+                  numeric
+                  className="w-16 min-w-14 lg:w-auto lg:min-w-0"
+                >
                   <StatAbbr column={column} />
                 </TableHead>
               ))}
+              {spacers(category)}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -86,6 +100,7 @@ export function StatLineTables({
                     {statCell(column, line.get, line.games)}
                   </TableCell>
                 ))}
+                {spacers(category)}
               </TableRow>
             ))}
           </TableBody>
@@ -115,9 +130,12 @@ export function GroupedStatTable<Row extends { key: string; get: Lookup }>({
   footer,
   rowClassName,
   className,
+  containerClassName,
   groupHeader = true,
 }: {
   className?: string;
+  /** Classes for the scrolling wrapper, e.g. to keep the table whole in a column flow. */
+  containerClassName?: string;
   /** Off when the table holds one category that its first header already names. */
   groupHeader?: boolean;
   label: string;
@@ -161,7 +179,7 @@ export function GroupedStatTable<Row extends { key: string; get: Lookup }>({
       ),
     );
   return (
-    <Table aria-label={label} className={className}>
+    <Table aria-label={label} className={className} containerClassName={containerClassName}>
       <TableHeader>
         {grouped && (
           <TableRow className="border-0 hover:bg-transparent">
