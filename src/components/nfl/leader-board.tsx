@@ -54,4 +54,8 @@ export function LeaderBoardCard({
   );
 }
 
-export const BOARD_GRID = "grid grid-cols-[repeat(auto-fill,minmax(min(16rem,100%),1fr))] gap-3";
+/**
+ * Boards share the row: auto-fit collapses unused tracks, so a tab with three
+ * boards spreads them across the page instead of leaving empty columns.
+ */
+export const BOARD_GRID = "grid grid-cols-[repeat(auto-fit,minmax(min(16rem,100%),1fr))] gap-3";
