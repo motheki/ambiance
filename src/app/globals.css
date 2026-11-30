@@ -526,6 +526,17 @@ body {
   border-radius: var(--radius-lg);
   border: 1px dotted var(--dotted-line);
 }
+/* Once stuck, the gap between the header and the bar would show the page
+   scrolling past; a band of page background closes it. */
+.section-bar::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: 100%;
+  height: calc(var(--section-bar-gap) + 1px);
+  background: var(--background);
+  pointer-events: none;
+}
 /* An in-page filter drawn like the section bar, but not sticky. */
 .filter-bar {
   display: flex;

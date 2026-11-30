@@ -101,7 +101,10 @@ function TeamBox({ name, side, season }: { name: string; side: CfbBoxSide; seaso
       {units.map(({ unit, tables }) => (
         <section key={unit} aria-label={`${name} ${unit}`} className="flex flex-col gap-3">
           <h3 className="text-sm font-semibold">{unit}</h3>
-          <div className="grid items-start gap-x-8 gap-y-3 xl:grid-cols-2">
+          {/* Tables flow into two balanced columns, so a short table (one
+              passer) doesn't leave a gap beside a long one. A unit with one
+              table keeps the full width. */}
+          <div className={cn("gap-x-8", tables.length > 1 && "xl:columns-2")}>
             {tables.map(({ category, listed, stats, total }) => (
               <GroupedStatTable<BoxRow>
                 key={category.id}
@@ -109,6 +112,7 @@ function TeamBox({ name, side, season }: { name: string; side: CfbBoxSide; seaso
                 stats={stats}
                 rows={listed}
                 groupHeader={false}
+                containerClassName="mb-3 break-inside-avoid last:mb-0"
                 footer={listed.length > 1 ? [{ key: "team", get: total }] : undefined}
                 lead={[
                   {

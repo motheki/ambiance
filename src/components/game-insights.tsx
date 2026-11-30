@@ -1,4 +1,5 @@
 import { Panel } from "@/components/nfl/panel";
+import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { WinProbability } from "@/components/data/win-probability";
 import { BettingLines, type InsightSide } from "@/components/betting-lines";
@@ -7,6 +8,8 @@ import {
   type InsightLeague,
   type WinProbabilityPoint,
 } from "@/lib/insights-server";
+
+const INSIGHT_GRID = "xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]";
 
 type Props = { league: InsightLeague; id: string; home: InsightSide; away: InsightSide };
 
@@ -34,7 +37,9 @@ export async function GameInsights({ league, id, home, away }: Props) {
   const points = data?.winProbability ?? [];
   const lines = data?.lines ?? [];
   return (
-    <>
+    // One or two sportsbooks make a narrow table, so on wide screens the lines
+    // sit beside the chart instead of stretching across the page.
+    <div className={cn("grid min-w-0 gap-4", lines.length <= 2 && INSIGHT_GRID)}>
       <Panel
         id="win-probability"
         title="Win probability"
@@ -57,19 +62,19 @@ export async function GameInsights({ league, id, home, away }: Props) {
           <Empty>No betting lines published for this game</Empty>
         )}
       </Panel>
-    </>
+    </div>
   );
 }
 
 export function GameInsightsLoading() {
   return (
-    <>
+    <div className={cn("grid min-w-0 gap-4", INSIGHT_GRID)}>
       <Panel id="win-probability" title="Win probability">
         <Skeleton className="h-80" aria-label="Loading win probability" />
       </Panel>
       <Panel id="betting" title="Betting lines">
         <Skeleton className="h-24" aria-label="Loading betting lines" />
       </Panel>
-    </>
+    </div>
   );
 }
