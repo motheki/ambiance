@@ -1,7 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
-  testDir: "./tests/browser",
+  testDir: "./__tests__/browser",
   outputDir: ".tmp/browser-results",
   workers: 1,
   use: {
