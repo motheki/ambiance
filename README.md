@@ -27,6 +27,17 @@ Missing statistics mean unknown, not zero. Regular season and postseason stay se
 
 Use Node.js 22.13 or newer and Bun. Install dependencies with `bun install --frozen-lockfile`. Before running `bun run dev`, configure a separate development backend using private local settings. No deployment is selected by the repository. Keep credentials in a secret manager or an ignored local environment file, never in source control or browser-exposed settings.
 
+The repository holds no deployment name, account or key. Each value is set where it is used:
+
+| Setting                  | Where it is set                                                       | Used for                                                                                                     |
+| ------------------------ | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `NEXT_PUBLIC_CONVEX_URL` | Website host's environment settings, and `.env.local` for development | The backend the server reads from. Only modules marked `server-only` read it, so it is not sent to browsers. |
+| `CRON_SECRET`            | Website host's environment settings, stored as a secret               | Authorizes the operator-only cache invalidation route.                                                       |
+| `CONVEX_DEPLOY_KEY`      | The operator's shell only                                             | Optional for the `data:*` commands, which otherwise use the saved CLI login. The website does not need it.   |
+| `NFLVERSE_DAILY_POLICY`  | The backend's own environment settings                                | Turns the scheduled NFL source check on.                                                                     |
+
+`bun test` fails if a tracked file names a real deployment, a hosting account or a local machine, or if a browser module reads one of these settings (`__tests__/unit/repo-secrets.test.ts`). Use names that start with `synthetic-` in tests.
+
 ## Verification
 
 ```sh
