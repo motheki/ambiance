@@ -27,8 +27,8 @@ test("offline setup strips Convex credentials and deployment URLs while disablin
     NFLVERSE_USAGE_DEPLOY_KEY: "synthetic-usage-key",
     NFLVERSE_DAILY_POLICY: '{"enabled":true}',
     CRON_SECRET: "synthetic-cron-secret",
-    DOTENV_PRIVATE_KEY: "synthetic-env-key",
-    DOTENV_PRIVATE_KEY_PRODUCTION: "synthetic-production-env-key",
+    VERCEL_OIDC_TOKEN: "synthetic-oidc-token",
+    VERCEL_ENV: "development",
   };
   const child = Bun.spawnSync(
     [

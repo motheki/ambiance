@@ -25,27 +25,42 @@ Missing statistics mean unknown, not zero. Regular season and postseason stay se
 
 ## Development
 
-Use Node.js 22.13 or newer and Bun. Install dependencies with `bun install --frozen-lockfile`. Before running `bun run dev`, configure a separate development backend using private local settings. No deployment is selected by the repository. Keep credentials in a secret manager or an ignored local environment file, never in source control or browser-exposed settings.
+Use Node.js 22.13 or newer, Bun and the Vercel CLI (`bun add -g vercel`). Install dependencies with `bun install --frozen-lockfile`.
+
+Settings are stored in the Vercel project's environment variables, not in a local file. Link the checkout once with `vercel link --repo`, then `bun run dev` starts Next.js through `vercel env run`, which fetches the project's Development values for that one process and writes nothing to disk. The Development environment points at a separate development backend; no deployment is selected by the repository. To run another command with the same settings, prefix it: `vercel env run -- bun run build`.
 
 The repository holds no deployment name, account or key. Each value is set where it is used:
 
-| Setting                  | Where it is set                                                       | Used for                                                                                                     |
-| ------------------------ | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `NEXT_PUBLIC_CONVEX_URL` | Website host's environment settings, and `.env.local` for development | The backend the server reads from. Only modules marked `server-only` read it, so it is not sent to browsers. |
-| `CRON_SECRET`            | Website host's environment settings, stored as a secret               | Authorizes the operator-only cache invalidation route.                                                       |
-| `CONVEX_DEPLOY_KEY`      | The operator's shell only                                             | Optional for the `data:*` commands, which otherwise use the saved CLI login. The website does not need it.   |
-| `NFLVERSE_DAILY_POLICY`  | The backend's own environment settings                                | Turns the scheduled NFL source check on.                                                                     |
+| Setting                  | Where it is set                                                            | Used for                                                                                                     |
+| ------------------------ | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `NEXT_PUBLIC_CONVEX_URL` | Vercel environment variables: Production, Preview and Development          | The backend the server reads from. Only modules marked `server-only` read it, so it is not sent to browsers. |
+| `CRON_SECRET`            | Vercel environment variables, Production only, stored as a sensitive value | Authorizes the operator-only cache invalidation route.                                                       |
+| `CONVEX_DEPLOY_KEY`      | The operator's shell only                                                  | Optional for the `data:*` commands, which otherwise use the saved CLI login. The website does not need it.   |
+| `NFLVERSE_DAILY_POLICY`  | The backend's own environment settings                                     | Turns the scheduled NFL source check on.                                                                     |
 
-`bun test` fails if a tracked file names a real deployment, a hosting account or a local machine, or if a browser module reads one of these settings (`__tests__/unit/repo-secrets.test.ts`). Use names that start with `synthetic-` in tests.
+Add or change a value with `vercel env add <name> <environment>` or in the project's settings. `.env*` files stay ignored by git; nothing in the scripts reads one.
+
+`bun run test:unit` fails if a tracked file names a real deployment, a hosting account or a local machine, or if a browser module reads one of these settings (`__tests__/unit/repo-secrets.test.ts`). Use names that start with `synthetic-` in tests.
+
+### Formatting
+
+`nix develop --impure` (or direnv with `use flake . --impure`) enters the development shell and formats the tree with treefmt, printing how many files it changed. Run `treefmt` at any time to format again. oxfmt formats TypeScript, CSS, JSON, Markdown and YAML at its default width of 100 columns; alejandra, deadnix and statix handle Nix. The same formatters are on `PATH` inside the shell for editors.
 
 ## Verification
 
 ```sh
 bun run lint
 bun run typecheck
-bun test
-bun run test:convex
-bun run test:ui
+bun run test
 ```
 
-The test suites use synthetic data and do not require production access. Use `bun run build` to check the frontend build against your development configuration.
+Every test lives in `__tests__` and runs with `bun test`. `bun run test` runs the three offline suites in turn; each has its own script, and a single file runs the same way:
+
+| Script         | Runs                                            | One file                                                             |
+| -------------- | ----------------------------------------------- | -------------------------------------------------------------------- |
+| `test:unit`    | `__tests__/unit` and `__tests__/integration`    | `bun test ./__tests__/unit/ui-format.test.ts`                        |
+| `test:convex`  | `__tests__/convex`, the backend against a fake  | `bun test ./__tests__/convex/pack.test.ts`                           |
+| `test:ui`      | `__tests__/ui`, components in a jsdom document  | the script's command with the file in place of `./__tests__/ui`      |
+| `test:browser` | `__tests__/browser`, Playwright against a build | needs a build and settings: `vercel env run -- bun run test:browser` |
+
+The UI suite needs the document that `__tests__/ui/setup.ts` preloads, so a bare `bun test` leaves it out: `bun test --preload ./__tests__/ui/setup.ts --path-ignore-patterns '**/fixtures/**' ./__tests__/ui/search.test.tsx` runs one of its files. The test suites use synthetic data and do not require production access. Use `vercel env run -- bun run build` to check the frontend build against the development configuration.
