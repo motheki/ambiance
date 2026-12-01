@@ -31,7 +31,7 @@
         "x86_64-darwin"
       ];
       perSystem = _: {
-        devenv.shells.default = {
+        devenv.shells.default = {config, ...}: {
           name = "ambiance";
           cachix = {
             enable = true;
@@ -56,23 +56,38 @@
               };
             };
           };
+          # treefmt calls each formatter by its store path. They are put on PATH
+          # as well, so an editor or a one-off `oxfmt` run uses the same version.
+          packages = builtins.attrValues config.treefmt.config.build.programs;
           treefmt = {
             enable = true;
             config = {
-              pkgs = {
-                alejandra.enable = true;
-                deadnix.enable = true;
-                statix.enable = true;
-                oxfmt.enable = true;
-              };
+              # One formatter per file type: oxfmt already formats JSON, and a
+              # second JSON formatter rewrote the same files on every run.
               programs = {
                 alejandra.enable = true;
                 deadnix.enable = true;
                 statix.enable = true;
                 oxfmt.enable = true;
               };
+              settings = {
+                # Generated on every codegen or build; formatting them only makes churn.
+                excludes = [
+                  "convex/_generated/*"
+                  "next-env.d.ts"
+                ];
+                # The linters rewrite first, then alejandra lays the file out.
+                formatter = {
+                  deadnix.priority = 1;
+                  statix.priority = 2;
+                  alejandra.priority = 3;
+                };
+              };
             };
           };
+          # Entering the shell formats the tree. Print what treefmt did, which
+          # the task runner otherwise hides behind a bare "Succeeded".
+          tasks."devenv:treefmt:run".showOutput = true;
         };
       };
     };
