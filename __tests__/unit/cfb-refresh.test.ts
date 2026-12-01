@@ -86,7 +86,7 @@ test("arguments require an explicit deployment and a supported season range", ()
     ["--deployment", deployment, "--from", "2025", "--to", "2024"],
     ["--deployment", deployment, "--from", "20x5"],
     [...base, "--write"],
-    [...base, "--write", "--confirm-deployment", "other-name-1"],
+    [...base, "--write", "--confirm-deployment", "synthetic-other-1"],
     [...base, "--write", "--status"],
     [...base, "--unknown"],
     [...base, "positional"],
@@ -145,7 +145,7 @@ test("writes need a matching confirmation, and production a second one", async (
   );
   expect(prod.session.refresh).not.toHaveBeenCalled();
   await expect(
-    main([...write, "--confirm-production-write", "other-name-1"], prod.deps),
+    main([...write, "--confirm-production-write", "synthetic-other-1"], prod.deps),
   ).rejects.toThrow("PRODUCTION_WRITE_REQUIRES_MATCHING_CONFIRMATION");
   const confirmed = harness("prod");
   await main([...write, "--confirm-production-write", deployment], confirmed.deps);
@@ -158,7 +158,7 @@ test("writes need a matching confirmation, and production a second one", async (
 
 test("a connection for a different deployment is refused before any call", async () => {
   const { deps, session } = harness();
-  session.url = "https://other-name-1.convex.cloud";
+  session.url = "https://synthetic-other-1.convex.cloud";
   await expect(main(base, deps)).rejects.toThrow("TARGET_MISMATCH");
   expect(session.refresh).not.toHaveBeenCalled();
 });

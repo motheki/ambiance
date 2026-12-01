@@ -81,7 +81,7 @@ test("arguments need an explicit deployment; writes need a matching confirmation
     [...base, "--from", "2025", "--to", "2024"],
     [...base, "--from", "20x5"],
     [...base, "--write"],
-    [...base, "--write", "--confirm-deployment", "other-name-1"],
+    [...base, "--write", "--confirm-deployment", "synthetic-other-1"],
     [...base, "--write", "--status"],
     [...base, "--unknown"],
     [...base, "--view", "nope"],

@@ -100,7 +100,7 @@ test.each([
   "",
   `prod:${deployment}`,
   url,
-  "Neat-pelican-449",
+  "Synthetic-pelican-449",
   `${deployment}/other`,
   ` ${deployment}`,
 ])("invalid explicit deployment is rejected before auth I/O: %s", async (name) => {
