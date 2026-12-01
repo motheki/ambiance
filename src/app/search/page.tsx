@@ -8,7 +8,9 @@ import { searchPageHref, type Suggestion } from "@/components/search/suggest";
 import { getSuggestions } from "@/lib/search-server";
 
 export const metadata = { title: "Search" };
-type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
+type Props = {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
 
 const LEAGUES = [
   { id: "nfl", label: "NFL", more: "All NFL players" },

@@ -14,7 +14,11 @@ export type Standing = {
   recent: ("W" | "L" | "T")[];
   rank: number;
 };
-export type DivisionTable = { conference: string; division: string; teams: Standing[] };
+export type DivisionTable = {
+  conference: string;
+  division: string;
+  teams: Standing[];
+};
 
 const empty = (): Record3 => ({ w: 0, l: 0, t: 0 });
 export const winPct = (r: Record3) => {

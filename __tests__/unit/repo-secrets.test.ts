@@ -6,7 +6,10 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
-const listed = Bun.spawnSync(["git", "ls-files", "-z"], { cwd: root, stdout: "pipe" });
+const listed = Bun.spawnSync(["git", "ls-files", "-z"], {
+  cwd: root,
+  stdout: "pipe",
+});
 // Only tracked files are read, so an ignored local environment file is never opened.
 const tracked = new TextDecoder().decode(listed.stdout).split("\0").filter(Boolean);
 const text = tracked.filter(
@@ -41,10 +44,19 @@ const rules: Rule[] = [
     only: (path) => !path.startsWith("src/"),
     allowed: (match) => synthetic(match[0]) || match[0] === "espn-history-1",
   },
-  { name: "backend dashboard link", pattern: /dashboard\.convex\.dev\/[dt]\//g },
+  {
+    name: "backend dashboard link",
+    pattern: /dashboard\.convex\.dev\/[dt]\//g,
+  },
   { name: "hosting deployment host", pattern: /[a-z0-9-]+\.vercel\.app/gi },
-  { name: "hosting account identifier", pattern: /\b(?:team|prj)_[A-Za-z0-9]{16,}\b/g },
-  { name: "home directory path", pattern: /\/(?:Users|home)\/[A-Za-z0-9._-]+\//g },
+  {
+    name: "hosting account identifier",
+    pattern: /\b(?:team|prj)_[A-Za-z0-9]{16,}\b/g,
+  },
+  {
+    name: "home directory path",
+    pattern: /\/(?:Users|home)\/[A-Za-z0-9._-]+\//g,
+  },
 ];
 
 test("git is available and lists the repository", () => {

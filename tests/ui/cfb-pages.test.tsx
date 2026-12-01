@@ -265,9 +265,12 @@ test("team profile: identity, season strip, results, statistics, roster and hist
   expect(stats.getByText("450")).toBeTruthy();
   expect(stats.getByText("50.0%")).toBeTruthy();
   expect(
-    within(screen.getByRole("table", { name: "Offense, 2025 per game", hidden: true })).getByText(
-      "450.0",
-    ),
+    within(
+      screen.getByRole("table", {
+        name: "Offense, 2025 per game",
+        hidden: true,
+      }),
+    ).getByText("450.0"),
   ).toBeTruthy();
   // Roster: one table per group, a filter, and dashes (not zeros) for a lineman.
   const passer = row(/Ann Passer/);
@@ -326,7 +329,9 @@ test("player profile: key stats, percentiles, statistics switch and career", () 
   // Percentile table: each column is named, values carry their unit, ranks
   // read as ordinals, and the inversion note shows on hover.
   const meters = within(
-    screen.getByRole("table", { name: "Percentile rank among FBS quarterbacks, 2025" }),
+    screen.getByRole("table", {
+      name: "Percentile rank among FBS quarterbacks, 2025",
+    }),
   );
   expect(meters.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
     "Statistic",
@@ -432,7 +437,10 @@ test("a game without a box score says so instead of empty tables", () => {
 
 test("comparison rows keep missing sides as dashes and drop empty rows", () => {
   const rows = comparisonRows(model.boxes[0].home.totals, null);
-  expect(rows.find((r) => r.label === "Third down")).toMatchObject({ away: 50, home: null });
+  expect(rows.find((r) => r.label === "Third down")).toMatchObject({
+    away: 50,
+    home: null,
+  });
   expect(rows.find((r) => r.label === "Possession")).toBeUndefined();
 });
 
@@ -517,7 +525,9 @@ test("the week picker steps weeks and switches subdivision in the URL", async ()
     true,
   );
   await act(async () => {
-    const result = await agent.act({ steps: [{ ref: "Next week", action: "press" }] });
+    const result = await agent.act({
+      steps: [{ ref: "Next week", action: "press" }],
+    });
     expect(result.ok, result.error?.message).toBe(true);
   });
   expect(push).toHaveBeenLastCalledWith("/college/games?season=2025&week=post-1", {

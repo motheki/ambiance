@@ -29,7 +29,11 @@ export default function WinProbabilityChart({
   away: string;
 }) {
   const gradient = `win-split-${useId().replace(/:/g, "")}`;
-  const data = points.map((point, index) => ({ ...point, index, value: point.home * 100 }));
+  const data = points.map((point, index) => ({
+    ...point,
+    index,
+    value: point.home * 100,
+  }));
   const max = Math.max(...data.map((d) => d.value));
   const min = Math.min(...data.map((d) => d.value));
   // Where 50% falls inside the plotted range, for the two-color fill.
@@ -45,7 +49,9 @@ export default function WinProbabilityChart({
     value === 50 ? "50%" : value > 50 ? `${home} ${value}%` : `${away} ${100 - value}%`;
   return (
     <ChartContainer
-      config={{ value: { label: `${home} win probability`, color: HOME_COLOR } }}
+      config={{
+        value: { label: `${home} win probability`, color: HOME_COLOR },
+      }}
       className="aspect-auto size-full"
       role="group"
       aria-label={`Win probability chart, ${home} against ${away}`}

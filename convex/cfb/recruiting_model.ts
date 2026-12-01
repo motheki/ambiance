@@ -120,7 +120,11 @@ const ALIASES: Record<string, string> = {
   nevadalasvegas: "unlv",
 };
 
-export type TeamRef = { teamId: string; name: string; abbreviation: string | null };
+export type TeamRef = {
+  teamId: string;
+  name: string;
+  abbreviation: string | null;
+};
 
 /** Resolves On3 organizations to this site's teams by school name, then by
  * abbreviation when the name alone is ambiguous or unmatched. */

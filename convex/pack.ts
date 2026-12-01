@@ -10,7 +10,9 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
 
 export function packJson(value: unknown): ArrayBuffer {
-  const packed = deflateSync(encoder.encode(JSON.stringify(value)), { level: 6 });
+  const packed = deflateSync(encoder.encode(JSON.stringify(value)), {
+    level: 6,
+  });
   // A standalone buffer of exactly the packed length, not a view into a pool.
   return packed.slice().buffer as ArrayBuffer;
 }

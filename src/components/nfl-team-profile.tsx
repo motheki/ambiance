@@ -72,7 +72,15 @@ function historyRow(metrics: { key: string; value: number | null }[]) {
   const pa = get("points_against") ?? get("pointsAgainst");
   const games =
     get("games") ?? (wins !== null && losses !== null ? wins + losses + (ties ?? 0) : null);
-  return { wins, losses, ties, pf, pa, games, diff: pf !== null && pa !== null ? pf - pa : null };
+  return {
+    wins,
+    losses,
+    ties,
+    pf,
+    pa,
+    games,
+    diff: pf !== null && pa !== null ? pf - pa : null,
+  };
 }
 
 export function NflTeamProfile({
@@ -133,8 +141,16 @@ export function NflTeamProfile({
           ? `${ordinalRank(standing.rank)} of ${divisionSize}`
           : "—",
     },
-    { key: "home", label: "Home", value: standing ? formatRecord3(standing.home) : "—" },
-    { key: "away", label: "Away", value: standing ? formatRecord3(standing.away) : "—" },
+    {
+      key: "home",
+      label: "Home",
+      value: standing ? formatRecord3(standing.home) : "—",
+    },
+    {
+      key: "away",
+      label: "Away",
+      value: standing ? formatRecord3(standing.away) : "—",
+    },
     {
       key: "pf",
       label: "Points for",

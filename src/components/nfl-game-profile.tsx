@@ -32,9 +32,17 @@ import {
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 
-type Side = { id: string; score: number | null; team?: NflTeam; side: "Away" | "Home" };
+type Side = {
+  id: string;
+  score: number | null;
+  team?: NflTeam;
+  side: "Away" | "Home";
+};
 
-const UNITS: { unit: string; categories: { id: CategoryId; sort: string }[] }[] = [
+const UNITS: {
+  unit: string;
+  categories: { id: CategoryId; sort: string }[];
+}[] = [
   {
     unit: "Offense",
     categories: [
@@ -68,7 +76,10 @@ const sum =
   };
 const key = (name: string) => (get: Lookup) => get(name);
 const COMPARISON: { label: string; value: (get: Lookup) => number | null }[] = [
-  { label: "Total yards", value: sum(key("passingYards"), key("rushingYards")) },
+  {
+    label: "Total yards",
+    value: sum(key("passingYards"), key("rushingYards")),
+  },
   { label: "Passing yards", value: key("passingYards") },
   { label: "Rushing yards", value: key("rushingYards") },
   { label: "Completions", value: key("completions") },
@@ -79,14 +90,21 @@ const COMPARISON: { label: string; value: (get: Lookup) => number | null }[] = [
   { label: "Tackles for loss", value: key("tacklesForLoss") },
   { label: "Passes defended", value: key("passesDefended") },
   { label: "Field goals made", value: key("fieldGoalsMade") },
-  { label: "Return yards", value: sum(key("kickReturnYards"), key("puntReturnYards")) },
+  {
+    label: "Return yards",
+    value: sum(key("kickReturnYards"), key("puntReturnYards")),
+  },
 ];
 
 function nickname(name: string) {
   return name.split(" ").at(-1) ?? name;
 }
 
-type BoxRow = { key: string; get: Lookup; player?: GameProfile["playerStats"][number]["player"] };
+type BoxRow = {
+  key: string;
+  get: Lookup;
+  player?: GameProfile["playerStats"][number]["player"];
+};
 
 function TeamBox({
   name,

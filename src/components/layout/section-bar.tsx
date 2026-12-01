@@ -108,7 +108,10 @@ export function SectionBar({
     settle.current = setTimeout(() => (jumping.current = null), SETTLE_MS);
     setActive(id);
     const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
-    target.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
+    target.scrollIntoView({
+      behavior: smooth ? "smooth" : "auto",
+      block: "start",
+    });
     // Focus follows the jump for keyboard and screen reader users; the target
     // is not a control, so it draws no focus ring (see .section-target).
     if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");

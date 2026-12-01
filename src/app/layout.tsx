@@ -6,9 +6,15 @@ import { SiteFooter } from "@/components/layout/site-footer";
 import { RouteTransition } from "@/components/page-transition";
 import { cn } from "@/lib/utils";
 import "./globals.css";
-const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" });
+const geistMono = Geist_Mono({
+  subsets: ["latin"],
+  variable: "--font-geist-mono",
+});
 export const metadata: Metadata = {
-  title: { default: "Ambiance · NFL and college football statistics", template: "%s · Ambiance" },
+  title: {
+    default: "Ambiance · NFL and college football statistics",
+    template: "%s · Ambiance",
+  },
   description:
     "NFL and college football players, teams, games and stat leaders, from published public records.",
 };

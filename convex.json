@@ -3,8 +3,6 @@
     "enabled": false
   },
   "node": {
-    "externalPackages": [
-      "sportsdataverse"
-    ]
+    "externalPackages": ["sportsdataverse"]
   }
 }

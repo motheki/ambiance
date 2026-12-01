@@ -56,7 +56,9 @@ async function catalogSeason(ctx: MutationCtx, season: number, active: Id<"footb
   const catalog = await ctx.db.query("footballCatalog").first();
   if (!catalog) {
     // The pointer was patched just above, so the scan already includes it.
-    await ctx.db.insert("footballCatalog", { seasons: await publishedSeasons(ctx) });
+    await ctx.db.insert("footballCatalog", {
+      seasons: await publishedSeasons(ctx),
+    });
     return;
   }
   const seasons = catalog.seasons.filter((row) => row.season !== season);

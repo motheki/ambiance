@@ -8,7 +8,12 @@ import { SectionBar } from "../../src/components/layout/section-bar";
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("next/link", () => ({
-  default: (props: ComponentProps<"a"> & { transitionTypes?: string[]; prefetch?: unknown }) => {
+  default: (
+    props: ComponentProps<"a"> & {
+      transitionTypes?: string[];
+      prefetch?: unknown;
+    },
+  ) => {
     const anchor = { ...props };
     delete anchor.transitionTypes;
     delete anchor.prefetch;
@@ -41,7 +46,9 @@ function stubSuggest(status = 200) {
       s.name.toLowerCase().startsWith(q.toLowerCase()),
     );
     return status === 200
-      ? new Response(JSON.stringify({ query: q, suggestions: matches }), { status })
+      ? new Response(JSON.stringify({ query: q, suggestions: matches }), {
+          status,
+        })
       : new Response("Not found", { status });
   });
   vi.stubGlobal("fetch", fetcher);
@@ -56,7 +63,9 @@ async function openPalette() {
   const user = userEvent.setup();
   render(<SearchPalette />);
   await user.keyboard("/");
-  const input = await screen.findByRole("combobox", { name: "Search players and teams" });
+  const input = await screen.findByRole("combobox", {
+    name: "Search players and teams",
+  });
   await act(async () => input.focus());
   return { user, input };
 }
@@ -87,7 +96,9 @@ test("the palette opens with / and searches within the chosen league", async () 
   render(<SearchPalette />);
   expect(screen.getByRole("button", { name: "Search players and teams" })).toBeTruthy();
   await user.keyboard("/");
-  const input = await screen.findByRole("combobox", { name: "Search players and teams" });
+  const input = await screen.findByRole("combobox", {
+    name: "Search players and teams",
+  });
   await act(async () => input.focus());
   await user.type(input, "tom");
   expect(await screen.findByRole("option", { name: /Tom Brady/ })).toBeTruthy();

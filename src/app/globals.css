@@ -801,9 +801,11 @@ body {
 ::view-transition-new(site-footer) {
   animation: none;
 }
-:root:active-view-transition-type(nav-forward, nav-back, nav-lateral)::view-transition-new(
-    site-footer
-  ) {
+:root:active-view-transition-type(
+    nav-forward,
+    nav-back,
+    nav-lateral
+  )::view-transition-new(site-footer) {
   animation: 1ms linear var(--motion-out) both vt-fade-in;
 }
 ::view-transition-group(.nav-forward),

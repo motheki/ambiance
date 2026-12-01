@@ -28,7 +28,11 @@ export type CategoryId =
   | "returns"
   | "fumbles"
   | "snaps";
-export type StatCategory = { id: CategoryId; label: string; columns: StatColumn[] };
+export type StatCategory = {
+  id: CategoryId;
+  label: string;
+  columns: StatColumn[];
+};
 
 const first =
   (...keys: string[]) =>

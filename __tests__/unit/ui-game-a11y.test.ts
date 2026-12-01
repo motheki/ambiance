@@ -47,7 +47,11 @@ test("logos are contained and headshots covered at fixed sizes from one scale", 
 
 test("box score landmarks name team and unit; every image beside a name is decorative", () => {
   const teams = [home, away].map((team) => ({ ...team, logo: image }));
-  const stat = { QB: "passingYards", CB: "soloTackles", K: "fieldGoalsMade" } as const;
+  const stat = {
+    QB: "passingYards",
+    CB: "soloTackles",
+    K: "fieldGoalsMade",
+  } as const;
   const html = renderToStaticMarkup(
     h(NflGameProfile, {
       profile: {
@@ -64,7 +68,13 @@ test("box score landmarks name team and unit; every image beside a name is decor
               headshot: image,
             },
             metrics: [
-              { category: "", key: stat[position], label: "", value: 3, displayValue: null },
+              {
+                category: "",
+                key: stat[position],
+                label: "",
+                value: 3,
+                displayValue: null,
+              },
             ],
           })),
         ),

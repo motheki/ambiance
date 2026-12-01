@@ -11,7 +11,12 @@ import {
 
 const INSIGHT_GRID = "xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]";
 
-type Props = { league: InsightLeague; id: string; home: InsightSide; away: InsightSide };
+type Props = {
+  league: InsightLeague;
+  id: string;
+  home: InsightSide;
+  away: InsightSide;
+};
 
 const WIN_INFO = "The home team's chance to win after each play.";
 const BETTING_INFO =

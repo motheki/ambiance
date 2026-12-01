@@ -25,7 +25,12 @@ export function seasonWeeks(games: NflGame[]) {
     const key = `${game.seasonType}-${game.week}`;
     const entry = weeks.get(key);
     if (!entry || game.date < entry.first)
-      weeks.set(key, { key, type: game.seasonType, week: game.week, first: game.date });
+      weeks.set(key, {
+        key,
+        type: game.seasonType,
+        week: game.week,
+        first: game.date,
+      });
   }
   return [...weeks.values()].sort(
     (a, b) =>

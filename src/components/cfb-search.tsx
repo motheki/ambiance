@@ -54,7 +54,10 @@ export function CfbPlayersTable({
   );
   const label = group ? CFB_GROUP_LABELS[group as CfbGroup].plural : "players";
   const pageHref = (n: number) =>
-    cfbSectionHref("players", season, { ...params, page: n > 1 ? n : undefined });
+    cfbSectionHref("players", season, {
+      ...params,
+      page: n > 1 ? n : undefined,
+    });
   return (
     <Panel
       id="player-results"

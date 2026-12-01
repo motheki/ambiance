@@ -277,7 +277,12 @@ describe("relevant, complete football exploration", () => {
       h(MetricChart, {
         label: "Only metric",
         series: [
-          { key: "yards", label: "Yards", kind: "count", points: [{ label: "W1", value: 1 }] },
+          {
+            key: "yards",
+            label: "Yards",
+            kind: "count",
+            points: [{ label: "W1", value: 1 }],
+          },
         ],
       }),
     );

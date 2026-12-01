@@ -348,7 +348,10 @@ describe("season documents", () => {
   test("a recruiting class rests packed and is replaced, not duplicated", async () => {
     const t = makeTest();
     await t.mutation(internal.cfb.recruiting_store.save, recruits);
-    await t.mutation(internal.cfb.recruiting_store.save, { ...recruits, retrievedAt: 5 });
+    await t.mutation(internal.cfb.recruiting_store.save, {
+      ...recruits,
+      retrievedAt: 5,
+    });
     const docs = await t.run((db) => db.db.query("cfbRecruiting").collect());
     expect(docs).toHaveLength(1);
     expect(docs[0].packed).toBeInstanceOf(ArrayBuffer);
@@ -363,7 +366,12 @@ describe("season documents", () => {
 describe("source record", () => {
   const recorded = {
     model: 2,
-    assets: [{ url: "https://github.com/o/r/releases/download/t/a.parquet", etag: '"a1"' }],
+    assets: [
+      {
+        url: "https://github.com/o/r/releases/download/t/a.parquet",
+        etag: '"a1"',
+      },
+    ],
     poll: "digest",
   };
 
@@ -383,11 +391,20 @@ describe("source record", () => {
     });
     const published = (await t.query(api.cfb.overview, {}))!.retrievedAt;
     vi.setSystemTime(new Date("2026-01-21T12:00:00Z"));
-    expect(await t.mutation(internal.cfb.store.confirm, { season: 2025, generation })).toBe(true);
+    expect(
+      await t.mutation(internal.cfb.store.confirm, {
+        season: 2025,
+        generation,
+      }),
+    ).toBe(true);
     const checked = (await t.query(api.cfb.overview, {}))!.retrievedAt;
     expect(Math.abs(checked - (published + 86_400_000))).toBeLessThan(1000);
     // An acquisition that cannot be compared forgets the record.
-    await t.mutation(internal.cfb.store.recordSource, { season: 2025, generation, source: null });
+    await t.mutation(internal.cfb.store.recordSource, {
+      season: 2025,
+      generation,
+      source: null,
+    });
     expect(await t.query(internal.cfb.store.source, { season: 2025 })).toBeNull();
   });
 
@@ -405,7 +422,12 @@ describe("source record", () => {
     // The season moved on: the old record no longer answers, and a late check
     // or record for the old generation changes nothing.
     expect(await t.query(internal.cfb.store.source, { season: 2025 })).toBeNull();
-    expect(await t.mutation(internal.cfb.store.confirm, { season: 2025, generation })).toBe(false);
+    expect(
+      await t.mutation(internal.cfb.store.confirm, {
+        season: 2025,
+        generation,
+      }),
+    ).toBe(false);
     await t.mutation(internal.cfb.store.recordSource, {
       season: 2025,
       generation,

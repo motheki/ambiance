@@ -54,17 +54,38 @@ describe("model", () => {
       neutral: false,
       conferenceGame: true,
       boxScore: true,
-      home: { teamId: "1", name: "Alpha", abbreviation: "ALP", points: 30, rank: 5, linked: true },
+      home: {
+        teamId: "1",
+        name: "Alpha",
+        abbreviation: "ALP",
+        points: 30,
+        rank: 5,
+        linked: true,
+      },
       away: { teamId: "2", name: "Beta", points: 10, subdivision: "fbs" },
     });
     const lower = model.games.find((g) => g.gameId === "1006")!;
-    expect(lower.away).toMatchObject({ teamId: "900", linked: false, subdivision: null });
+    expect(lower.away).toMatchObject({
+      teamId: "900",
+      linked: false,
+      subdivision: null,
+    });
     expect(model.games.find((g) => g.gameId === "1009")!.home.points).toBeNull();
     // Box lines are that game's line, not the season total.
     const box = model.boxes.find((b) => b.gameId === "1001")!;
     const ann = box.home.players.find((p) => p.playerId === "101")!;
-    expect(ann).toMatchObject({ name: "Ann Passer", position: "QB", linked: true });
-    expect(ann.stats.passing).toEqual({ cmp: 20, att: 30, yds: 250, td: 3, int: 1 });
+    expect(ann).toMatchObject({
+      name: "Ann Passer",
+      position: "QB",
+      linked: true,
+    });
+    expect(ann.stats.passing).toEqual({
+      cmp: 20,
+      att: 30,
+      yds: 250,
+      td: 3,
+      int: 1,
+    });
     expect(ann.stats.rushing).toMatchObject({ att: 5, yds: 20 });
     expect(model.boxes.every((b) => model.games.find((g) => g.gameId === b.gameId)!.boxScore)).toBe(
       true,
@@ -101,15 +122,28 @@ describe("public queries", () => {
     const t = makeTest();
     await publish(t);
     const weeks = (await t.query(api.cfb.weeks, {}))!;
-    expect(weeks.weeks.at(-1)).toMatchObject({ seasonType: "postseason", week: 1, games: 1 });
+    expect(weeks.weeks.at(-1)).toMatchObject({
+      seasonType: "postseason",
+      week: 1,
+      games: 1,
+    });
     expect(weeks.current).toEqual({ seasonType: "postseason", week: 1 });
     const board = (await t.query(api.cfb.scoreboard, {}))!;
-    expect(board).toMatchObject({ season: 2025, seasonType: "postseason", week: 1 });
+    expect(board).toMatchObject({
+      season: 2025,
+      seasonType: "postseason",
+      week: 1,
+    });
     expect(board.games.map((g) => g.gameId)).toEqual(["1008"]);
-    const regular = (await t.query(api.cfb.scoreboard, { seasonType: "regular" }))!;
+    const regular = (await t.query(api.cfb.scoreboard, {
+      seasonType: "regular",
+    }))!;
     expect(regular.games.every((g) => g.seasonType === "regular")).toBe(true);
     const week = weekly.findIndex((r) => r.game_id === "1002");
-    const one = (await t.query(api.cfb.scoreboard, { seasonType: "regular", week }))!;
+    const one = (await t.query(api.cfb.scoreboard, {
+      seasonType: "regular",
+      week,
+    }))!;
     expect(one.games.map((g) => g.gameId)).toEqual(["1002"]);
     const fcs = (await t.query(api.cfb.scoreboard, {
       seasonType: "regular",
@@ -166,7 +200,11 @@ describe("public queries", () => {
     const qbs = (await t.query(api.cfb.players, { group: "QB", limit: 5 }))!;
     expect(qbs.players.every((p) => p.group === "QB")).toBe(true);
     expect(qbs.cursor).not.toBeNull();
-    const next = (await t.query(api.cfb.players, { group: "QB", limit: 5, cursor: qbs.cursor }))!;
+    const next = (await t.query(api.cfb.players, {
+      group: "QB",
+      limit: 5,
+      cursor: qbs.cursor,
+    }))!;
     expect(next.players[0].production).toBeLessThanOrEqual(qbs.players.at(-1)!.production);
     expect(next.players.some((p) => qbs.players.some((q) => q.playerId === p.playerId))).toBe(
       false,
@@ -174,7 +212,11 @@ describe("public queries", () => {
     const alpha = (await t.query(api.cfb.players, { teamId: "1", limit: 2 }))!;
     expect(alpha.players.every((p) => p.teamId === "1")).toBe(true);
     expect(alpha.cursor).toBe("2");
-    const rest = (await t.query(api.cfb.players, { teamId: "1", limit: 50, cursor: "2" }))!;
+    const rest = (await t.query(api.cfb.players, {
+      teamId: "1",
+      limit: 50,
+      cursor: "2",
+    }))!;
     expect(rest.cursor).toBeNull();
     expect(await t.query(api.cfb.players, { group: "NOPE" })).toBeNull();
     await expect(t.query(api.cfb.players, { limit: 51 })).rejects.toThrow();
@@ -186,7 +228,11 @@ describe("snapshot", () => {
     const t = makeTest();
     await publish(t);
     const snapshot = (await t.query(api.cfb.snapshot, {}))!;
-    expect(snapshot).toMatchObject({ season: 2025, seasonType: "postseason", week: 1 });
+    expect(snapshot).toMatchObject({
+      season: 2025,
+      seasonType: "postseason",
+      week: 1,
+    });
     expect(snapshot.games.map((g) => g.gameId)).toEqual(["1008"]);
     expect(snapshot.games[0].home).toMatchObject({ name: "Alpha", points: 31 });
     expect(snapshot.poll!.ranks.length).toBeLessThanOrEqual(5);

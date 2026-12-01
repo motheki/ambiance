@@ -14,7 +14,11 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       { source: "/players", destination: "/nfl/players", permanent: true },
-      { source: "/players/:id", destination: "/nfl/players/:id", permanent: true },
+      {
+        source: "/players/:id",
+        destination: "/nfl/players/:id",
+        permanent: true,
+      },
       { source: "/teams", destination: "/nfl/teams", permanent: true },
       { source: "/teams/:id", destination: "/nfl/teams/:id", permanent: true },
       { source: "/games", destination: "/nfl/games", permanent: true },
@@ -25,7 +29,11 @@ const nextConfig: NextConfig = {
         destination: "/college/players?q=:query",
         permanent: true,
       },
-      { source: "/college/search", destination: "/college/players", permanent: true },
+      {
+        source: "/college/search",
+        destination: "/college/players",
+        permanent: true,
+      },
     ];
   },
   // Headshots and logos are resized by their publishers' CDNs (see

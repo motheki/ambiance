@@ -38,7 +38,12 @@ function harness(type = "dev", sync?: SearchOperatorSession["sync"]) {
         (async ({ league, season, dryRun }) =>
           result(league, season, dryRun ? "planned" : "synced")),
     ),
-    status: mock(async () => ({ generation: "g", shards: 64, members: 2100, secret: "x" })),
+    status: mock(async () => ({
+      generation: "g",
+      shards: 64,
+      members: 2100,
+      secret: "x",
+    })),
     build: mock(async ({ season, dryRun }) => ({
       season,
       outcome: dryRun ? ("planned" as const) : ("built" as const),
@@ -55,7 +60,11 @@ function harness(type = "dev", sync?: SearchOperatorSession["sync"]) {
     session,
     emitted,
     connect,
-    deps: { now: () => (clock += 10), emit: (v: unknown) => void emitted.push(v), connect },
+    deps: {
+      now: () => (clock += 10),
+      emit: (v: unknown) => void emitted.push(v),
+      connect,
+    },
   };
 }
 const base = ["--deployment", deployment];
@@ -69,7 +78,10 @@ test("help prints usage without authenticating", async () => {
 });
 
 test("arguments need an explicit deployment; writes need a matching confirmation", () => {
-  expect(parseSearchArgs(base)).toMatchObject({ leagues: ["nfl", "college"], mode: "dry-run" });
+  expect(parseSearchArgs(base)).toMatchObject({
+    leagues: ["nfl", "college"],
+    mode: "dry-run",
+  });
   expect(parseSearchArgs([...base, "--league", "college", "--from", "2004"])).toMatchObject({
     leagues: ["college"],
     from: 2004,

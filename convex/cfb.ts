@@ -389,7 +389,11 @@ const seasonType = v.union(v.literal("regular"), v.literal("postseason"));
 const weekRef = v.object({ seasonType, week: v.number() });
 /** The latest week with a final score, else the first scheduled week. */
 function currentWeek(
-  weeks: { seasonType: "regular" | "postseason"; week: number; completed: number }[],
+  weeks: {
+    seasonType: "regular" | "postseason";
+    week: number;
+    completed: number;
+  }[],
 ) {
   const played = weeks.filter((w) => w.completed > 0).at(-1) ?? weeks[0];
   return played ? { seasonType: played.seasonType, week: played.week } : null;
@@ -399,7 +403,11 @@ function currentWeek(
 export const weeks = query({
   args: { season },
   returns: v.union(
-    v.object({ ...provenance, weeks: v.array(week), current: v.union(weekRef, v.null()) }),
+    v.object({
+      ...provenance,
+      weeks: v.array(week),
+      current: v.union(weekRef, v.null()),
+    }),
     v.null(),
   ),
   handler: async (ctx, args) => {
@@ -449,7 +457,10 @@ export const scoreboard = query({
     const list = doc?.weeks ?? [];
     const target =
       args.week !== undefined
-        ? { seasonType: args.seasonType ?? ("regular" as const), week: args.week }
+        ? {
+            seasonType: args.seasonType ?? ("regular" as const),
+            week: args.week,
+          }
         : currentWeek(
             args.seasonType ? list.filter((w) => w.seasonType === args.seasonType) : list,
           );
@@ -532,7 +543,11 @@ export const game = query({
 export const teams = query({
   args: { season },
   returns: v.union(
-    v.object({ ...provenance, fbs: v.array(conference), fcs: v.array(conference) }),
+    v.object({
+      ...provenance,
+      fbs: v.array(conference),
+      fcs: v.array(conference),
+    }),
     v.null(),
   ),
   handler: async (ctx, args) => {
@@ -690,7 +705,12 @@ export const snapshot = query({
         v.object({
           label: v.string(),
           ranks: v.array(
-            v.object({ rank: v.number(), teamId: text, name: v.string(), record: text }),
+            v.object({
+              rank: v.number(),
+              teamId: text,
+              name: v.string(),
+              record: text,
+            }),
           ),
         }),
         v.null(),
@@ -742,9 +762,12 @@ export const snapshot = query({
           })),
         poll: doc.poll && {
           label: doc.poll.label,
-          ranks: doc.poll.ranks
-            .slice(0, 5)
-            .map(({ rank, teamId, name, record }) => ({ rank, teamId, name, record })),
+          ranks: doc.poll.ranks.slice(0, 5).map(({ rank, teamId, name, record }) => ({
+            rank,
+            teamId,
+            name,
+            record,
+          })),
         },
         leaders: SNAPSHOT_LEADERS.flatMap((key) => {
           const category = leaders?.find((c) => c.key === key);

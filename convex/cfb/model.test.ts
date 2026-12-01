@@ -131,7 +131,11 @@ describe("teams and records", () => {
       id: "1500",
       row: { ...games[0].row, start_date: "2025-12-06T19:00:00.000Z" },
     };
-    const other = { ...games[0], id: "1501", row: { ...games[0].row, home_points: 31 } };
+    const other = {
+      ...games[0],
+      id: "1501",
+      row: { ...games[0].row, home_points: 31 },
+    };
     expect(dedupeGames([games[0], rematch, other], new Set()).map((g) => g.id)).toEqual([
       "1001",
       "1500",

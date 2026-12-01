@@ -288,7 +288,11 @@ export const boxSide = v.object({
   totals: v.union(teamBoxLine, v.null()),
   players: v.array(boxPlayer),
 });
-export const gameBoxFields = { gameId: v.string(), home: boxSide, away: boxSide };
+export const gameBoxFields = {
+  gameId: v.string(),
+  home: boxSide,
+  away: boxSide,
+};
 export const gameBox = v.object(gameBoxFields);
 export type CfbGameBoxDoc = Infer<typeof gameBox>;
 /** How a box score rests: both sides as deflated JSON (see ../pack). A box is
@@ -343,14 +347,16 @@ export const cfbTables = {
   // The season-level documents rest as deflated JSON (see ../pack): each is
   // read whole by every page that shows standings, the poll or leaders. The
   // packed values are a CfbOverviewDoc and a leaderCategory[] (see ./stored).
-  cfbOverviews: defineTable({ generation, season: v.number(), packed: v.bytes() }).index(
-    "by_generation",
-    ["generation"],
-  ),
-  cfbLeaders: defineTable({ generation, season: v.number(), packed: v.bytes() }).index(
-    "by_generation",
-    ["generation"],
-  ),
+  cfbOverviews: defineTable({
+    generation,
+    season: v.number(),
+    packed: v.bytes(),
+  }).index("by_generation", ["generation"]),
+  cfbLeaders: defineTable({
+    generation,
+    season: v.number(),
+    packed: v.bytes(),
+  }).index("by_generation", ["generation"]),
   cfbTeams: defineTable({ generation, season: v.number(), ...teamFields })
     .index("by_generation_and_team", ["generation", "teamId"])
     .searchIndex("search_name", {

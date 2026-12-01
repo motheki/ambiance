@@ -102,19 +102,33 @@ describe("NFL leaders", () => {
     const live = (await t.query(api.football.leaders, { season: 2025 }))!;
     expect(live.seasonType).toBe("REG");
     const passing = live.categories.find((c) => c.key === "passingYards")!;
-    expect(passing).toMatchObject({ label: "Passing yards", format: "int", minimum: null });
+    expect(passing).toMatchObject({
+      label: "Passing yards",
+      format: "int",
+      minimum: null,
+    });
     expect(passing.rows.map((r) => [r.rank, r.name, r.value])).toEqual([
       [1, "Test Quarterback", 600],
       [1, "Tied Passer", 600],
       [3, "Volume Passer", 500],
       [4, "Other Quarterback", 400],
     ]);
-    expect(passing.rows[0]).toMatchObject({ position: "QB", team: "KC", teamId: "12", games: 2 });
+    expect(passing.rows[0]).toMatchObject({
+      position: "QB",
+      team: "KC",
+      teamId: "12",
+      games: 2,
+    });
     const completion = live.categories.find((c) => c.key === "completionPercentage")!;
-    expect(completion).toMatchObject({ format: "pct1", minimum: "100 attempts" });
+    expect(completion).toMatchObject({
+      format: "pct1",
+      minimum: "100 attempts",
+    });
     expect(completion.rows.map((r) => r.name)).toEqual(["Volume Passer"]);
     // Precomputed rows are identical to the live computation.
-    const built = await t.action(internal.nflverse.derived.buildSeason, { season: 2025 });
+    const built = await t.action(internal.nflverse.derived.buildSeason, {
+      season: 2025,
+    });
     expect(built).toMatchObject({ outcome: "built" });
     expect(await t.query(api.football.leaders, { season: 2025 })).toEqual(live);
     const stored = await t.run((ctx) => ctx.db.query("footballLeaders").collect());
@@ -129,7 +143,10 @@ describe("NFL leaders", () => {
     }))!;
     expect(top.categories).toHaveLength(1);
     expect(top.categories[0].rows).toHaveLength(1);
-    const post = (await t.query(api.football.leaders, { season: 2025, seasonType: "POST" }))!;
+    const post = (await t.query(api.football.leaders, {
+      season: 2025,
+      seasonType: "POST",
+    }))!;
     expect(post.categories.every((c) => c.rows.length === 0)).toBe(true);
     await expect(t.query(api.football.leaders, { keys: ["nope"] })).rejects.toThrow();
     await expect(t.query(api.football.leaders, { limit: 26 })).rejects.toThrow();
@@ -162,7 +179,11 @@ describe("NFL leaders", () => {
     await publish(t, 2024);
     await publish(t, 2025);
     const snapshot = (await t.query(api.football.snapshot, {}))!;
-    expect(snapshot).toMatchObject({ season: 2025, seasonType: "REG", week: 2 });
+    expect(snapshot).toMatchObject({
+      season: 2025,
+      seasonType: "REG",
+      week: 2,
+    });
     expect(snapshot.games).toHaveLength(1);
     expect(snapshot.games[0]).toMatchObject({
       id: "2025_02_KC_BUF",
@@ -217,7 +238,9 @@ describe("question fast path", () => {
         const slow = await run(t, question, season, false);
         expect(fast, `${question} @ ${season}`).toEqual(slow);
       }
-    const leaderboard = await t.query(api.questions.ask, { question: questions[1] });
+    const leaderboard = await t.query(api.questions.ask, {
+      question: questions[1],
+    });
     expect(leaderboard.rows.map((r) => r.name)).toEqual([
       "Test Quarterback",
       "Tied Passer",
@@ -232,7 +255,10 @@ describe("question fast path", () => {
         packed: packJson(
           storedLeaderMetrics(doc).map((m) =>
             m.key === "passingYards"
-              ? { ...m, rows: m.rows.map((r) => ({ ...r, name: `Stored ${r.name}` })) }
+              ? {
+                  ...m,
+                  rows: m.rows.map((r) => ({ ...r, name: `Stored ${r.name}` })),
+                }
               : m,
           ),
         ),
@@ -247,7 +273,10 @@ describe("profiles and peers", () => {
   test("precomputed peers equal the live distributions", async () => {
     const t = makeTest();
     await publish(t);
-    const live = await t.query(api.football.positionPeers, { season: 2025, group: "QB" });
+    const live = await t.query(api.football.positionPeers, {
+      season: 2025,
+      group: "QB",
+    });
     expect(live!.players).toBe(4);
     await t.action(internal.nflverse.derived.buildSeason, { season: 2025 });
     const stored = await t.run((ctx) => ctx.db.query("footballPeers").collect());
@@ -264,17 +293,26 @@ describe("profiles and peers", () => {
     await publish(t, 2025, PLAYERS.slice(0, 2));
     const before = {
       player: await t.query(api.football.playerProfile, { id: "00-0000004" }),
-      recent: await t.query(api.football.playerProfile, { id: "00-0000001", season: 2024 }),
+      recent: await t.query(api.football.playerProfile, {
+        id: "00-0000001",
+        season: 2024,
+      }),
       team: await t.query(api.football.teamProfile, { id: "12" }),
     };
     expect(before.player!.seasons).toEqual([2024]);
     expect(before.recent!.seasons).toEqual([2025, 2024]);
     for (const season of [2024, 2025])
-      await t.action(internal.search.sync.syncSeason, { league: "nfl", season });
+      await t.action(internal.search.sync.syncSeason, {
+        league: "nfl",
+        season,
+      });
     expect(await t.query(api.football.playerProfile, { id: "00-0000004" })).toEqual(before.player);
-    expect(await t.query(api.football.playerProfile, { id: "00-0000001", season: 2024 })).toEqual(
-      before.recent,
-    );
+    expect(
+      await t.query(api.football.playerProfile, {
+        id: "00-0000001",
+        season: 2024,
+      }),
+    ).toEqual(before.recent);
     expect(await t.query(api.football.teamProfile, { id: "12" })).toEqual(before.team);
     expect(await t.query(api.football.playerProfile, { id: "00-0000099" })).toBeNull();
   });

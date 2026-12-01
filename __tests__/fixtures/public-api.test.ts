@@ -244,7 +244,11 @@ test("cache keys and question queries are normalized and validated before cache 
   await expect(getNflDirectory(2025, "invalid" as "games")).rejects.toThrow();
   await safeFailure(await ask(request("/api/nfl/ask?question=select%20*%20from%20players")), 400);
   expect(lifetime).toHaveBeenCalledTimes(1);
-  expect(lifetime).toHaveBeenCalledWith({ stale: 60, revalidate: 60, expire: 300 });
+  expect(lifetime).toHaveBeenCalledWith({
+    stale: 60,
+    revalidate: 60,
+    expire: 300,
+  });
   expect(store.searchPlayers).not.toHaveBeenCalled();
   expect(tags).not.toHaveBeenCalled();
   expect(answer).not.toHaveBeenCalled();

@@ -43,7 +43,12 @@ async function Content({ searchParams }: CfbPageProps) {
       <CfbNoSeason title={title} pathname="/college/teams" seasons={seasons} requested={season} />
     );
   const views = [
-    { id: "fbs", name: "FBS", title: "Football Bowl Subdivision", conferences: directory.fbs },
+    {
+      id: "fbs",
+      name: "FBS",
+      title: "Football Bowl Subdivision",
+      conferences: directory.fbs,
+    },
     {
       id: "fcs",
       name: "FCS",

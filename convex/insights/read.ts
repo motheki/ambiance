@@ -29,7 +29,11 @@ export const game = query({
     const doc = await storedInsight(ctx, args.league, args.id);
     return {
       final,
-      stored: doc && { final: doc.final, fetchedAt: doc.fetchedAt, data: insightData(doc) },
+      stored: doc && {
+        final: doc.final,
+        fetchedAt: doc.fetchedAt,
+        data: insightData(doc),
+      },
     };
   },
 });

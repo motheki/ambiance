@@ -11,7 +11,11 @@ export const CFB_LEADER_GROUPS = [
   { id: "passing", label: "Passing", keys: ["passYds", "passTd", "rating"] },
   { id: "rushing", label: "Rushing", keys: ["rushYds", "rushTd", "ypc"] },
   { id: "receiving", label: "Receiving", keys: ["recYds", "rec", "recTd"] },
-  { id: "defense", label: "Defense", keys: ["tackles", "sacks", "tfl", "defInt"] },
+  {
+    id: "defense",
+    label: "Defense",
+    keys: ["tackles", "sacks", "tfl", "defInt"],
+  },
   { id: "special", label: "Special teams", keys: ["fgm", "puntAvg"] },
 ];
 const BOARD_ROWS = 10;

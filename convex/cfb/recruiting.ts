@@ -37,11 +37,18 @@ async function refreshYear(
   const refs: TeamRef[] = await ctx.runQuery(internal.cfb.recruiting_store.teamRefs, {});
   const match = teamMatcher(refs);
   const { teams, prospects } = await withSdv(fetch, AbortSignal.timeout(120_000), async () => {
-    const teamPage = await on3().on3TeamRankingTeamRankings({ sport_slug: FOOTBALL.slug, year });
+    const teamPage = await on3().on3TeamRankingTeamRankings({
+      sport_slug: FOOTBALL.slug,
+      year,
+    });
     const prospectPages = [];
     for (let page = 1; page <= PROSPECT_PAGES; page++)
       prospectPages.push(
-        await on3().on3PersonSportRankings({ sport_key: FOOTBALL.key, year, page }),
+        await on3().on3PersonSportRankings({
+          sport_key: FOOTBALL.key,
+          year,
+          page,
+        }),
       );
     return {
       teams: modelTeams(teamPage, match),

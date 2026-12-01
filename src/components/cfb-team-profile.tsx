@@ -349,11 +349,21 @@ export function CfbTeamProfile({
   const headshots = new Map(profile.roster.map((player) => [player.playerId, player.headshot]));
   const items = [
     { key: "record", label: "Record", value: recordOrDash(team.overall) },
-    { key: "conf", label: team.conference, value: recordOrDash(team.conferenceRecord) },
+    {
+      key: "conf",
+      label: team.conference,
+      value: recordOrDash(team.conferenceRecord),
+    },
     { key: "home", label: "Home", value: recordOrDash(team.home) },
     { key: "away", label: "Away", value: recordOrDash(team.away) },
     ...(played(team.neutral)
-      ? [{ key: "neutral", label: "Neutral", value: recordOrDash(team.neutral) }]
+      ? [
+          {
+            key: "neutral",
+            label: "Neutral",
+            value: recordOrDash(team.neutral),
+          },
+        ]
       : []),
     {
       key: "ppg",
@@ -367,8 +377,16 @@ export function CfbTeamProfile({
       title: "Points allowed per game",
       value: formatAverage(ratio(team.pointsAgainst, team.games)),
     },
-    { key: "diff", label: "Point diff", value: team.games ? signed(diff) : MISSING },
-    { key: "rank", label: "AP rank", value: team.rank === null ? MISSING : `#${team.rank}` },
+    {
+      key: "diff",
+      label: "Point diff",
+      value: team.games ? signed(diff) : MISSING,
+    },
+    {
+      key: "rank",
+      label: "AP rank",
+      value: team.rank === null ? MISSING : `#${team.rank}`,
+    },
   ];
   const sections = [
     { id: "overview", label: "Overview" },
@@ -477,7 +495,13 @@ export function CfbTeamProfile({
                         <StatLineTables
                           categories={TEAM_CATEGORIES}
                           label={`${season} totals`}
-                          lines={[{ key: "total", label: String(season), get: totals }]}
+                          lines={[
+                            {
+                              key: "total",
+                              label: String(season),
+                              get: totals,
+                            },
+                          ]}
                         />
                       ),
                     },
@@ -669,9 +693,10 @@ export function CfbTeamProfile({
                     },
                   ].map(({ value, ...series }) => ({
                     ...series,
-                    points: [...history]
-                      .reverse()
-                      .map((entry) => ({ label: String(entry.season), value: value(entry) })),
+                    points: [...history].reverse().map((entry) => ({
+                      label: String(entry.season),
+                      value: value(entry),
+                    })),
                   }))}
                 />
               ),

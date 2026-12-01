@@ -78,7 +78,10 @@ describe("model", () => {
   test("an entry is derived from its latest season and spans its career", () => {
     const entry = deriveEntry("nfl", "player", [
       season(2026, { image: null }),
-      season(2018, { team: "Wyoming", image: "https://a.espncdn.com/i/headshots/nfl/1.png" }),
+      season(2018, {
+        team: "Wyoming",
+        image: "https://a.espncdn.com/i/headshots/nfl/1.png",
+      }),
     ]);
     expect(entry).toMatchObject({
       name: "Josh Allen",
@@ -104,8 +107,18 @@ describe("model", () => {
 
   test("franchise names from every season are aliases", () => {
     const raiders = deriveEntry("nfl", "team", [
-      season(1980, { name: "Oakland Raiders", aliases: ["OAK"], group: null, team: null }),
-      season(2025, { name: "Las Vegas Raiders", aliases: ["LV"], group: "AFC West", team: null }),
+      season(1980, {
+        name: "Oakland Raiders",
+        aliases: ["OAK"],
+        group: null,
+        team: null,
+      }),
+      season(2025, {
+        name: "Las Vegas Raiders",
+        aliases: ["LV"],
+        group: "AFC West",
+        team: null,
+      }),
     ]);
     expect(raiders.name).toBe("Las Vegas Raiders");
     expect(raiders.detail).toBe("AFC West · 1980–2025");
@@ -189,7 +202,10 @@ describe("NFL index", () => {
     });
     // A team outranks players for the same match class.
     const teams = await suggest(t, "kansas", "nfl");
-    expect(teams[0]).toMatchObject({ kind: "team", name: "Kansas City Chiefs" });
+    expect(teams[0]).toMatchObject({
+      kind: "team",
+      name: "Kansas City Chiefs",
+    });
     expect(teams[0].href).toMatch(/^\/nfl\/teams\//);
     // Short queries and other leagues return nothing.
     expect(await suggest(t, "t")).toEqual([]);
@@ -217,10 +233,19 @@ describe("NFL index", () => {
     // 2025 is republished without the unobserved player, plus a newcomer.
     await publishNfl(t, 2025, [
       ...DEFAULT_PLAYERS.slice(0, 2),
-      { id: "00-0000009", name: "Newcomer Quarterback", yards: 50, attempts: 10 },
+      {
+        id: "00-0000009",
+        name: "Newcomer Quarterback",
+        yards: 50,
+        attempts: 10,
+      },
     ]);
     const result = await sync(t, "nfl", 2025);
-    expect(result.counts).toMatchObject({ inserted: 1, retired: 1, deleted: 0 });
+    expect(result.counts).toMatchObject({
+      inserted: 1,
+      retired: 1,
+      deleted: 0,
+    });
     const [unobserved] = await suggest(t, "unobserved");
     expect(unobserved.detail).toBe("QB · Kansas City Chiefs · 2024");
     expect((await suggest(t, "newcomer"))[0].name).toBe("Newcomer Quarterback");
@@ -241,7 +266,10 @@ describe("NFL index", () => {
     await sync(t, "nfl", 2025);
     // Republished with nobody: every shard is empty, but the shards that held
     // members must still be split by the members they retire.
-    const prior = await t.query(internal.search.sync.memberCounts, { league: "nfl", season: 2025 });
+    const prior = await t.query(internal.search.sync.memberCounts, {
+      league: "nfl",
+      season: 2025,
+    });
     expect(prior.reduce((a, b) => a + b, 0)).toBe(5);
     await t.run(async (ctx) => {
       // Inflate the recorded membership so one shard alone exceeds the bound.
@@ -323,7 +351,11 @@ describe("suggest", () => {
     // Prominent modern players fill both prefix scans ("te", "br").
     for (let i = 0; i < 110; i++)
       await seed(t, `00-te${i}`, [
-        season(2025, { name: `Ted${i} Brook${i}`, production: 5000, games: 200 }),
+        season(2025, {
+          name: `Ted${i} Brook${i}`,
+          production: 5000,
+          games: 200,
+        }),
       ]);
     // Other entries sharing the surname compete for the full-text rows.
     for (let i = 0; i < 20; i++)
@@ -332,11 +364,18 @@ describe("suggest", () => {
       ]);
     // A pre-1999 roster observation: one season, one entity.
     await seed(t, "roster-terry", [
-      season(1975, { name: "Terry Bradshaw", team: "Pittsburgh Steelers", production: 90 }),
+      season(1975, {
+        name: "Terry Bradshaw",
+        team: "Pittsburgh Steelers",
+        production: 90,
+      }),
     ]);
     for (const q of ["Terry Bradshaw", "terry brad", "terry bradshaw "]) {
       const found = await suggest(t, q, "nfl");
-      expect(found[0], q).toMatchObject({ id: "roster-terry", name: "Terry Bradshaw" });
+      expect(found[0], q).toMatchObject({
+        id: "roster-terry",
+        name: "Terry Bradshaw",
+      });
     }
   });
 });
@@ -356,7 +395,10 @@ describe("college index", () => {
       detail: "Big Test · FBS",
       href: "/college/teams/1",
     });
-    const status = await t.query(internal.search.sync.status, { league: "college", season: 2025 });
+    const status = await t.query(internal.search.sync.status, {
+      league: "college",
+      season: 2025,
+    });
     expect(status.members).toBe(model.teams.length + model.players.length);
     const player = model.players.find((p) => p.games > 0)!;
     const found = await suggest(t, player.name, "college", 12);

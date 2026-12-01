@@ -364,7 +364,9 @@ export function QuestionAnswer({ result }: { result: NflQuestionResult }) {
                     <span aria-hidden="true" className="hidden h-1.5 w-full max-w-64 sm:flex">
                       <span
                         className="ml-auto h-full rounded-full bg-(--chart-1)"
-                        style={{ width: `${max ? (Math.abs(row.value) / max) * 100 : 0}%` }}
+                        style={{
+                          width: `${max ? (Math.abs(row.value) / max) * 100 : 0}%`,
+                        }}
                       />
                     </span>
                     <span className="min-w-14 font-semibold">{formatStat(row.value, kind)}</span>

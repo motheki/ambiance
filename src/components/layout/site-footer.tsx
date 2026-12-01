@@ -1,10 +1,18 @@
 import Link from "next/link";
 import { GLOBAL_LINKS, LEAGUES } from "@/components/layout/nav-config";
 
-type FooterColumn = { id: string; title: string; links: { label: string; href: string }[] };
+type FooterColumn = {
+  id: string;
+  title: string;
+  links: { label: string; href: string }[];
+};
 
 const COLUMNS: FooterColumn[] = [
-  ...LEAGUES.map((league) => ({ id: league.id, title: league.label, links: league.sections })),
+  ...LEAGUES.map((league) => ({
+    id: league.id,
+    title: league.label,
+    links: league.sections,
+  })),
   { id: "data", title: "Data", links: GLOBAL_LINKS },
 ];
 

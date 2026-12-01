@@ -82,7 +82,9 @@ describe("typeahead contract (frontend)", () => {
       new Promise((_resolve, reject) =>
         init.signal?.addEventListener("abort", () => reject(new DOMException("x", "AbortError"))),
       )) as unknown as typeof fetch;
-    const pending = fetchSuggestions("tom", "nfl", { signal: controller.signal });
+    const pending = fetchSuggestions("tom", "nfl", {
+      signal: controller.signal,
+    });
     controller.abort();
     await expect(pending).rejects.toThrow();
   });

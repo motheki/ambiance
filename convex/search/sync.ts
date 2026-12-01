@@ -149,13 +149,22 @@ export const nflPage = internalQuery({
           });
         }
       }
-    return { stale: false, entities, next: end < c.SHARDS ? String(end) : null, teams };
+    return {
+      stale: false,
+      entities,
+      next: end < c.SHARDS ? String(end) : null,
+      teams,
+    };
   },
 });
 
 /** One page of a college generation: players in id order, teams on the first. */
 export const collegePage = internalQuery({
-  args: { season: v.number(), generation: v.string(), cursor: v.union(v.string(), v.null()) },
+  args: {
+    season: v.number(),
+    generation: v.string(),
+    cursor: v.union(v.string(), v.null()),
+  },
   returns: extracted,
   handler: async (ctx, { season, generation, cursor }) => {
     const active = await activeGeneration(ctx, "college", season);
@@ -214,7 +223,11 @@ export const collegePage = internalQuery({
           }),
         },
       });
-    return { stale: false, entities, next: page.isDone ? null : page.continueCursor };
+    return {
+      stale: false,
+      entities,
+      next: page.isDone ? null : page.continueCursor,
+    };
   },
 });
 
@@ -232,7 +245,13 @@ const counts = v.object({
   retired: v.number(),
   deleted: v.number(),
 });
-const zero = (): Counts => ({ inserted: 0, updated: 0, unchanged: 0, retired: 0, deleted: 0 });
+const zero = (): Counts => ({
+  inserted: 0,
+  updated: 0,
+  unchanged: 0,
+  retired: 0,
+  deleted: 0,
+});
 
 async function entryFor(ctx: QueryCtx, league: SearchLeague, kind: SearchKind, id: string) {
   return ctx.db
@@ -309,7 +328,14 @@ async function writeEntry(
     }
   }
   for (const key of wanted)
-    await ctx.db.insert("searchKeys", { league, key, entry, kind, entityId: id, ...display });
+    await ctx.db.insert("searchKeys", {
+      league,
+      key,
+      entry,
+      kind,
+      entityId: id,
+      ...display,
+    });
 }
 
 /** Apply one or more shards of a season. No-op (stale) unless the season still
@@ -376,7 +402,12 @@ export const applyShards = internalMutation({
       if (members && !list.length) await ctx.db.delete("searchMembers", members._id);
       else if (members) await ctx.db.patch("searchMembers", members._id, { members: list });
       else if (list.length)
-        await ctx.db.insert("searchMembers", { league, season, shard, members: list });
+        await ctx.db.insert("searchMembers", {
+          league,
+          season,
+          shard,
+          members: list,
+        });
     }
     return { stale: false, counts: total };
   },
@@ -426,7 +457,11 @@ export const memberCounts = internalQuery({
 
 /** Extract a published season and apply it shard by shard. */
 export const syncSeason = internalAction({
-  args: { league: leagueValidator, season: v.number(), dryRun: v.optional(v.boolean()) },
+  args: {
+    league: leagueValidator,
+    season: v.number(),
+    dryRun: v.optional(v.boolean()),
+  },
   returns: syncResult,
   handler: async (ctx, { league, season, dryRun }) => {
     const started = Date.now();
@@ -440,10 +475,22 @@ export const syncSeason = internalAction({
       transactions: 0,
       counts: zero(),
     };
-    const generation = await ctx.runQuery(internal.search.sync.generation, { league, season });
-    if (!generation) return { ...result, outcome: "missing" as const, ms: Date.now() - started };
+    const generation = await ctx.runQuery(internal.search.sync.generation, {
+      league,
+      season,
+    });
+    if (!generation)
+      return {
+        ...result,
+        outcome: "missing" as const,
+        ms: Date.now() - started,
+      };
     result.generation = generation;
-    const stale = () => ({ ...result, outcome: "stale" as const, ms: Date.now() - started });
+    const stale = () => ({
+      ...result,
+      outcome: "stale" as const,
+      ms: Date.now() - started,
+    });
     const entities: ShardEntity[] = [];
     if (league === "nfl") {
       const teamNames = new Map<string, string>();
@@ -471,8 +518,15 @@ export const syncSeason = internalAction({
     } else {
       let cursor: string | null = null;
       do {
-        const page: { stale: boolean; entities: ShardEntity[]; next: string | null } =
-          await ctx.runQuery(internal.search.sync.collegePage, { season, generation, cursor });
+        const page: {
+          stale: boolean;
+          entities: ShardEntity[];
+          next: string | null;
+        } = await ctx.runQuery(internal.search.sync.collegePage, {
+          season,
+          generation,
+          cursor,
+        });
         if (page.stale) return stale();
         entities.push(...page.entities);
         cursor = page.next;
@@ -493,7 +547,10 @@ export const syncSeason = internalAction({
     // A shard's work is its incoming members plus the prior members it may
     // retire, so a season that drops many entities still splits into bounded
     // transactions.
-    const prior = await ctx.runQuery(internal.search.sync.memberCounts, { league, season });
+    const prior = await ctx.runQuery(internal.search.sync.memberCounts, {
+      league,
+      season,
+    });
     const groups: { shard: number; entities: ShardEntity[] }[][] = [[]];
     let size = 0;
     for (const [shard, members] of shards.entries()) {
@@ -506,7 +563,12 @@ export const syncSeason = internalAction({
       size += work;
     }
     result.transactions = groups.length;
-    if (dryRun) return { ...result, outcome: "planned" as const, ms: Date.now() - started };
+    if (dryRun)
+      return {
+        ...result,
+        outcome: "planned" as const,
+        ms: Date.now() - started,
+      };
     for (const group of groups) {
       const applied = await ctx.runMutation(internal.search.sync.applyShards, {
         league,

@@ -9,7 +9,10 @@ test("a packed value reads back exactly, in a fraction of its size", () => {
     linked: i % 2 === 0,
     stats: { receiving: { rec: i, yds: i * 11, td: i % 4, long: null } },
   }));
-  const value = { home: { teamId: "1", totals: null, players }, away: { teamId: "2" } };
+  const value = {
+    home: { teamId: "1", totals: null, players },
+    away: { teamId: "2" },
+  };
   const packed = packJson(value);
   expect(packed).toBeInstanceOf(ArrayBuffer);
   expect(unpackJson(packed)).toEqual(value);

@@ -23,7 +23,11 @@ export type NflLeaderBoard = {
   rows: NflLeaderRow[];
 };
 type BoardDefinition = { key: string; label: string; kind: StatKind };
-export type NflLeaderGroup = { id: string; label: string; boards: BoardDefinition[] };
+export type NflLeaderGroup = {
+  id: string;
+  label: string;
+  boards: BoardDefinition[];
+};
 
 const board = (key: string, label: string, kind: StatKind = "count"): BoardDefinition => ({
   key,

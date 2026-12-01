@@ -77,7 +77,10 @@ export function sectionHref(href: string, season?: string | null): string {
 export function sectionCrumbs(league: LeagueId, sectionId?: string, season?: number) {
   const entry = leagueById(league);
   const crumbs = [
-    { label: entry.label, href: sectionHref(entry.href, season ? String(season) : null) },
+    {
+      label: entry.label,
+      href: sectionHref(entry.href, season ? String(season) : null),
+    },
   ];
   const section = entry.sections.find((item) => item.id === sectionId && item.href !== entry.href);
   if (section)

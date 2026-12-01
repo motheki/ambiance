@@ -29,7 +29,11 @@ const LISTED: CfbGroup[] = ["QB", "RB", "WR", "TE", "DL", "LB", "DB", "K", "P"];
 async function browse(input: { season?: number; group?: string; teamId?: string }, page: number) {
   let cursor: string | undefined;
   for (let n = 1; ; n++) {
-    const result = await getCfbPlayers({ ...input, cursor, limit: BROWSE_PAGE_SIZE });
+    const result = await getCfbPlayers({
+      ...input,
+      cursor,
+      limit: BROWSE_PAGE_SIZE,
+    });
     if (!result || n === page || !result.cursor) return { result, page: n };
     cursor = result.cursor;
   }
@@ -55,7 +59,14 @@ async function Content({ searchParams }: CfbPageProps) {
       getCfbTeams(requested),
       q
         ? null
-        : browse({ season: requested, group: group || undefined, teamId: team || undefined }, page),
+        : browse(
+            {
+              season: requested,
+              group: group || undefined,
+              teamId: team || undefined,
+            },
+            page,
+          ),
       q ? searchCfb(q, requested) : null,
     ]);
     if (!directory) seasons = await getCfbSeasons();

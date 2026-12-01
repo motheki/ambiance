@@ -28,7 +28,10 @@ export const searchTables = {
     version: v.number(),
   })
     .index("by_entity", ["league", "kind", "entityId"])
-    .searchIndex("search_text", { searchField: "text", filterFields: ["league"] }),
+    .searchIndex("search_text", {
+      searchField: "text",
+      filterFields: ["league"],
+    }),
   searchKeys: defineTable({
     league,
     key: v.string(),

@@ -8,7 +8,9 @@ import { RESPONSE_BYTES, assetsUnchanged, mapLimit, sdv, sourceRecord, withSdv }
 configure({ retries: 0 });
 const scoreboard = () => sdv.nfl.espnNflScoreboard({ dates: 1994, limit: 1000 });
 const json = (value: unknown) =>
-  new Response(JSON.stringify(value), { headers: { "content-type": "application/json" } });
+  new Response(JSON.stringify(value), {
+    headers: { "content-type": "application/json" },
+  });
 const redirect = (location: string) => new Response(null, { status: 302, headers: { location } });
 
 test("library requests use the injected fetch, without credentials, and only inside a scope", async () => {
@@ -18,7 +20,11 @@ test("library requests use the injected fetch, without credentials, and only ins
   expect(String(url)).toMatch(
     /^https:\/\/site\.api\.espn\.com\/apis\/site\/v2\/sports\/football\/nfl\/scoreboard\?/,
   );
-  expect(init).toMatchObject({ method: "GET", redirect: "manual", credentials: "omit" });
+  expect(init).toMatchObject({
+    method: "GET",
+    redirect: "manual",
+    credentials: "omit",
+  });
   expect(new Headers(init?.headers).get("authorization")).toBeNull();
   await expect(scoreboard()).rejects.toThrow();
 });
@@ -86,11 +92,12 @@ test("the size cap applies to the bytes read, not to the declared length", async
   );
   await expect(withSdv(fetcher, undefined, scoreboard)).rejects.toThrow();
   expect(sent).toBeLessThanOrEqual(RESPONSE_BYTES / megabyte.byteLength + 2);
-  const declared = vi
-    .fn<typeof fetch>()
-    .mockImplementation(
-      async () => new Response("{}", { headers: { "content-length": String(RESPONSE_BYTES + 1) } }),
-    );
+  const declared = vi.fn<typeof fetch>().mockImplementation(
+    async () =>
+      new Response("{}", {
+        headers: { "content-length": String(RESPONSE_BYTES + 1) },
+      }),
+  );
   await expect(withSdv(declared, undefined, scoreboard)).rejects.toThrow();
 });
 

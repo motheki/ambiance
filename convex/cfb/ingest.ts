@@ -107,7 +107,13 @@ export const daily = internalAction({
     const now = new Date();
     const season = currentCfbSeason(now);
     const generation = await unchangedGeneration(ctx, season, now);
-    if (generation && (await ctx.runMutation(internal.cfb.store.confirm, { season, generation })))
+    if (
+      generation &&
+      (await ctx.runMutation(internal.cfb.store.confirm, {
+        season,
+        generation,
+      }))
+    )
       return { season, outcome: "unchanged" as const, generation };
     return refresh(ctx, season, false, now);
   },

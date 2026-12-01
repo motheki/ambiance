@@ -26,7 +26,11 @@ describe("school matching", () => {
   });
   test("the school is the full name without the mascot", () => {
     expect(
-      match({ fullName: "Miami Hurricanes", name: "Miami Hurricanes", mascot: "Hurricanes" }),
+      match({
+        fullName: "Miami Hurricanes",
+        name: "Miami Hurricanes",
+        mascot: "Hurricanes",
+      }),
     ).toEqual({ name: "Miami", teamId: "2390" });
     expect(match({ fullName: "Miami (OH) RedHawks", mascot: "RedHawks" })).toEqual({
       name: "Miami (OH)",
@@ -40,7 +44,10 @@ describe("school matching", () => {
   test("ambiguous names fall back to the abbreviation, else stay unlinked", () => {
     expect(match({ name: "Twin", abbreviation: "TW2" })?.teamId).toBe("2");
     expect(match({ name: "Twin" })?.teamId).toBeNull();
-    expect(match({ name: "Nowhere State" })).toEqual({ name: "Nowhere State", teamId: null });
+    expect(match({ name: "Nowhere State" })).toEqual({
+      name: "Nowhere State",
+      teamId: null,
+    });
     expect(match(null)).toBeNull();
   });
 });
@@ -51,7 +58,11 @@ test("team rankings keep On3's numbers and rank order", () => {
       list: [
         {
           overallRank: 2,
-          organization: { name: "Miami", fullName: "Miami Hurricanes", mascot: "Hurricanes" },
+          organization: {
+            name: "Miami",
+            fullName: "Miami Hurricanes",
+            mascot: "Hurricanes",
+          },
           commits: 33,
           fiveStars: 2,
           fourStars: 20,
@@ -61,7 +72,10 @@ test("team rankings keep On3's numbers and rank order", () => {
         },
         {
           overallRank: 1,
-          organization: { name: "Notre Dame", fullName: "Notre Dame Fighting Irish" },
+          organization: {
+            name: "Notre Dame",
+            fullName: "Notre Dame Fighting Irish",
+          },
           commits: 30,
         },
       ],
@@ -72,7 +86,11 @@ test("team rankings keep On3's numbers and rank order", () => {
     [1, "Notre Dame", "87"],
     [2, "Miami", "2390"],
   ]);
-  expect(teams[1]).toMatchObject({ averageRating: 90.12, score: 90.3, fiveStars: 2 });
+  expect(teams[1]).toMatchObject({
+    averageRating: 90.12,
+    score: 90.3,
+    fiveStars: 2,
+  });
   expect(teams[0]).toMatchObject({ fiveStars: null, score: null });
 });
 
@@ -140,7 +158,15 @@ test("a commitment named only by On3 key or slug still resolves", () => {
   expect(slug("miami")).toBeNull();
   const orgs = orgIndex(
     {
-      list: [{ organization: { key: 9533, name: "Ohio State", fullName: "Ohio State Buckeyes" } }],
+      list: [
+        {
+          organization: {
+            key: 9533,
+            name: "Ohio State",
+            fullName: "Ohio State Buckeyes",
+          },
+        },
+      ],
     },
     teamMatcher(refs),
   );
@@ -155,7 +181,12 @@ test("a commitment named only by On3 key or slug still resolves", () => {
   );
   expect(viaKey[0].commit).toEqual({ name: "Ohio State", teamId: "194" });
   const viaSlug = modelProspects(
-    [person({ isCommitted: true, committedOrganizationSlug: "miami-hurricanes" })],
+    [
+      person({
+        isCommitted: true,
+        committedOrganizationSlug: "miami-hurricanes",
+      }),
+    ],
     teamMatcher(refs),
     orgs,
     slug,

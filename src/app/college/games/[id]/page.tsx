@@ -30,8 +30,14 @@ async function Content({ params }: Props) {
             <GameInsights
               league="cfb"
               id={profile.game.gameId}
-              home={{ abbreviation: sideName(profile.game.home), score: profile.game.home.points }}
-              away={{ abbreviation: sideName(profile.game.away), score: profile.game.away.points }}
+              home={{
+                abbreviation: sideName(profile.game.home),
+                score: profile.game.home.points,
+              }}
+              away={{
+                abbreviation: sideName(profile.game.away),
+                score: profile.game.away.points,
+              }}
             />
           </DataReveal>
         }

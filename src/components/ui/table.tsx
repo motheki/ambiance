@@ -38,7 +38,10 @@ function Table({
   stickyFirstColumn = true,
   containerClassName,
   ...props
-}: React.ComponentProps<"table"> & { stickyFirstColumn?: boolean; containerClassName?: string }) {
+}: React.ComponentProps<"table"> & {
+  stickyFirstColumn?: boolean;
+  containerClassName?: string;
+}) {
   const ref = useOverflowEdges();
   return (
     <div

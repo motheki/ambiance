@@ -194,5 +194,14 @@ export async function acquireSeason(season: number, now = new Date()): Promise<S
   const rosters = await rows("loadCfbRosters", season, ROSTERS);
   const teamBox = await rows("loadCfbTeamBox", season, TEAM_BOX);
   const poll = await acquirePoll(season, now);
-  return { season, schedule, teamInfo, espnTeams, rosters, playerBox, teamBox, poll };
+  return {
+    season,
+    schedule,
+    teamInfo,
+    espnTeams,
+    rosters,
+    playerBox,
+    teamBox,
+    poll,
+  };
 }

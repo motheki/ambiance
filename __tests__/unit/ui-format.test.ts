@@ -52,7 +52,11 @@ describe("one number formatter", () => {
     expect(statKind("passingYards", "Passing yards")).toBe("count");
     expect(statKind("draftYear", "Draft year")).toBe("year");
     expect(
-      formatMetric({ key: "pfr_passing_pressure_pct", value: 0.2149, displayValue: null }),
+      formatMetric({
+        key: "pfr_passing_pressure_pct",
+        value: 0.2149,
+        displayValue: null,
+      }),
     ).toBe("21.5%");
     expect(formatMetric({ key: "x", value: null, displayValue: "64.123456%" })).toBe("64.1%");
     expect(formatMetric({ key: "x", value: null, displayValue: "1,234" })).toBe("1,234");

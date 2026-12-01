@@ -139,7 +139,11 @@ describe("tick", () => {
     const t = convexTest(schema, modules);
     if (seasons)
       await t.run((ctx) =>
-        ctx.db.insert("cfbSeasons", { season: 2026, active: null, checkedAt: 0 }),
+        ctx.db.insert("cfbSeasons", {
+          season: 2026,
+          active: null,
+          checkedAt: 0,
+        }),
       );
     const queued = await t.mutation(internal.cadence.tick, {});
     const scheduled = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());

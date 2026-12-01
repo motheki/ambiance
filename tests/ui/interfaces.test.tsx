@@ -118,7 +118,9 @@ test("the team directory lists every club in its division with its record", asyn
       season={2026}
     />,
   );
-  const division = screen.getByRole("table", { name: "Test Division standings" });
+  const division = screen.getByRole("table", {
+    name: "Test Division standings",
+  });
   expect(division.textContent).toContain("1-0");
   expect(division.textContent).toContain("0-1");
   expect(division.textContent).toContain("+7");
@@ -132,7 +134,13 @@ test("the week picker moves by keyboard and by agent and restores focus", async 
     <NflGames
       games={[
         ...games,
-        { ...games[1], id: "future", week: 2, completed: false, date: "2027-01-01" },
+        {
+          ...games[1],
+          id: "future",
+          week: 2,
+          completed: false,
+          date: "2027-01-01",
+        },
       ]}
       teams={[home, away]}
       asOfDate="2026-10-01"
@@ -167,7 +175,12 @@ test("chart statistics are named choices for agents", async () => {
           kind: "count",
           points: [{ label: "2026", value: 300 }],
         },
-        { key: "tds", label: "Touchdowns", kind: "count", points: [{ label: "2026", value: 5 }] },
+        {
+          key: "tds",
+          label: "Touchdowns",
+          kind: "count",
+          points: [{ label: "2026", value: 5 }],
+        },
       ]}
     />,
   );

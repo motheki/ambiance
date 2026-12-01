@@ -17,7 +17,10 @@ type Cached = {
   fetchedAt: number;
   data: Infer<typeof insight> | null;
 };
-const result = v.object({ final: v.boolean(), data: v.union(insight, v.null()) });
+const result = v.object({
+  final: v.boolean(),
+  data: v.union(insight, v.null()),
+});
 
 type Espn = Record<string, (params: Record<string, unknown>) => Promise<unknown>>;
 const nfl = () => sdv.nfl as unknown as Espn;
@@ -54,10 +57,14 @@ async function read(kind: League, espnId: string) {
   const espn = kind === "nfl" ? nfl() : cfb();
   const [summary, odds] = await Promise.all([
     optional(() =>
-      espn[kind === "nfl" ? "espnNflSummary" : "espnCfbSummary"]({ event_id: espnId }),
+      espn[kind === "nfl" ? "espnNflSummary" : "espnCfbSummary"]({
+        event_id: espnId,
+      }),
     ),
     optional(() =>
-      espn[kind === "nfl" ? "espnNflGameOdds" : "espnCfbGameOdds"]({ event_id: espnId }),
+      espn[kind === "nfl" ? "espnNflGameOdds" : "espnCfbGameOdds"]({
+        event_id: espnId,
+      }),
     ),
   ]);
   return modelInsight(summary, odds);

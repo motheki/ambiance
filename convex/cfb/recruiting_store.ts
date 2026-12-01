@@ -25,7 +25,11 @@ export const teamRefs = internalQuery({
     if (!overview) return [];
     const { fbs, fcs } = overviewOf(overview);
     return [...fbs, ...fcs].flatMap((conference) =>
-      conference.teams.map(({ teamId, name, abbreviation }) => ({ teamId, name, abbreviation })),
+      conference.teams.map(({ teamId, name, abbreviation }) => ({
+        teamId,
+        name,
+        abbreviation,
+      })),
     );
   },
 });

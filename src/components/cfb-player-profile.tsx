@@ -185,7 +185,11 @@ export function CfbPlayerProfile({
             <Badge variant="secondary">{player.position ?? group ?? "—"}</Badge>
             {player.jersey !== null && <span className="tabular-nums">#{player.jersey}</span>}
             <CfbTeamMark
-              team={{ teamId: player.teamId, name: player.team, logo: team?.logo }}
+              team={{
+                teamId: player.teamId,
+                name: player.team,
+                logo: team?.logo,
+              }}
               season={season}
               linked={Boolean(team)}
               className="font-medium text-foreground"

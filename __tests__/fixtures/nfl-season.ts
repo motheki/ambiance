@@ -3,7 +3,13 @@
 import type { SeasonInput } from "../../convex/nflverse/model";
 
 export const RETRIEVED_AT = "2026-11-01T00:00:00Z";
-type Player = { id: string; name: string; position?: string; yards?: number; attempts?: number };
+type Player = {
+  id: string;
+  name: string;
+  position?: string;
+  yards?: number;
+  attempts?: number;
+};
 export const DEFAULT_PLAYERS: Player[] = [
   { id: "00-0000001", name: "Test Quarterback", yards: 300, attempts: 30 },
   { id: "00-0000002", name: "Other Quarterback", yards: 200, attempts: 25 },

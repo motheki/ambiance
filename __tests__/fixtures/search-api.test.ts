@@ -15,7 +15,11 @@ const suggest = mock<(input: unknown) => Promise<unknown>>(async () => [
 const lifetime = mock(() => {});
 const tags = mock(() => {});
 mock.module("server-only", () => ({}));
-mock.module("next/cache", () => ({ cacheLife: lifetime, cacheTag: tags, revalidateTag: mock() }));
+mock.module("next/cache", () => ({
+  cacheLife: lifetime,
+  cacheTag: tags,
+  revalidateTag: mock(),
+}));
 mock.module("../../src/lib/convex-store", () => ({
   createConvexNflStore: () => ({}),
   answerConvexQuestion: mock(),
@@ -48,8 +52,16 @@ test("returns the contract shape with shared-cache headers", async () => {
     href: "/nfl/players/00-0019596",
   });
   // The cache key is the normalized query.
-  expect(suggest).toHaveBeenCalledWith({ q: "tom brady", league: "nfl", limit: 5 });
-  expect(lifetime).toHaveBeenCalledWith({ stale: 300, revalidate: 300, expire: 3600 });
+  expect(suggest).toHaveBeenCalledWith({
+    q: "tom brady",
+    league: "nfl",
+    limit: 5,
+  });
+  expect(lifetime).toHaveBeenCalledWith({
+    stale: 300,
+    revalidate: 300,
+    expire: 3600,
+  });
   expect(tags).toHaveBeenCalledWith("search", "football", "football:cross-season", "cfb");
 });
 
@@ -84,7 +96,10 @@ test("invalid parameters are a 400 with no trace and no read", async () => {
     expect(response.status).toBe(400);
     expect(response.headers.get("cache-control")).toBe("no-store");
     const body = await response.json();
-    expect(body).toEqual({ code: "INVALID_SEARCH", message: "Invalid football request." });
+    expect(body).toEqual({
+      code: "INVALID_SEARCH",
+      message: "Invalid football request.",
+    });
   }
   expect(suggest).not.toHaveBeenCalled();
 });

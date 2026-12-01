@@ -94,9 +94,11 @@ export function scoreboardEvents(payload: unknown, season: number): EspnEvent[] 
     // A bracket slot whose participant is not decided yet ("TBD") names no team.
     if (sides.some((side) => side.id === null)) continue;
     const home = sides.find((side) => side.homeAway === "home") as
-      { id: string; score: number | null } | undefined;
+      | { id: string; score: number | null }
+      | undefined;
     const away = sides.find((side) => side.homeAway === "away") as
-      { id: string; score: number | null } | undefined;
+      | { id: string; score: number | null }
+      | undefined;
     if (sides.length !== 2 || !home || !away) throw new Error("ESPN_EVENT_MALFORMED");
     const status = object(object(event.status)?.type);
     const name = string(status?.name);

@@ -76,7 +76,13 @@ type SeasonRow = {
   games: number | null;
   get: Lookup;
 };
-type GameRow = { key: string; entry: TeamGame | null; date: string; get: Lookup; played: boolean };
+type GameRow = {
+  key: string;
+  entry: TeamGame | null;
+  date: string;
+  get: Lookup;
+  played: boolean;
+};
 
 export function NflPlayerProfile({
   profile,
@@ -350,7 +356,13 @@ export function NflPlayerProfile({
                   stats={seasonColumns}
                   rows={seasons}
                   footer={[
-                    { key: "career", season: 0, team: null, games: careerGames, get: career },
+                    {
+                      key: "career",
+                      season: 0,
+                      team: null,
+                      games: careerGames,
+                      get: career,
+                    },
                   ]}
                   lead={[
                     {

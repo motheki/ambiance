@@ -26,7 +26,9 @@ for (const colorScheme of ["light", "dark"] as const) {
     await expect(position).toBeFocused();
     await expect(page.locator(".league-link[aria-current]")).toHaveText("NFL");
     await expect(page.locator('.section-tab[aria-current="page"]')).toHaveText("Players");
-    await expect(page.locator('[data-slot="table-head"]').first()).toBeVisible({ timeout: 30000 });
+    await expect(page.locator('[data-slot="table-head"]').first()).toBeVisible({
+      timeout: 30000,
+    });
     const colors = await page.evaluate(() => {
       const luminance = (rgb: number[]) =>
         rgb
@@ -184,7 +186,9 @@ test("a route change never draws two pages at once", async ({ page }) => {
     requestAnimationFrame(sample);
   });
   await link.click();
-  await expect(page.getByTestId("team-content")).toBeVisible({ timeout: 30000 });
+  await expect(page.getByTestId("team-content")).toBeVisible({
+    timeout: 30000,
+  });
   expect(await page.evaluate(() => (window as unknown as { overlaps: number }).overlaps)).toBe(0);
 });
 
@@ -207,11 +211,15 @@ test("college has its own six sections, keeps the season and fits a phone", asyn
   ).toBeLessThanOrEqual(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await tabs.nth(3).click();
-  await expect(page.getByTestId("cfb-games-content")).toBeVisible({ timeout: 30000 });
+  await expect(page.getByTestId("cfb-games-content")).toBeVisible({
+    timeout: 30000,
+  });
   await expect(page).toHaveURL(/\/college\/games\?season=2025/);
   const game = page.locator('main a[href^="/college/games/"]').first();
   await game.click();
-  await expect(page.getByTestId("cfb-game-content")).toBeVisible({ timeout: 30000 });
+  await expect(page.getByTestId("cfb-game-content")).toBeVisible({
+    timeout: 30000,
+  });
   await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Games");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
@@ -221,12 +229,18 @@ test("college profiles have a breadcrumb and a sticky section bar", async ({ pag
   const team = page.locator('main a[href^="/college/teams/"]').first();
   await expect(team).toBeVisible({ timeout: 30000 });
   await team.click();
-  await expect(page.getByTestId("cfb-team-content")).toBeVisible({ timeout: 30000 });
+  await expect(page.getByTestId("cfb-team-content")).toBeVisible({
+    timeout: 30000,
+  });
   await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Teams");
   await page.getByRole("link", { name: "Roster", exact: true }).click();
   await expect(page).toHaveURL(/#roster$/);
   const player = page.locator('#roster a[href^="/college/players/"]').first();
   await player.click();
-  await expect(page.getByTestId("cfb-player-content")).toBeVisible({ timeout: 30000 });
-  await expect(page.getByRole("region", { name: "Game log" })).toBeVisible({ timeout: 30000 });
+  await expect(page.getByTestId("cfb-player-content")).toBeVisible({
+    timeout: 30000,
+  });
+  await expect(page.getByRole("region", { name: "Game log" })).toBeVisible({
+    timeout: 30000,
+  });
 });

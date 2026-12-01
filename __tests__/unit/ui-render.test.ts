@@ -33,7 +33,12 @@ describe("actual chart components render safe semantic HTML", () => {
       h(MetricChart, {
         label: "Career",
         series: [
-          { key: "yards", label: "Yards", kind: "count", points: [{ label: "2026", value: null }] },
+          {
+            key: "yards",
+            label: "Yards",
+            kind: "count",
+            points: [{ label: "2026", value: null }],
+          },
         ],
       }),
     );
@@ -127,7 +132,11 @@ describe("statistic columns", () => {
         categories: [STAT_CATEGORIES.rushing],
         label: "Test season",
         lines: [
-          { key: "s", label: "2026", get: metricLookup([metric("rushingYards", -5, "rushing")]) },
+          {
+            key: "s",
+            label: "2026",
+            get: metricLookup([metric("rushingYards", -5, "rushing")]),
+          },
         ],
       }),
     );

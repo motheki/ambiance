@@ -42,7 +42,11 @@ export const computeSeasonPeers = internalQuery({
     const players = await new Snapshot(ctx, ref).players();
     return (Object.keys(SPIDER_GROUPS) as SpiderGroup[]).map((group) => {
       const peers = spiderPeers(group, ref.season, players);
-      return { group, players: peers.players, distributions: peers.distributions };
+      return {
+        group,
+        players: peers.players,
+        distributions: peers.distributions,
+      };
     });
   },
 });
@@ -63,7 +67,11 @@ export const storePeers = internalMutation({
           q.eq("season", args.season).eq("group", peers.group),
         )
         .unique();
-      const doc = { season: args.season, generation: args.generation, ...peers };
+      const doc = {
+        season: args.season,
+        generation: args.generation,
+        ...peers,
+      };
       if (existing) await ctx.db.replace("footballPeers", existing._id, doc);
       else await ctx.db.insert("footballPeers", doc);
     }
@@ -132,11 +140,25 @@ export const buildSeason = internalAction({
   returns: buildResult,
   handler: async (ctx, { season, dryRun }) => {
     const started = Date.now();
-    const result = { season, generation: null as string | null, leaders: 0, peers: 0 };
+    const result = {
+      season,
+      generation: null as string | null,
+      leaders: 0,
+      peers: 0,
+    };
     const active = await ctx.runQuery(internal.nflverse.derived.activeGeneration, { season });
-    if (!active) return { ...result, outcome: "missing" as const, ms: Date.now() - started };
+    if (!active)
+      return {
+        ...result,
+        outcome: "missing" as const,
+        ms: Date.now() - started,
+      };
     result.generation = active;
-    const stale = () => ({ ...result, outcome: "stale" as const, ms: Date.now() - started });
+    const stale = () => ({
+      ...result,
+      outcome: "stale" as const,
+      ms: Date.now() - started,
+    });
     const tables = await ctx.runQuery(internal.nflverse.derived.computeSeasonLeaders, {
       season,
       generation: active,
@@ -149,7 +171,12 @@ export const buildSeason = internalAction({
     });
     if (!groups) return stale();
     result.peers = groups.filter((g) => g.players > 0).length;
-    if (dryRun) return { ...result, outcome: "planned" as const, ms: Date.now() - started };
+    if (dryRun)
+      return {
+        ...result,
+        outcome: "planned" as const,
+        ms: Date.now() - started,
+      };
     for (const [ref, args] of [
       [internal.nflverse.derived.storeLeaders, { season, generation: active, tables }],
       [internal.nflverse.derived.storePeers, { season, generation: active, groups }],

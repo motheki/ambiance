@@ -61,12 +61,22 @@ const coreOdds = {
       overUnder: 49.5,
       homeTeamOdds: {
         moneyLine: -230,
-        open: { pointSpread: { american: "-3.5" }, moneyLine: { american: "-175" } },
+        open: {
+          pointSpread: { american: "-3.5" },
+          moneyLine: { american: "-175" },
+        },
       },
-      awayTeamOdds: { moneyLine: 195, open: { moneyLine: { american: "+150" } } },
+      awayTeamOdds: {
+        moneyLine: 195,
+        open: { moneyLine: { american: "+150" } },
+      },
       open: { total: { american: "50.5" } },
     },
-    { provider: { name: "ESPN Bet - Live Odds" }, details: "KC -5.5", spread: -5.5 },
+    {
+      provider: { name: "ESPN Bet - Live Odds" },
+      details: "KC -5.5",
+      spread: -5.5,
+    },
     { provider: { name: "ESPN BET" }, details: "duplicate", spread: -9 },
     { provider: { name: "Empty book" } },
   ],
@@ -77,9 +87,19 @@ describe("win probability", () => {
     const points = modelWinProbability(summary);
     expect(points).toHaveLength(4);
     expect(points[0]).toMatchObject({ period: null, home: 0.6187, text: null });
-    expect(points[2]).toMatchObject({ period: 1, clock: "9:12", homeScore: 7, home: 0.72 });
+    expect(points[2]).toMatchObject({
+      period: 1,
+      clock: "9:12",
+      homeScore: 7,
+      home: 0.72,
+    });
     // An unknown play keeps the previous play's state.
-    expect(points[3]).toMatchObject({ period: 1, clock: "9:12", homeScore: 7, text: null });
+    expect(points[3]).toMatchObject({
+      period: 1,
+      clock: "9:12",
+      homeScore: 7,
+      text: null,
+    });
   });
   test("thins long games to the point budget, keeping both ends", () => {
     const long = {
@@ -115,7 +135,11 @@ describe("betting lines", () => {
   test("falls back to a summary's pickcenter and merges books", () => {
     const insight = modelInsight(summary, coreOdds)!;
     expect(insight.lines.map((l) => l.provider)).toEqual(["ESPN BET", "DraftKings"]);
-    expect(insight.lines[1]).toMatchObject({ spread: 16.5, homeMoneyline: 550, openSpread: null });
+    expect(insight.lines[1]).toMatchObject({
+      spread: 16.5,
+      homeMoneyline: 550,
+      openSpread: null,
+    });
   });
   test("odds strings parse; anything else is unknown", () => {
     expect(oddsNumber("+150")).toBe(150);

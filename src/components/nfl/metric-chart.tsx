@@ -13,7 +13,12 @@ const BarChart = dynamic(() => import("@/components/nfl/nfl-bar-chart"), {
   loading: () => <Skeleton className="size-full" aria-label="Loading chart" />,
 });
 
-export type ChartSeries = { key: string; label: string; kind: StatKind; points: BarPoint[] };
+export type ChartSeries = {
+  key: string;
+  label: string;
+  kind: StatKind;
+  points: BarPoint[];
+};
 
 export function hasValues(points: BarPoint[]) {
   return points.some((point) => point.value !== null && Number.isFinite(point.value));

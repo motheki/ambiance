@@ -10,7 +10,13 @@ import {
 } from "@/components/data/image-url";
 
 /** One size scale for every avatar and logo on the site. */
-export const ENTITY_IMAGE_SIZES = { xs: 20, sm: 28, md: 40, lg: 64, xl: 96 } as const;
+export const ENTITY_IMAGE_SIZES = {
+  xs: 20,
+  sm: 28,
+  md: 40,
+  lg: 64,
+  xl: 96,
+} as const;
 export type EntityImageSize = keyof typeof ENTITY_IMAGE_SIZES;
 export type { EntityImageKind } from "@/components/data/image-url";
 
@@ -40,7 +46,10 @@ export function EntityImage({
   const resolved = kind ?? imageKind(url);
   const px = ENTITY_IMAGE_SIZES[size];
   // Keyed by URL: a mounted image that failed must still load a new source.
-  const [status, setStatus] = useState<{ url?: string; value: "idle" | "loading" | "error" }>({
+  const [status, setStatus] = useState<{
+    url?: string;
+    value: "idle" | "loading" | "error";
+  }>({
     url,
     value: "idle",
   });

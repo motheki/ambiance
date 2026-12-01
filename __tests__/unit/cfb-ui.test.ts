@@ -21,9 +21,13 @@ import { LEAGUES } from "../../src/components/layout/nav-config";
 
 describe("college links", () => {
   test("sections keep the season and filters; empty filters are dropped", () => {
-    expect(cfbSectionHref("players", 2025, { group: "QB", team: "", page: undefined })).toBe(
-      "/college/players?season=2025&group=QB",
-    );
+    expect(
+      cfbSectionHref("players", 2025, {
+        group: "QB",
+        team: "",
+        page: undefined,
+      }),
+    ).toBe("/college/players?season=2025&group=QB");
     expect(cfbSectionHref("", null)).toBe("/college");
     expect(cfbGameHref("401")).toBe("/college/games/401");
   });
@@ -42,7 +46,10 @@ describe("college links", () => {
   test("weeks round-trip through the URL and the postseason says so", () => {
     expect(cfbWeekParam("regular", 13)).toBe("13");
     expect(cfbWeekParam("postseason", 1)).toBe("post-1");
-    expect(parseCfbWeek("post-1")).toEqual({ seasonType: "postseason", week: 1 });
+    expect(parseCfbWeek("post-1")).toEqual({
+      seasonType: "postseason",
+      week: 1,
+    });
     expect(parseCfbWeek("13")).toEqual({ seasonType: "regular", week: 13 });
     expect(parseCfbWeek("99")).toBeUndefined();
     expect(parseCfbWeek("x")).toBeUndefined();
@@ -60,7 +67,9 @@ describe("college statistic columns", () => {
     expect(new Set(CFB_CATEGORIES.map((c) => c.id)).size).toBe(CFB_CATEGORIES.length);
   });
   test("values come from the stat line; missing stays missing and rates use one decimal", () => {
-    const get = cfbLookup({ passing: { cmp: 30, att: 40, yds: 333, td: 3, int: null } });
+    const get = cfbLookup({
+      passing: { cmp: 30, att: 40, yds: 333, td: 3, int: null },
+    });
     const { column: pct } = cfbStat("passing.pct");
     expect(formatStat(pct.value(get), pct.kind)).toBe("75.0%");
     expect(cfbStat("passing.int").column.value(get)).toBeNull();

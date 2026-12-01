@@ -4,7 +4,12 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Segmented } from "@/components/data/segmented";
 import { cn } from "@/lib/utils";
 
-export type SwitchView = { id: string; label: ReactNode; title?: string; content: ReactNode };
+export type SwitchView = {
+  id: string;
+  label: ReactNode;
+  title?: string;
+  content: ReactNode;
+};
 
 /**
  * One of a few server-rendered views (FBS | FCS, a position group) behind a

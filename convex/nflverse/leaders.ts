@@ -31,7 +31,10 @@ export const leaderRow = v.object({
   games: v.union(v.number(), v.null()),
 });
 export type LeaderRow = Infer<typeof leaderRow>;
-export const leaderMetric = v.object({ key: v.string(), rows: v.array(leaderRow) });
+export const leaderMetric = v.object({
+  key: v.string(),
+  rows: v.array(leaderRow),
+});
 export type LeaderMetric = Infer<typeof leaderMetric>;
 
 /** The ordering `questions.ask` uses for a descending leaderboard. */

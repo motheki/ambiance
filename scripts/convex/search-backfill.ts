@@ -188,7 +188,11 @@ function safeStatus(raw: unknown) {
     (status.generation !== null && typeof status.generation !== "string")
   )
     throw new OperatorError("INVALID_STATUS_RESULT");
-  return { generation: status.generation, shards: status.shards, members: status.members };
+  return {
+    generation: status.generation,
+    shards: status.shards,
+    members: status.members,
+  };
 }
 
 /** One awaited sync per published season, league by league, newest first. */

@@ -150,9 +150,16 @@ export const writeGames = internalMutation({
   handler: async (ctx, { generation, docs, bytes }) => {
     const target = await writing(ctx, generation);
     for (const doc of docs)
-      await ctx.db.insert("cfbGames", { generation, season: target.season, ...doc });
+      await ctx.db.insert("cfbGames", {
+        generation,
+        season: target.season,
+        ...doc,
+      });
     await ctx.db.patch("cfbGenerations", generation, {
-      written: { ...target.written, games: (target.written.games ?? 0) + docs.length },
+      written: {
+        ...target.written,
+        games: (target.written.games ?? 0) + docs.length,
+      },
       bytes: target.bytes + bytes,
     });
     return null;
@@ -176,7 +183,10 @@ export const writeBoxes = internalMutation({
         packed: packJson({ home, away } satisfies CfbBoxSides),
       });
     await ctx.db.patch("cfbGenerations", generation, {
-      written: { ...target.written, boxes: (target.written.boxes ?? 0) + docs.length },
+      written: {
+        ...target.written,
+        boxes: (target.written.boxes ?? 0) + docs.length,
+      },
       bytes: target.bytes + bytes,
     });
     return null;
@@ -203,8 +213,16 @@ export const publish = internalMutation({
       throw new Error("CFB_GENERATION_INCOMPLETE");
     const now = Date.now();
     const { season } = target;
-    await ctx.db.insert("cfbOverviews", { generation, season, packed: packJson(summary) });
-    await ctx.db.insert("cfbLeaders", { generation, season, packed: packJson(leaders) });
+    await ctx.db.insert("cfbOverviews", {
+      generation,
+      season,
+      packed: packJson(summary),
+    });
+    await ctx.db.insert("cfbLeaders", {
+      generation,
+      season,
+      packed: packJson(leaders),
+    });
     await ctx.db.patch("cfbGenerations", generation, {
       state: "active",
       finishedAt: now,

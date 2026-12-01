@@ -1,5 +1,5 @@
 {
-  description = "Ambiance";
+  description = "ambiance";
 
   inputs = {
     nixpkgs = {
@@ -59,11 +59,16 @@
           treefmt = {
             enable = true;
             config = {
+              pkgs = {
+                alejandra.enable = true;
+                deadnix.enable = true;
+                statix.enable = true;
+                oxfmt.enable = true;
+              };
               programs = {
                 alejandra.enable = true;
                 deadnix.enable = true;
                 statix.enable = true;
-                jsonfmt.enable = true;
                 oxfmt.enable = true;
               };
             };

@@ -101,7 +101,11 @@ describe("position-specific presentation", () => {
       [],
     );
     const html = renderToStaticMarkup(
-      h(PlayerStatsTable, { players: [qb], season: 2026, label: "Test players" }),
+      h(PlayerStatsTable, {
+        players: [qb],
+        season: 2026,
+        label: "Test players",
+      }),
     );
     expect(html).toContain("Key stats");
     expect(html).toContain("335 Pass yds");
@@ -141,14 +145,23 @@ describe("position-specific presentation", () => {
     expect(keyLine(defender, playerLookup(defender))).toBe("82 Tackles");
     expect(keyLine(kicker, playerLookup(kicker))).toBe("31 FG made");
     const html = renderToStaticMarkup(
-      h(PlayerStatsTable, { players: [defender, kicker], season: 2026, label: "Test roster" }),
+      h(PlayerStatsTable, {
+        players: [defender, kicker],
+        season: 2026,
+        label: "Test roster",
+      }),
     );
     expect(html).toContain("82 Tackles");
     expect(html).toContain("31 FG made");
     expect(html).not.toContain("Pass yds");
     // Given a position, the columns become that role's stat line.
     const linebackers = renderToStaticMarkup(
-      h(PlayerStatsTable, { players: [defender], season: 2026, position: "LB", label: "LBs" }),
+      h(PlayerStatsTable, {
+        players: [defender],
+        season: 2026,
+        position: "LB",
+        label: "LBs",
+      }),
     );
     expect(linebackers).toContain('title="Solo tackles"');
     expect(linebackers).toContain(">82<");
@@ -161,9 +174,13 @@ describe("human-readable measurement formatting", () => {
     expect(number(1234.56789)).toBe("1,234.6");
     expect(number(-0.000001)).toBe("0");
     expect(formatMetric({ key: "x", value: 64.123456, displayValue: "64.123456%" })).toBe("64.1%");
-    expect(formatMetric({ key: "x", value: null, displayValue: "1.123456/2.765432" })).toBe(
-      "1.1/2.8",
-    );
+    expect(
+      formatMetric({
+        key: "x",
+        value: null,
+        displayValue: "1.123456/2.765432",
+      }),
+    ).toBe("1.1/2.8");
     const html = renderToStaticMarkup(
       h(Metrics, {
         metrics: [{ ...metric("rating", 99.123456), displayValue: "99.123456" }],

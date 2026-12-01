@@ -14,8 +14,15 @@ export type SourceRecord = {
   assets: Map<string, string | null>;
   otherHosts: Set<string>;
 };
-export const sourceRecord = (): SourceRecord => ({ assets: new Map(), otherHosts: new Set() });
-type Scope = { fetcher: typeof fetch; signal?: AbortSignal; record?: SourceRecord };
+export const sourceRecord = (): SourceRecord => ({
+  assets: new Map(),
+  otherHosts: new Set(),
+});
+type Scope = {
+  fetcher: typeof fetch;
+  signal?: AbortSignal;
+  record?: SourceRecord;
+};
 const scope = new AsyncLocalStorage<Scope>();
 /** Release assets are requested from here and served by GitHub's asset CDN. */
 const ASSET_HOST = "github.com";

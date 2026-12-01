@@ -156,7 +156,11 @@ describe("standings and results", () => {
   });
   test("weeks keep preseason, regular season and playoffs apart and in order", () => {
     const rows = [
-      game("3", "1", "2", null, null, { seasonType: "POST", week: 1, completed: false }),
+      game("3", "1", "2", null, null, {
+        seasonType: "POST",
+        week: 1,
+        completed: false,
+      }),
       game("1", "1", "2", 3, 0, { seasonType: "PRE", week: 1 }),
       game("2", "1", "2", 3, 0, { seasonType: "REG", week: 1 }),
     ];

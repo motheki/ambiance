@@ -98,7 +98,10 @@ export function CfbPlayerFilters({
         label="Season"
         value={String(season)}
         onChange={(value) => go({ season: value })}
-        options={seasons.map((year) => ({ value: String(year), label: String(year) }))}
+        options={seasons.map((year) => ({
+          value: String(year),
+          label: String(year),
+        }))}
       />
     </div>
   );

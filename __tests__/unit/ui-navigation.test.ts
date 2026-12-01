@@ -17,7 +17,10 @@ const pageFor = (href: string) =>
 describe("navigation config", () => {
   test("both leagues share one section structure and every entry is a real page", () => {
     for (const league of LEAGUES) {
-      expect(league.sections[0]).toMatchObject({ id: "overview", href: league.href });
+      expect(league.sections[0]).toMatchObject({
+        id: "overview",
+        href: league.href,
+      });
       for (const section of league.sections) {
         expect(section.href.startsWith(league.href)).toBe(true);
         expect(existsSync(pageFor(section.href)), `${section.href} has no page`).toBe(true);

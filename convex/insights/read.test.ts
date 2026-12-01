@@ -25,8 +25,22 @@ const DAY = 86_400_000;
 const GAME = { league: "cfb" as const, id: "1001" };
 const data = {
   winProbability: [
-    { period: 1, clock: "15:00", home: 0.6, homeScore: 0, awayScore: 0, text: null },
-    { period: 4, clock: "0:00", home: 1, homeScore: 30, awayScore: 10, text: null },
+    {
+      period: 1,
+      clock: "15:00",
+      home: 0.6,
+      homeScore: 0,
+      awayScore: 0,
+      text: null,
+    },
+    {
+      period: 4,
+      clock: "0:00",
+      home: 1,
+      homeScore: 30,
+      awayScore: 10,
+      text: null,
+    },
   ],
   lines: [],
 };
@@ -69,15 +83,26 @@ describe("insights read path", () => {
     const t = makeTest();
     await publish(t);
     expect(await t.query(api.insights.read.game, { league: "cfb", id: "999999" })).toBeNull();
-    expect(await t.query(api.insights.read.game, { league: "cfb", id: "x".repeat(33) })).toBeNull();
-    await t.mutation(api.insights.read.refresh, { league: "cfb", id: "999999" });
+    expect(
+      await t.query(api.insights.read.game, {
+        league: "cfb",
+        id: "x".repeat(33),
+      }),
+    ).toBeNull();
+    await t.mutation(api.insights.read.refresh, {
+      league: "cfb",
+      id: "999999",
+    });
     expect(await scheduled(t)).toHaveLength(0);
   });
 
   test("a game never read has nothing stored; the page must fetch it", async () => {
     const t = makeTest();
     await publish(t);
-    expect(await t.query(api.insights.read.game, GAME)).toEqual({ final: true, stored: null });
+    expect(await t.query(api.insights.read.game, GAME)).toEqual({
+      final: true,
+      stored: null,
+    });
     await t.mutation(api.insights.read.refresh, GAME);
     expect(await scheduled(t)).toHaveLength(0);
   });
@@ -97,13 +122,21 @@ describe("insights read path", () => {
   test("a saved insight rests packed; nothing found is stored as null", async () => {
     const t = makeTest();
     await publish(t);
-    const saved = { league: "cfb" as const, gameId: GAME.id, espnId: GAME.id, final: true };
+    const saved = {
+      league: "cfb" as const,
+      gameId: GAME.id,
+      espnId: GAME.id,
+      final: true,
+    };
     await t.mutation(internal.insights.store.save, { ...saved, data });
     let doc = (await t.run((ctx) => ctx.db.query("gameInsights").unique()))!;
     expect(doc.packed).toBeInstanceOf(ArrayBuffer);
     expect((await t.query(api.insights.read.game, GAME))!.stored!.data).toEqual(data);
     expect(
-      await t.query(internal.insights.store.cached, { league: "cfb", gameId: GAME.id }),
+      await t.query(internal.insights.store.cached, {
+        league: "cfb",
+        gameId: GAME.id,
+      }),
     ).toMatchObject({ espnId: GAME.id, final: true, data });
     await t.mutation(internal.insights.store.save, { ...saved, data: null });
     doc = (await t.run((ctx) => ctx.db.query("gameInsights").unique()))!;

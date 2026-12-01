@@ -231,7 +231,10 @@ export function TeamRecruiting({
   if (!entry && !commits.length) return null;
   const items = entry
     ? [
-        { label: "Class rank", value: entry.rank === null ? MISSING : `#${entry.rank}` },
+        {
+          label: "Class rank",
+          value: entry.rank === null ? MISSING : `#${entry.rank}`,
+        },
         { label: "Commits", value: formatCount(entry.commits) },
         {
           label: "5★ / 4★ / 3★",

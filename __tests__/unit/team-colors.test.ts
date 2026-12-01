@@ -31,7 +31,10 @@ describe("team chart colors", () => {
       expect(contrast(color!.dark, CHART_SURFACE.dark)).toBeGreaterThanOrEqual(3);
     }
     // The primary where it reads, the secondary where it does not.
-    expect(await teamChartColor("nfl", SEA)).toEqual({ light: "#002244", dark: "#69be28" });
+    expect(await teamChartColor("nfl", SEA)).toEqual({
+      light: "#002244",
+      dark: "#69be28",
+    });
   });
 
   test("two clubs with the same primary are told apart", async () => {
@@ -89,7 +92,12 @@ describe("team chart colors", () => {
     });
     expect(cfbTeamStyle(null, chart)).toEqual(chartStyle(chart));
     expect(
-      vars(matchupStyle({ home: chart, away: { light: "#c60c30", dark: "#c60c30" } })),
+      vars(
+        matchupStyle({
+          home: chart,
+          away: { light: "#c60c30", dark: "#c60c30" },
+        }),
+      ),
     ).toEqual({
       "--home-light": "#002244",
       "--home-dark": "#69BE28",

@@ -38,7 +38,10 @@ import { cn } from "@/lib/utils";
 
 const category = (id: string) => CFB_CATEGORIES.find((c) => c.id === id)!;
 /** Box-score units and the column each table is sorted by. */
-const UNITS: { unit: string; tables: { category: StatCategory; sort: string }[] }[] = [
+const UNITS: {
+  unit: string;
+  tables: { category: StatCategory; sort: string }[];
+}[] = [
   {
     unit: "Offense",
     tables: [
@@ -47,7 +50,10 @@ const UNITS: { unit: string; tables: { category: StatCategory; sort: string }[] 
       { category: category("receiving"), sort: "receiving.yds" },
     ],
   },
-  { unit: "Defense", tables: [{ category: category("defense"), sort: "defense.tackles" }] },
+  {
+    unit: "Defense",
+    tables: [{ category: category("defense"), sort: "defense.tackles" }],
+  },
   {
     unit: "Special teams",
     tables: [
@@ -180,15 +186,26 @@ export function comparisonRows(
       line
         ? `${conversions(line[made] as number | null, line[tries] as number | null)} · ${formatPercent(value(line))}`
         : MISSING;
-    return { away: value(away), home: value(home), awayText: text(away), homeText: text(home) };
+    return {
+      away: value(away),
+      home: value(home),
+      awayText: text(away),
+      homeText: text(home),
+    };
   };
   const rows: Comparison[] = [
     { label: "Total yards", ...pick((l) => l.totalYards) },
     { label: "Passing yards", ...pick((l) => l.passYards) },
     { label: "Rushing yards", ...pick((l) => l.rushYards) },
     { label: "First downs", ...pick((l) => l.firstDowns) },
-    { label: "Third down", ...rate("thirdDownConversions", "thirdDownAttempts") },
-    { label: "Fourth down", ...rate("fourthDownConversions", "fourthDownAttempts") },
+    {
+      label: "Third down",
+      ...rate("thirdDownConversions", "thirdDownAttempts"),
+    },
+    {
+      label: "Fourth down",
+      ...rate("fourthDownConversions", "fourthDownAttempts"),
+    },
     { label: "Turnovers", ...pick((l) => l.turnovers) },
     {
       label: "Penalties",

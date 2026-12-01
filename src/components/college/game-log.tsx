@@ -20,7 +20,11 @@ import type { CfbScheduleGame } from "@/lib/cfb-types";
  * `boxScore` is false when the game's box score is not published or could not
  * be read: the player's line is then unknown, which is not the same as DNP.
  */
-export type GameLogEntry = { game: CfbScheduleGame; stats: CfbStats | null; boxScore: boolean };
+export type GameLogEntry = {
+  game: CfbScheduleGame;
+  stats: CfbStats | null;
+  boxScore: boolean;
+};
 type Row = { key: string; get: Lookup; entry: GameLogEntry };
 
 /** One row per completed team game: the player's line, or "Did not play". */

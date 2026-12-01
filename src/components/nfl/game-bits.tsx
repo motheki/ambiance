@@ -34,7 +34,11 @@ export function teamGame(game: NflGame, teamId: string): TeamGame {
   };
 }
 
-const OUTCOME_NAMES: Record<Outcome, string> = { W: "Win", L: "Loss", T: "Tie" };
+const OUTCOME_NAMES: Record<Outcome, string> = {
+  W: "Win",
+  L: "Loss",
+  T: "Tie",
+};
 
 /** W, L or T: the letter carries the meaning; the fill only reinforces it. */
 export function OutcomeChip({ outcome, className }: { outcome: Outcome; className?: string }) {

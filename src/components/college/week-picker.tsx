@@ -33,7 +33,10 @@ export function CfbWeekPicker({
   const go = (week: string, next = division) =>
     startTransition(() =>
       router.push(
-        cfbSectionHref("games", season, { week, division: next === "fcs" ? "fcs" : undefined }),
+        cfbSectionHref("games", season, {
+          week,
+          division: next === "fcs" ? "fcs" : undefined,
+        }),
         { transitionTypes: ["nav-lateral"], scroll: false },
       ),
     );

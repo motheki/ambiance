@@ -30,7 +30,12 @@ export const cached = internalQuery({
   handler: async (ctx, args) => {
     const doc = await storedInsight(ctx, args.league, args.gameId);
     return doc
-      ? { espnId: doc.espnId, final: doc.final, fetchedAt: doc.fetchedAt, data: insightData(doc) }
+      ? {
+          espnId: doc.espnId,
+          final: doc.final,
+          fetchedAt: doc.fetchedAt,
+          data: insightData(doc),
+        }
       : null;
   },
 });
@@ -48,7 +53,11 @@ export const save = internalMutation({
     const existing = await storedInsight(ctx, args.league, args.gameId);
     // Replacing drops any pending refresh mark: this read answered it.
     const { data, ...game } = args;
-    const doc = { ...game, packed: data ? packJson(data) : null, fetchedAt: Date.now() };
+    const doc = {
+      ...game,
+      packed: data ? packJson(data) : null,
+      fetchedAt: Date.now(),
+    };
     if (existing) await ctx.db.replace("gameInsights", existing._id, doc);
     else await ctx.db.insert("gameInsights", doc);
     return null;
