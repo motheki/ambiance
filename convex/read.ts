@@ -76,6 +76,26 @@ export async function seasonCatalog(ctx: QueryCtx): Promise<SeasonPointer[]> {
   }
   return publishedSeasons(ctx);
 }
+/** The snapshot a season publishes now, for a writer that must not outlive it.
+ * Answered from the catalog, which changes only when a season is published.
+ * The season's control document also holds its byte accounting, and cleanup
+ * rewrites that in every batch for a while after a publication: a mutation
+ * that read the snapshot there conflicted with each of those writes and failed
+ * once its retries ran out. A deployment with no catalog yet, and a season the
+ * catalog does not list, are answered from the control document. */
+export async function publishedGeneration(
+  ctx: QueryCtx,
+  season: number,
+): Promise<Id<"footballGenerations"> | null> {
+  const catalog = await ctx.db.query("footballCatalog").first();
+  const listed = catalog?.seasons.find((row) => row.season === season);
+  if (listed) return listed.active;
+  const pointer = await ctx.db
+    .query("footballSeasons")
+    .withIndex("by_season", (q) => q.eq("season", season))
+    .unique();
+  return pointer?.active ?? null;
+}
 async function loadSeason(ctx: QueryCtx, pointer: SeasonPointer): Promise<ActiveSeason> {
   const run = await ctx.db.get(pointer.active);
   if (!run || run.state !== "active" || !run.metadata || !run.root || run.season !== pointer.season)

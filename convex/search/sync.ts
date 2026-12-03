@@ -20,7 +20,7 @@ import {
 } from "../_generated/server";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import { activeSeason, Snapshot } from "../read";
+import { activeSeason, publishedGeneration, Snapshot } from "../read";
 import * as c from "../compact";
 import {
   allowedImage,
@@ -54,13 +54,7 @@ async function activeGeneration(
   league: SearchLeague,
   season: number,
 ): Promise<string | null> {
-  if (league === "nfl") {
-    const pointer = await ctx.db
-      .query("footballSeasons")
-      .withIndex("by_season", (q) => q.eq("season", season))
-      .unique();
-    return pointer?.active ?? null;
-  }
+  if (league === "nfl") return publishedGeneration(ctx, season);
   const pointer = await ctx.db
     .query("cfbSeasons")
     .withIndex("by_season", (q) => q.eq("season", season))
