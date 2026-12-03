@@ -27,7 +27,7 @@ Missing statistics mean unknown, not zero. Regular season and postseason stay se
 
 Use Node.js 22.13 or newer, Bun and the Vercel CLI (`bun add -g vercel`). Install dependencies with `bun install --frozen-lockfile`.
 
-Settings are stored in the Vercel project's environment variables, not in a local file. Link the checkout once with `vercel link --repo`, then `bun run dev` starts Next.js through `vercel env run`, which fetches the project's Development values for that one process and writes nothing to disk. The Development environment points at a separate development backend; no deployment is selected by the repository. To run another command with the same settings, prefix it: `vercel env run -- bun run build`.
+Settings are stored in the Vercel project's environment variables, not in a local file. Link the checkout once with `vercel link --repo`, then `bun run dev` starts Next.js through `vercel env run`, which fetches the project's Development values for that one process and writes nothing to disk. The Development environment reads the same backend as Production, so a local page shows the published data; no deployment is selected by the repository. To run another command with the same settings, prefix it: `vercel env run -- bun run build`.
 
 The repository holds no deployment name, account or key. Each value is set where it is used:
 
