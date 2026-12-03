@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import ts from "typescript";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const retired = [
@@ -17,6 +16,10 @@ const retired = [
   "use-dialog-focus.ts",
   "use-draft-session.ts",
 ];
+// The module named by every `from "…"`, `import "…"` and `import("…")`. Read from
+// the text rather than a syntax tree: TypeScript 7 no longer ships the compiler
+// API, and a transpiler scan drops the type-only imports this must also catch.
+const specifier = /(?:\bfrom\s*|\bimport\s*\(?\s*)(["'])([^"'\n]+)\1/g;
 test("retired draft components stay removed, and no production module imports test fixtures", () => {
   for (const file of retired) expect(existsSync(`${root}src/components/${file}`)).toBe(false);
   expect(existsSync(`${root}src/app/ui-fixture`)).toBe(false);
@@ -26,20 +29,7 @@ test("retired draft components stay removed, and no production module imports te
     cwd: root,
     onlyFiles: true,
   })) {
-    const source = ts.createSourceFile(
-      path,
-      readFileSync(root + path, "utf8"),
-      ts.ScriptTarget.Latest,
-      true,
-    );
-    for (const node of source.statements) {
-      if (
-        (!ts.isImportDeclaration(node) && !ts.isExportDeclaration(node)) ||
-        !node.moduleSpecifier ||
-        !ts.isStringLiteral(node.moduleSpecifier)
-      )
-        continue;
-      const target = node.moduleSpecifier.text;
+    for (const [, , target] of readFileSync(root + path, "utf8").matchAll(specifier)) {
       if (
         target.includes("__tests__") ||
         target.includes("ui-fixture") ||
