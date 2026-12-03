@@ -92,13 +92,7 @@ const metrics = [
   "fantasy_points",
 ];
 export type Dataset =
-  | "teams"
-  | "players"
-  | "rosters"
-  | "schedules"
-  | "playerStats"
-  | "teamStats"
-  | "plays";
+  "teams" | "players" | "rosters" | "schedules" | "playerStats" | "teamStats" | "plays";
 export interface Asset {
   dataset: Dataset;
   path: string;

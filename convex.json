@@ -1,8 +1,0 @@
-{
-  "aiFiles": {
-    "enabled": false
-  },
-  "node": {
-    "externalPackages": ["sportsdataverse"]
-  }
-}
