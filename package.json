@@ -59,7 +59,7 @@
     "hyparquet-writer": "^0.18.2",
     "jsdom": "^31.0.1",
     "tsx": "^4.23.15",
-    "typescript": "^7.0.2"
+    "typescript": "^6.0.3"
   },
   "engines": {
     "node": ">=22.13.0"
