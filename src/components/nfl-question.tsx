@@ -209,7 +209,10 @@ export function NflQuestion({ season }: { season?: number }) {
               aria-controls="football-answer"
               className="min-w-0 text-ellipsis"
             />
-            <InputGroupAddon align="inline-end" className="pr-1">
+            {/* The addon's own inset assumes a button as tall as the field and
+                pulls it 0.3rem outward, which pushed this smaller one onto the
+                border. No pull, and the same 5px the button has above and below. */}
+            <InputGroupAddon align="inline-end" className="pr-1.25 has-[>button]:mr-0">
               <InputGroupButton
                 type="submit"
                 variant="default"
