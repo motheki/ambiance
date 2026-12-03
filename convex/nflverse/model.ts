@@ -17,6 +17,13 @@ import {
 } from "../../src/lib/convex-model";
 import { QUESTION_METRICS } from "../../src/lib/nfl-question-catalog";
 import { relevantMetrics } from "../../src/lib/football/position-metrics";
+import {
+  FRANCHISE_ERA,
+  currentMarkApplies,
+  currentTeamId,
+  franchiseAbbreviation,
+  teamNameIn,
+} from "../../src/lib/football/franchises";
 import { MAX_PLAYERS } from "../native";
 import {
   addCandidate,
@@ -252,15 +259,25 @@ function* projectSeason(
             ? seasonal
             : undefined
           : (seasonal ?? [...teamRows.values()].find((t) => teamId(t.team_abbr) === id));
+      // Before the franchise era no source names a club, and a surviving one
+      // is the same franchise under an older name: the registry names it and
+      // today's record lends only its mark and colors, never its division.
+      const today =
+        year < FRANCHISE_ERA.from && /^\d+$/.test(id)
+          ? (teamRows.get(franchiseAbbreviation(id) ?? "") ??
+            [...teamRows.values()].find((t) => currentTeamId(t.team_abbr ?? "") === id))
+          : undefined;
       teams.set(id, {
         id,
-        name: text(row?.team_name) ?? `${abbr} (source team)`,
+        name: teamNameIn(id, year) ?? text(row?.team_name) ?? `${abbr} (source team)`,
         abbreviation: teamAbbreviation(abbr, year),
         conference: text(row?.team_conf),
         division: text(row?.team_division),
-        logo: text(row?.team_logo_espn),
-        color: text(row?.team_color),
-        alternateColor: text(row?.team_color2),
+        logo:
+          text(row?.team_logo_espn) ??
+          (currentMarkApplies(id, year) ? text(today?.team_logo_espn) : null),
+        color: text(row?.team_color) ?? text(today?.team_color),
+        alternateColor: text(row?.team_color2) ?? text(today?.team_color2),
       });
     }
     return id;

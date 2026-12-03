@@ -1,20 +1,27 @@
 import { footballTeamId } from "../../src/lib/football/ids";
-import { franchiseAbbreviation, franchiseId } from "../../src/lib/football/franchises";
+import {
+  currentTeamId,
+  franchiseAbbreviation,
+  teamAbbreviationFor,
+  teamIdFor,
+} from "../../src/lib/football/franchises";
 import type { SourceRow } from "./model";
 import { espnId, esbId, gsisId, gsisItId, pfrId, text } from "./model_values";
 
+/** A source's team code in a season, as a team id. Every publisher's code goes
+ * through the shared registry (src/lib/football/franchises): release-file
+ * codes, the league's club codes and ESPN's abbreviations name the same clubs.
+ * A code the registry does not know that season stays an observation of that
+ * season alone; it is never guessed into a franchise. */
 export function teamId(value: string | undefined, season?: number): string | null {
   const abbr = text(value)?.toUpperCase();
   if (!abbr || ["FA", "UNK", "TOT", "2TM", "3TM", "4TM"].includes(abbr)) return null;
-  // Historical roster vocabulary is not the modern franchise crosswalk: LA and
-  // STL coexist in 1970, BAL predates the Ravens, and BUF predates the Bills.
-  // 1970–1998 codes resolve through the season-aware franchise crosswalk; any
-  // other code stays a separate source-season observation.
-  if (season !== undefined && season < 1999)
-    return (
-      franchiseId(abbr, season) ??
-      (/^[A-Z0-9-]{1,3}$/.test(abbr) ? `historical-${season}-${abbr}` : null)
-    );
+  if (season !== undefined) {
+    const known = teamIdFor(abbr, season);
+    if (known) return known;
+    if (/^[A-Z0-9-]{1,3}$/.test(abbr)) return `historical-${season}-${abbr}`;
+    return season >= 1999 && /^[A-Z0-9-]{1,8}$/.test(abbr) ? `historical-${abbr}` : null;
+  }
   try {
     return footballTeamId(abbr);
   } catch {
@@ -23,20 +30,9 @@ export function teamId(value: string | undefined, season?: number): string | nul
 }
 /** Match the shared question parser's franchise vocabulary, not a second ID scheme. */
 export function teamAbbreviation(value: string, season?: number): string {
-  const abbr = value.toUpperCase();
-  if (season !== undefined && season < 1999) {
-    const franchise = franchiseId(abbr, season);
-    return (franchise && franchiseAbbreviation(franchise)) ?? abbr;
-  }
-  const aliases: Record<string, string> = {
-    LAR: "LA",
-    STL: "LA",
-    WSH: "WAS",
-    JAC: "JAX",
-    OAK: "LV",
-    SD: "LAC",
-  };
-  return aliases[abbr] ?? abbr;
+  if (season !== undefined) return teamAbbreviationFor(value, season);
+  const id = currentTeamId(value);
+  return (id && franchiseAbbreviation(id)) ?? value.toUpperCase();
 }
 function externalAliases(row: SourceRow): string[] {
   const espn = espnId(row.espn_id);

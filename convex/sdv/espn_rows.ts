@@ -1,5 +1,6 @@
 import { compactName } from "../../src/lib/convex-model";
 import {
+  currentMarkApplies,
   franchiseCode,
   franchiseId,
   franchisesIn,
@@ -219,10 +220,6 @@ export function historicalSchedule(events: EspnEvent[], season: number): Histori
   return { rows, games };
 }
 
-/** Franchises whose present-day mark belongs to a different identity than the
- * one they carried through 1998 (Oilers → Titans, Redskins → Commanders). ESPN
- * serves only today's logo, so those seasons show the name without a mark. */
-const REBRANDED = new Set(["10", "28"]);
 /** ESPN's logo slug per franchise. A season's own abbreviation cannot name it:
  * the 1994 Oilers were "HOU", which is the Texans' logo today. */
 const LOGO: Record<string, string> = {
@@ -272,7 +269,7 @@ export function historicalTeamRows(teams: unknown[], season: number): SourceRow[
     if (!code) continue;
     if (seen.has(id)) throw new Error("ESPN_DUPLICATE_TEAM");
     seen.add(id);
-    const logo = REBRANDED.has(id) ? undefined : LOGO[id];
+    const logo = currentMarkApplies(id, season) ? LOGO[id] : undefined;
     rows.push({
       season: String(season),
       team_abbr: code,

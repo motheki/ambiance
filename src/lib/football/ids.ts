@@ -1,4 +1,5 @@
 import { NflError } from "../nflread";
+import { currentTeamId } from "./franchises";
 
 /** Keep source-native IDs so historical records do not depend on ESPN coverage. */
 export function isFootballId(id: string): boolean {
@@ -7,50 +8,13 @@ export function isFootballId(id: string): boolean {
   );
 }
 
-const TEAM_ALIASES: Record<string, string> = {
-  ARI: "22",
-  ATL: "1",
-  BAL: "33",
-  BUF: "2",
-  CAR: "29",
-  CHI: "3",
-  CIN: "4",
-  CLE: "5",
-  DAL: "6",
-  DEN: "7",
-  DET: "8",
-  GB: "9",
-  HOU: "34",
-  IND: "11",
-  JAX: "30",
-  JAC: "30",
-  KC: "12",
-  LV: "13",
-  OAK: "13",
-  LAC: "24",
-  SD: "24",
-  LAR: "14",
-  LA: "14",
-  STL: "14",
-  MIA: "15",
-  MIN: "16",
-  NE: "17",
-  NO: "18",
-  NYG: "19",
-  NYJ: "20",
-  PHI: "21",
-  PIT: "23",
-  SF: "25",
-  SEA: "26",
-  TB: "27",
-  TEN: "10",
-  WSH: "28",
-  WAS: "28",
-};
-
-/** Abbreviation aliases refer to current franchises; historical IDs remain explicit. */
+/** A team id from a link or a question: an id as it is, or a present-day code
+ * resolved through the shared registry (see ./franchises). Codes that name a
+ * club only in one season are read by `teamIdFor`, which takes the season. */
 export function footballTeamId(id: string): string {
-  const alias = TEAM_ALIASES[id.toUpperCase()];
+  // Links minted while the league's club codes were still teams of their own.
+  const retired = /^historical-(ARZ|BLT|CLV|HST|SL)$/i.exec(id);
+  const alias = currentTeamId(retired ? retired[1] : id);
   if (alias) return alias;
   if (!/^(?:\d{1,12}|historical-[A-Z0-9-]{1,8})$/.test(id)) throw new NflError("INVALID_ID", 400);
   return id;
