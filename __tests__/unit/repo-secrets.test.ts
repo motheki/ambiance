@@ -38,11 +38,16 @@ const rules: Rule[] = [
     allowed: (match) => synthetic(match[1]),
   },
   {
-    // Deployment names are two words and a number. Styles in src/ share the shape.
+    // Deployment names are two words and a number. Styles in src/ share the
+    // shape, and so does the id of a defunct club (an upper-case team code and
+    // the two-digit season it began, as in historical-BRK-30).
     name: "deployment-shaped name",
     pattern: /\b[A-Za-z]{3,}-[A-Za-z]{3,}-\d{1,4}\b/g,
     only: (path) => !path.startsWith("src/"),
-    allowed: (match) => synthetic(match[0]) || match[0] === "espn-history-1",
+    allowed: (match) =>
+      synthetic(match[0]) ||
+      match[0] === "espn-history-1" ||
+      /^historical-[A-Z]{3}-\d{2}$/.test(match[0]),
   },
   {
     name: "backend dashboard link",

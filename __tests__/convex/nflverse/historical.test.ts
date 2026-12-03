@@ -360,4 +360,90 @@ describe("lossless historical observations", () => {
       ["historical-1970-C-P", "C-P (source team)", null],
     ]);
   });
+
+  test("the league's club codes in a roster are the franchise the schedule names", () => {
+    const roster = (team: string, n: number): SourceRow => ({
+      season: "2010",
+      team,
+      full_name: `Player ${team} ${n}`,
+      gsis_id: `00-00${team.length}${n}${team.charCodeAt(0)}${team.charCodeAt(1)}`.slice(0, 10),
+      position: "QB",
+    });
+    const result = buildSeason(
+      input(2010, {
+        teams: [
+          { team_abbr: "ARI", team_name: "Arizona Cardinals", team_division: "NFC West" },
+          { team_abbr: "STL", team_name: "St. Louis Rams", team_division: "NFC West" },
+          { team_abbr: "LA", team_name: "Los Angeles Rams", team_division: "NFC West" },
+          { team_abbr: "WAS", team_name: "Washington Commanders", team_division: "NFC East" },
+        ],
+        schedules: [schedule("2010_01_ARI_STL")],
+        rosters: [
+          roster("ARZ", 1),
+          roster("ARZ", 2),
+          roster("ARI", 3),
+          roster("SL", 4),
+          roster("WAS", 5),
+        ],
+      }),
+    );
+    // One Arizona and one St. Louis: no team of its own for ARZ or SL.
+    expect(result.teams.map((t) => [t.team.id, t.team.name, t.team.abbreviation])).toEqual([
+      ["14", "St. Louis Rams", "LA"],
+      ["22", "Arizona Cardinals", "ARI"],
+      ["28", "Washington Redskins", "WAS"],
+    ]);
+    expect(result.players.map((p) => p.team).sort()).toEqual(["14", "22", "22", "22", "28"]);
+    expect(result.teams.find((t) => t.team.id === "22")!.players).toHaveLength(3);
+  });
+
+  test("clubs before 1970 are named, and a surviving one is its franchise", () => {
+    const rosters = ["GB", "WAS", "CLE", "NY", "BRK"].map((team, i) => ({
+      season: "1940",
+      team,
+      full_name: `Player ${i}`,
+      source_record_id: `roster-${String(i).padStart(20, "0")}`,
+    }));
+    const result = buildSeason(
+      input(1940, {
+        rosters,
+        // Today's directory: it lends a surviving franchise its mark and colors.
+        teams: [
+          {
+            team_abbr: "GB",
+            team_name: "Green Bay Packers",
+            team_division: "NFC North",
+            team_logo_espn: "https://a.espncdn.com/i/teamlogos/nfl/500/gb.png",
+            team_color: "#203731",
+          },
+          {
+            team_abbr: "WAS",
+            team_name: "Washington Commanders",
+            team_logo_espn: "https://a.espncdn.com/i/teamlogos/nfl/500/wsh.png",
+            team_color: "#5A1414",
+          },
+          { team_abbr: "CLE", team_name: "Cleveland Browns", team_color: "#FF3C00" },
+        ],
+      }),
+    );
+    expect(
+      result.teams.map((t) => [
+        t.team.id,
+        t.team.name,
+        t.team.abbreviation,
+        t.team.division,
+        t.team.logo?.slice(-6) ?? null,
+        t.team.color,
+      ]),
+    ).toEqual([
+      // CLE is the Rams in 1940, not the Browns: no Browns color leaks in.
+      ["14", "Cleveland Rams", "LA", null, null, null],
+      ["19", "New York Giants", "NYG", null, null, null],
+      // The franchise is today's Washington; its present mark is not theirs.
+      ["28", "Washington Redskins", "WAS", null, null, "#5A1414"],
+      ["9", "Green Bay Packers", "GB", null, "gb.png", "#203731"],
+      ["historical-BRK-30", "Brooklyn Dodgers", "BRK", null, null, null],
+    ]);
+    expect(result.teams.every((t) => isFootballId(t.team.id))).toBe(true);
+  });
 });
