@@ -1,6 +1,7 @@
-import { push } from "./mocks/navigation";
+import { push, Routed } from "./mocks/navigation";
 import "./mocks/dynamic";
-import { act, render, screen, within } from "@testing-library/react";
+import { run } from "./agent-steps";
+import { render, screen, within } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
 import { afterEach, expect, test, vi } from "bun:test";
 import { CfbLanding } from "../../src/components/cfb-landing";
@@ -282,12 +283,7 @@ test("team profile: identity, season strip, results, statistics, roster and hist
   const lineman = row(/Lyle Lineman/);
   expect(lineman.textContent).not.toMatch(/\b0\b/);
   expect(screen.getByRole("radiogroup", { name: "Position group" })).toBeTruthy();
-  await act(async () => {
-    const result = await agent.act({
-      steps: [{ ref: "Position group", action: "setValue", args: ["K"] }],
-    });
-    expect(result.ok, result.error?.message).toBe(true);
-  });
+  await run(agent, { ref: "Position group", action: "setValue", args: ["K"] });
   expect(screen.queryByRole("region", { name: "Alpha Quarterback" })).toBeNull();
   expect(screen.getByRole("region", { name: "Alpha Kicker" })).toBeTruthy();
   // History links each imported season.
@@ -487,21 +483,20 @@ test("players table: production rank, the group's stat line and page links", () 
 
 test("filters navigate and keep the season", async () => {
   render(
-    <CfbPlayerFilters
-      season={2025}
-      seasons={[2025, 2024]}
-      group=""
-      team=""
-      groups={[{ value: "QB", label: "QB" }]}
-      teams={[{ value: "1", label: "Alpha" }]}
-    />,
+    <Routed>
+      {(query) => (
+        <CfbPlayerFilters
+          season={2025}
+          seasons={[2025, 2024]}
+          group={query.get("group") ?? ""}
+          team={query.get("team") ?? ""}
+          groups={[{ value: "QB", label: "QB" }]}
+          teams={[{ value: "1", label: "Alpha" }]}
+        />
+      )}
+    </Routed>,
   );
-  await act(async () => {
-    const result = await agent.act({
-      steps: [{ ref: "Position group", action: "setValue", args: ["QB"] }],
-    });
-    expect(result.ok, result.error?.message).toBe(true);
-  });
+  await run(agent, { ref: "Position group", action: "setValue", args: ["QB"] });
   expect(push).toHaveBeenCalledWith("/college/players?season=2025&group=QB", {
     transitionTypes: ["nav-lateral"],
     scroll: false,
@@ -510,36 +505,32 @@ test("filters navigate and keep the season", async () => {
 
 test("the week picker steps weeks and switches subdivision in the URL", async () => {
   render(
-    <CfbWeekPicker
-      season={2025}
-      division="fbs"
-      selected="1"
-      weeks={[
-        { value: "1", label: "Week 1" },
-        { value: "post-1", label: "Postseason" },
-      ]}
-    />,
+    <Routed>
+      {(query) => (
+        <CfbWeekPicker
+          season={2025}
+          division={query.get("division") === "fcs" ? "fcs" : "fbs"}
+          selected={query.get("week") ?? "1"}
+          weeks={[
+            { value: "1", label: "Week 1" },
+            { value: "post-1", label: "Postseason" },
+          ]}
+        />
+      )}
+    </Routed>,
   );
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Previous week" }).disabled).toBe(
     true,
   );
-  await act(async () => {
-    const result = await agent.act({
-      steps: [{ ref: "Next week", action: "press" }],
-    });
-    expect(result.ok, result.error?.message).toBe(true);
-  });
+  await run(agent, { ref: "Next week", action: "press" });
   expect(push).toHaveBeenLastCalledWith("/college/games?season=2025&week=post-1", {
     transitionTypes: ["nav-lateral"],
     scroll: false,
   });
-  await act(async () => {
-    const result = await agent.act({
-      steps: [{ ref: "Subdivision", action: "setValue", args: ["fcs"] }],
-    });
-    expect(result.ok, result.error?.message).toBe(true);
-  });
-  expect(push).toHaveBeenLastCalledWith("/college/games?season=2025&week=1&division=fcs", {
+  await run(agent, { ref: "Subdivision", action: "setValue", args: ["fcs"] });
+  // The page is on the postseason now, and a subdivision keeps the week.
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Next week" }).disabled).toBe(true);
+  expect(push).toHaveBeenLastCalledWith("/college/games?season=2025&week=post-1&division=fcs", {
     transitionTypes: ["nav-lateral"],
     scroll: false,
   });

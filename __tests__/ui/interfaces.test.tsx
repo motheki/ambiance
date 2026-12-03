@@ -1,5 +1,6 @@
 import { stubGlobal } from "./stub-global";
-import { push } from "./mocks/navigation";
+import { run } from "./agent-steps";
+import { push, Routed } from "./mocks/navigation";
 import "./mocks/dynamic";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -25,18 +26,23 @@ function names(expected: string[]) {
   for (const label of expected) expect(snapshot.map((entry) => entry.label)).toContain(label);
   return snapshot;
 }
-async function change(ref: string, action: string, args: unknown[] = []) {
-  await act(async () => {
-    const result = await agent.act({ steps: [{ ref, action, args }] });
-    expect(result.ok, result.error?.message).toBe(true);
-  });
-}
+const change = (ref: string, action: string, args: unknown[] = []) =>
+  run(agent, { ref, action, args });
 
 test("agents can choose filters, page results and navigate seasons", async () => {
   const fetcher = vi.fn(async () => new Response(JSON.stringify(initial), { status: 200 }));
   stubGlobal("fetch", fetcher);
   render(
-    <NflExplorer initial={initial} season={2026} seasons={[2026, 2025]} teams={[home, away]} />,
+    <Routed>
+      {(query) => (
+        <NflExplorer
+          initial={initial}
+          season={Number(query.get("season") ?? 2026)}
+          seasons={[2026, 2025]}
+          teams={[home, away]}
+        />
+      )}
+    </Routed>,
   );
   names(["Position", "Team", "Season", "Previous", "Next"]);
   await change("Next", "press");
@@ -149,7 +155,7 @@ test("the week picker moves by keyboard and by agent and restores focus", async 
   const user = userEvent.setup();
   const week = screen.getByRole("combobox", { name: "Week" });
   const before = week.textContent;
-  week.focus();
+  act(() => week.focus());
   await user.keyboard("{Enter}{ArrowDown}{Enter}");
   expect(document.activeElement).toBe(week);
   expect(week.textContent).not.toBe(before);
