@@ -527,13 +527,15 @@ body {
   border: 1px dotted var(--dotted-line);
 }
 /* Once stuck, the gap between the header and the bar would show the page
-   scrolling past; a band of page background closes it. */
+   scrolling past; a band of page background closes it. Offsets measure from
+   the padding box, so the band is lifted by the border's width to end at the
+   bar's outer edge instead of covering its top border. */
 .section-bar::before {
   content: "";
   position: absolute;
   inset-inline: 0;
-  bottom: 100%;
-  height: calc(var(--section-bar-gap) + 1px);
+  bottom: calc(100% + 1px);
+  height: var(--section-bar-gap);
   background: var(--background);
   pointer-events: none;
 }
