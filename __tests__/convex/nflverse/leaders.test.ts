@@ -6,6 +6,8 @@ import { api, internal } from "../../../convex/_generated/api";
 import { runRefresh } from "../../../convex/nflverse/refresh_runner";
 import { nflSeason, DEFAULT_PLAYERS } from "../../fixtures/nfl-season";
 import { ranked, storedLeaderMetrics } from "../../../convex/nflverse/leaders";
+import { storeLeaders, storePeers } from "../../../convex/nflverse/derived";
+import { applyShards } from "../../../convex/search/sync";
 import { packJson } from "../../../convex/pack";
 import { MAX_SEASONS } from "../../../convex/native";
 import { answer } from "../../../convex/questions";
@@ -87,6 +89,65 @@ describe("season catalog", () => {
       });
     });
     await expect(t.query(api.football.seasons, {})).rejects.toThrow("SEASON_LIMIT");
+  });
+});
+
+describe("views built after a publication", () => {
+  type Handler = { _handler: (ctx: unknown, args: unknown) => Promise<unknown> };
+  const call = (fn: unknown, ctx: unknown, args: unknown) => (fn as Handler)._handler(ctx, args);
+
+  // Cleanup rewrites a season's control document (its byte accounting) in every
+  // batch after a publication. A writer that read the document conflicted with
+  // each of those writes and failed once its retries ran out, leaving the search
+  // index and the leaderboards on the replaced snapshot.
+  test("their writers never read the control document cleanup rewrites", async () => {
+    const t = makeTest();
+    const generation = await publish(t);
+    const tables = await t.run(async (ctx) => {
+      const read: string[] = [];
+      const db = new Proxy(ctx.db, {
+        get(target, key) {
+          const value = Reflect.get(target, key, target);
+          if (key !== "query" && key !== "get") return value;
+          return (...args: unknown[]) => {
+            if (key === "query" || args.length > 1) read.push(String(args[0]));
+            return (value as (...args: unknown[]) => unknown).apply(target, args);
+          };
+        },
+      });
+      const at = { season: 2025, generation };
+      const writer = { ...ctx, db };
+      expect(await call(storeLeaders, writer, { ...at, tables: [] })).toBe(true);
+      expect(await call(storePeers, writer, { ...at, groups: [] })).toBe(true);
+      expect(await call(applyShards, writer, { ...at, league: "nfl", shards: [] })).toMatchObject({
+        stale: false,
+      });
+      return read;
+    });
+    expect(tables).toContain("footballCatalog");
+    expect(tables).not.toContain("footballSeasons");
+  });
+
+  test("a deployment with no catalog is still fenced, by the control document", async () => {
+    const t = makeTest();
+    const first = await publish(t);
+    const second = await publish(t, 2025, PLAYERS.slice(0, 2));
+    await t.run(async (ctx) => {
+      for (const doc of await ctx.db.query("footballCatalog").collect())
+        await ctx.db.delete("footballCatalog", doc._id);
+    });
+    const write = (generation: typeof first) =>
+      t.mutation(internal.nflverse.derived.storePeers, { season: 2025, generation, groups: [] });
+    expect(await write(first)).toBe(false);
+    expect(await write(second)).toBe(true);
+    expect(
+      await t.mutation(internal.search.sync.applyShards, {
+        league: "nfl",
+        season: 2025,
+        generation: first,
+        shards: [],
+      }),
+    ).toMatchObject({ stale: true });
   });
 });
 

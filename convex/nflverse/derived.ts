@@ -6,7 +6,7 @@
 import { v } from "convex/values";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { internal } from "../_generated/api";
-import { activeSeason, Snapshot } from "../read";
+import { activeSeason, publishedGeneration, Snapshot } from "../read";
 import { packJson } from "../pack";
 import { computeLeaders, leaderMetric } from "./leaders";
 import { SPIDER_GROUPS, spiderPeers, type SpiderGroup } from "../../src/lib/football/spider";
@@ -55,11 +55,7 @@ export const storePeers = internalMutation({
   args: { season: v.number(), generation, groups: v.array(peerDistribution) },
   returns: v.boolean(),
   handler: async (ctx, args) => {
-    const pointer = await ctx.db
-      .query("footballSeasons")
-      .withIndex("by_season", (q) => q.eq("season", args.season))
-      .unique();
-    if (pointer?.active !== args.generation) return false;
+    if ((await publishedGeneration(ctx, args.season)) !== args.generation) return false;
     for (const peers of args.groups) {
       const existing = await ctx.db
         .query("footballPeers")
@@ -83,11 +79,7 @@ export const storeLeaders = internalMutation({
   args: { season: v.number(), generation, tables: leaderTables },
   returns: v.boolean(),
   handler: async (ctx, args) => {
-    const pointer = await ctx.db
-      .query("footballSeasons")
-      .withIndex("by_season", (q) => q.eq("season", args.season))
-      .unique();
-    if (pointer?.active !== args.generation) return false;
+    if ((await publishedGeneration(ctx, args.season)) !== args.generation) return false;
     for (const { seasonType, metrics } of args.tables) {
       const existing = await ctx.db
         .query("footballLeaders")
@@ -111,13 +103,7 @@ export const storeLeaders = internalMutation({
 export const activeGeneration = internalQuery({
   args: { season: v.number() },
   returns: v.union(generation, v.null()),
-  handler: async (ctx, { season }) =>
-    (
-      await ctx.db
-        .query("footballSeasons")
-        .withIndex("by_season", (q) => q.eq("season", season))
-        .unique()
-    )?.active ?? null,
+  handler: (ctx, { season }) => publishedGeneration(ctx, season),
 });
 
 export const buildResult = v.object({
