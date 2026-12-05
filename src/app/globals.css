@@ -566,6 +566,218 @@ body {
   display: none;
 }
 
+/* ---------- Home hero ----------
+   A football drawn in WebGL with cards on a ring around it. The stage and the
+   page content share one grid cell: on phones the stage scrolls away under the
+   title, on wide screens it stays pinned and the content scrolls over its left
+   side. The script reads the two `.hero-slot` boxes to learn where the ball
+   and its ring go, so the layout is decided here. */
+.home-scene {
+  --stage-height: clamp(22rem, 60svh, 29rem);
+  --stage-gutter: 1rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.hero-stage,
+.home-content {
+  grid-area: 1 / 1;
+}
+.hero-stage {
+  position: relative;
+  z-index: 0;
+  height: var(--stage-height);
+  /* Out to the edge of the page, so a card leaving the ring leaves the screen. */
+  margin-inline: calc(-1 * var(--stage-gutter));
+  overflow: clip;
+  pointer-events: none;
+}
+.home-content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1rem;
+  /* Only the content's own blocks take the pointer: the cards show through the gaps. */
+  pointer-events: none;
+}
+.home-hero {
+  min-height: var(--stage-height);
+  padding-top: 0.5rem;
+}
+.home-hero > *,
+.home-panels > * {
+  pointer-events: auto;
+}
+.home-panels {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.hero-slot {
+  position: absolute;
+  inset: 6rem var(--stage-gutter) 0.5rem;
+  visibility: hidden;
+}
+.hero-ball {
+  position: absolute;
+  top: 0;
+  left: 0;
+  /* Cards behind the ball stack under 20, cards in front above it. */
+  z-index: 20;
+  opacity: 0;
+  transition: opacity 500ms ease-out;
+  will-change: transform;
+}
+.hero-stage:not([data-state="loading"]) .hero-ball {
+  opacity: 1;
+}
+.hero-ball canvas,
+.hero-ball-flat {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.hero-ball-flat {
+  scale: var(--ball-scale, 1);
+}
+.hero-orbit {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hero-seat {
+  position: absolute;
+  top: 0;
+  left: 0;
+  opacity: 0;
+  pointer-events: auto;
+  will-change: transform, opacity;
+}
+/* A phone has room for four. */
+.hero-seat:nth-child(n + 5) {
+  display: none;
+}
+.hero-card {
+  display: flex;
+  width: 13.5rem;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  color: var(--foreground);
+  animation: hero-card-in 320ms var(--motion-ease) backwards;
+  animation-delay: calc(var(--seat) * 45ms);
+  transition:
+    opacity 150ms ease-in,
+    scale 150ms ease-in;
+}
+.hero-card:hover {
+  background: color-mix(in srgb, var(--accent) 45%, var(--card));
+}
+.hero-orbit[data-leaving] .hero-card {
+  opacity: 0;
+  scale: 0.9;
+}
+@keyframes hero-card-in {
+  from {
+    opacity: 0;
+    scale: 0.86;
+  }
+}
+.hero-bar {
+  display: grid;
+  grid-template-columns: 4.25rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.6875rem;
+  line-height: 1.2;
+}
+.hero-bar-track {
+  height: 0.5rem;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--muted) 70%, transparent);
+}
+.hero-bar-fill {
+  display: block;
+  height: 100%;
+  min-width: 0.5rem;
+  border-radius: inherit;
+  background: var(--chart-1);
+}
+.hero-bar:nth-child(2) .hero-bar-fill {
+  background: var(--chart-2);
+}
+.hero-bar:nth-child(3) .hero-bar-fill {
+  background: var(--chart-4);
+}
+.hero-pause {
+  position: absolute;
+  right: var(--stage-gutter);
+  bottom: 0.25rem;
+  z-index: 40;
+  display: inline-flex;
+  width: 2.75rem;
+  height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  color: var(--muted-foreground);
+  pointer-events: auto;
+}
+.hero-pause:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+.hero-pause svg {
+  width: 1rem;
+  height: 1rem;
+}
+/* Nothing moves by itself under reduced motion, so there is nothing to pause. */
+@media (prefers-reduced-motion: reduce) {
+  .hero-pause {
+    display: none;
+  }
+}
+@media (min-width: 40rem) {
+  .home-scene {
+    --stage-gutter: 2rem;
+  }
+  .hero-seat:nth-child(n + 5) {
+    display: block;
+  }
+  .hero-slot {
+    top: 7rem;
+  }
+}
+@media (min-width: 64rem) {
+  .home-scene {
+    --stage-height: calc(100svh - var(--header-height) - 1.5rem);
+    --stage-gutter: 2.5rem;
+  }
+  .hero-stage {
+    position: sticky;
+    top: var(--header-height);
+  }
+  /* The first panel shows under the opening, so the page reads as continuing. */
+  .home-hero {
+    min-height: calc(var(--stage-height) - 9rem);
+    padding-top: 1.5rem;
+  }
+  .home-panels {
+    width: min(56%, 46rem);
+  }
+  .hero-slot[data-ball-slot="all"] {
+    inset: 8.5rem 6% 10rem;
+  }
+  /* Beside the panels: their right edge, then a gap. */
+  .hero-slot[data-ball-slot="league"] {
+    inset: 1.5rem var(--stage-gutter) 1.5rem calc(min(56%, 46rem + var(--stage-gutter)) + 1.5rem);
+  }
+}
+
 /* ---------- Entity images ---------- */
 .entity-image {
   position: relative;
@@ -803,9 +1015,9 @@ body {
 ::view-transition-new(site-footer) {
   animation: none;
 }
-:root:active-view-transition-type(nav-forward, nav-back, nav-lateral)::view-transition-new(
-    site-footer
-  ) {
+:root:active-view-transition-type(
+    nav-forward, nav-back, nav-lateral
+  )::view-transition-new(site-footer) {
   animation: 1ms linear var(--motion-out) both vt-fade-in;
 }
 ::view-transition-group(.nav-forward),

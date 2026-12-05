@@ -23,6 +23,8 @@ Upstream checks run on one hourly tick (`convex/cadence.ts`) that starts only wh
 
 Documents that are only ever read whole (college box scores, overviews and leaders, NFL leaderboards, recruiting classes, stored game insights) rest as deflated JSON (`convex/pack.ts`), a fifth to an eighth of their size. NFL readers find the latest season and the season list in one catalog document that publication keeps, not in every season's control document.
 
+The home page opens on a football drawn with three.js (`src/components/hero/`), made in code with no model or image to download. Stat leaders and small leaderboard charts circle it as ordinary linked cards, stacked under or over the canvas by depth so the ball hides the ones behind it. Scrolling to a league's panel moves the ball beside it, deals that league's cards and changes the ball: plain for the NFL, white-striped for college. three.js loads after the page is interactive; a browser without WebGL gets a flat ball, reduced motion gets a still scene, and a button pauses the motion.
+
 Missing statistics mean unknown, not zero. Regular season and postseason stay separate. Career totals cover only the seasons available in the dataset. Scores are snapshots refreshed hourly while games are played, not a live feed.
 
 ## Development
