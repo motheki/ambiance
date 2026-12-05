@@ -37,4 +37,8 @@ test("an acquisition that cannot be compared later yields no source", () => {
   const other = record();
   other.otherHosts.add("site.api.espn.com");
   expect(sourceOf(other, null)).toBeNull();
+  // A recent game is still waiting for its box score file: whether or not its
+  // summary answered, tomorrow's check must download and ask again.
+  expect(sourceOf(record(), null, 1)).toBeNull();
+  expect(sourceOf(record(), null, 0)).not.toBeNull();
 });

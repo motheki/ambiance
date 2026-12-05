@@ -11,8 +11,10 @@ import {
   historicalTeamRows,
   linkRosterAthletes,
   overlayScores,
+  pendingBoxScores,
   scoreboardDigestInput,
   scoreboardEvents,
+  weeklyCoverage,
   type BoxAthlete,
   type EspnEvent,
 } from "./espn_rows";
@@ -62,21 +64,72 @@ export async function espnRevision(
     .slice(0, 32)}`;
 }
 
+/** The season in progress, ahead of the releases: final scores from ESPN's
+ * scoreboard, and the box score of every finished game the weekly statistics
+ * do not hold yet from its game summary. */
 export async function overlayCurrentSeason(
   input: SeasonInput,
   fetcher: typeof fetch = fetch,
   signal?: AbortSignal,
 ) {
-  const events = await withSdv(fetcher, signal, () => seasonEvents(input.season));
-  const { schedules, filled } = overlayScores(input.schedules, events, input.season);
-  input.schedules = schedules;
-  input.sources.push({
-    name: "ESPN · scoreboard",
-    url: `${SCOREBOARD}?dates=${input.season}`,
-    retrievedAt: input.retrievedAt,
-    rows: filled,
-    license: LICENSE,
+  await withSdv(fetcher, signal, async () => {
+    const events = await seasonEvents(input.season);
+    const { schedules, filled } = overlayScores(input.schedules, events, input.season);
+    input.schedules = schedules;
+    input.sources.push({
+      name: "ESPN · scoreboard",
+      url: `${SCOREBOARD}?dates=${input.season}`,
+      retrievedAt: input.retrievedAt,
+      rows: filled,
+      license: LICENSE,
+    });
+    await fillBoxScores(input, events, signal);
   });
+}
+
+/** ESPN publishes a game's box score as it is played; the release statistics
+ * follow hours later. Until they do, a finished game's lines are ESPN's, and
+ * the next release replaces them: a game the release covers is never read here.
+ * Athletes resolve through the same ESPN id crosswalk as every roster record.
+ * A summary that cannot be read, names other teams or holds only one side is a
+ * game without a box score for now, never a failed refresh: the scores this
+ * refresh carries must not wait on it. */
+async function fillBoxScores(input: SeasonInput, events: EspnEvent[], signal?: AbortSignal) {
+  const pending = pendingBoxScores(input.schedules, input.playerStats, events, input.season);
+  if (!pending.length) return;
+  const boxes = await mapLimit(pending, 6, async (game) => {
+    try {
+      const box = boxScoreRows(
+        await sdv.nfl.espnNflSummary({ event_id: game.eventId }),
+        game,
+        (id) => (id === game.homeId ? game.home : id === game.awayId ? game.away : null),
+      );
+      return new Set(box.playerStats.map((row) => row.team)).size === 2 ? { game, box } : null;
+    } catch (error) {
+      signal?.throwIfAborted();
+      if (!(error instanceof NoDataError))
+        console.warn(`[espn] no box score for ${game.gameId}: ${String(error).slice(0, 120)}`);
+      return null;
+    }
+  });
+  const teamCovered = weeklyCoverage(input.teamStats, input.season);
+  let rows = 0;
+  for (const filled of boxes) {
+    if (!filled) continue;
+    input.playerStats.push(...filled.box.playerStats);
+    rows += filled.box.playerStats.length;
+    if (!teamCovered(filled.game)) input.teamStats.push(...filled.box.teamStats);
+  }
+  // Listed only when it supplied something, so a season the releases cover
+  // completely describes the same sources it always did.
+  if (rows)
+    input.sources.push({
+      name: "ESPN · box scores",
+      url: SUMMARY,
+      retrievedAt: input.retrievedAt,
+      rows,
+      license: LICENSE,
+    });
 }
 
 /** 1970–1998: season team identity comes from ESPN. From 1993, so do schedules,
