@@ -12,7 +12,7 @@ import {
 import { hasValues } from "../../src/components/nfl/metric-chart";
 import { standings, divisions } from "../../src/components/nfl/standings";
 import { teamGame } from "../../src/components/nfl/game-bits";
-import { seasonWeeks, currentWeek } from "../../src/components/nfl-games";
+import { seasonWeeks } from "../../src/components/nfl/weeks";
 import { searchUrl } from "../../src/components/use-nfl-search";
 import type { NflGame, NflTeam } from "../../src/lib/nfl-types";
 const file = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
@@ -165,7 +165,6 @@ describe("standings and results", () => {
       game("2", "1", "2", 3, 0, { seasonType: "REG", week: 1 }),
     ];
     expect(seasonWeeks(rows).map((week) => week.key)).toEqual(["PRE-1", "REG-1", "POST-1"]);
-    expect(currentWeek(rows, "2026-09-02")).toBe("REG-1");
   });
 });
 test("every data route retains a Suspense shell", () => {

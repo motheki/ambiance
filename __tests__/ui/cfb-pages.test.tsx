@@ -16,7 +16,9 @@ import { ConferenceGrid } from "../../src/components/college/conference-grid";
 import { PollTable } from "../../src/components/college/poll-table";
 import { CfbScoreTiles, featuredOrder } from "../../src/components/college/score-tiles";
 import { CfbPlayerFilters } from "../../src/components/college/player-filters";
-import { CfbWeekPicker } from "../../src/components/college/week-picker";
+import { CfbDivisionSwitch, CfbWeekPicker } from "../../src/components/college/week-picker";
+import { PlayoffSection } from "../../src/components/data/playoff-section";
+import { buildBracket } from "../../src/lib/football/bracket";
 import { modelPoll, modelSeason } from "../../convex/cfb/model";
 import { cfbFixture, rankingsPage } from "../fixtures/cfb-season";
 import type {
@@ -503,37 +505,184 @@ test("filters navigate and keep the season", async () => {
   });
 });
 
-test("the week picker steps weeks and switches subdivision in the URL", async () => {
+test("each section's week picker steps its own week and keeps the other choices", async () => {
+  const weeks = [
+    { value: "1", label: "Week 1" },
+    { value: "post-1", label: "Postseason" },
+  ];
   render(
     <Routed>
-      {(query) => (
-        <CfbWeekPicker
-          season={2025}
-          division={query.get("division") === "fcs" ? "fcs" : "fbs"}
-          selected={query.get("week") ?? "1"}
-          weeks={[
-            { value: "1", label: "Week 1" },
-            { value: "post-1", label: "Postseason" },
-          ]}
-        />
-      )}
+      {(query) => {
+        const keep = {
+          week: query.get("week") ?? undefined,
+          upcoming: query.get("upcoming") ?? undefined,
+          division: query.get("division") ?? undefined,
+        };
+        return (
+          <>
+            <CfbDivisionSwitch
+              season={2025}
+              division={keep.division === "fcs" ? "fcs" : "fbs"}
+              keep={keep}
+            />
+            <CfbWeekPicker
+              season={2025}
+              param="upcoming"
+              noun="upcoming"
+              keep={keep}
+              selected={keep.upcoming ?? "post-1"}
+              weeks={weeks}
+            />
+            <CfbWeekPicker season={2025} keep={keep} selected={keep.week ?? "1"} weeks={weeks} />
+          </>
+        );
+      }}
     </Routed>,
   );
-  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Previous week" }).disabled).toBe(
-    true,
-  );
-  await run(agent, { ref: "Next week", action: "press" });
+  const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
+  expect(button("Previous results week").disabled).toBe(true);
+  expect(button("Next upcoming week").disabled).toBe(true);
+  await run(agent, { ref: "Next results week", action: "press" });
   expect(push).toHaveBeenLastCalledWith("/college/games?season=2025&week=post-1", {
     transitionTypes: ["nav-lateral"],
     scroll: false,
   });
-  await run(agent, { ref: "Subdivision", action: "setValue", args: ["fcs"] });
-  // The page is on the postseason now, and a subdivision keeps the week.
-  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Next week" }).disabled).toBe(true);
-  expect(push).toHaveBeenLastCalledWith("/college/games?season=2025&week=post-1&division=fcs", {
+  expect(button("Next results week").disabled).toBe(true);
+  // The upcoming picker writes its own parameter and keeps the results week.
+  await run(agent, { ref: "Previous upcoming week", action: "press" });
+  expect(push).toHaveBeenLastCalledWith("/college/games?season=2025&week=post-1&upcoming=1", {
     transitionTypes: ["nav-lateral"],
     scroll: false,
   });
+  await run(agent, { ref: "Subdivision", action: "setValue", args: ["fcs"] });
+  // A subdivision keeps both weeks.
+  expect(push).toHaveBeenLastCalledWith(
+    "/college/games?season=2025&week=post-1&upcoming=1&division=fcs",
+    { transitionTypes: ["nav-lateral"], scroll: false },
+  );
+});
+
+test("a team's games to come are apart from its results, with kickoff and occasion", () => {
+  const profile = teamProfile("1");
+  const next = {
+    ...profile.team.schedule[0],
+    gameId: "synthetic-next",
+    seasonType: "postseason" as const,
+    week: 1,
+    date: "2026-01-09T00:30:00Z",
+    completed: false,
+    result: null,
+    pointsFor: null,
+    pointsAgainst: null,
+    notes: "CFP Semifinal at the Example Bowl",
+  };
+  const withNext = {
+    ...profile,
+    team: { ...profile.team, schedule: [...profile.team.schedule, next] },
+  };
+  const view = render(<CfbTeamProfile profile={withNext} asOfDate="2026-01-05" />);
+  const upcoming = within(screen.getByRole("region", { name: "Upcoming" }));
+  expect(upcoming.getByText("1 game")).toBeTruthy();
+  expect(upcoming.getByText("Fri, Jan 9")).toBeTruthy();
+  expect(upcoming.getByText("12:30 AM UTC")).toBeTruthy();
+  expect(upcoming.getByText("CFP Semifinal at the Example Bowl")).toBeTruthy();
+  expect(upcoming.getByRole("link", { name: "Game details" }).getAttribute("href")).toBe(
+    "/college/games/synthetic-next",
+  );
+  const results = within(screen.getByRole("region", { name: "Results" }));
+  expect(results.queryByText("Fri, Jan 9")).toBeNull();
+  expect(results.getByRole("link", { name: "Win 31–28, game details" })).toBeTruthy();
+  // A playoff team's results link to the bracket.
+  expect(results.getByRole("link", { name: "Playoff bracket" }).getAttribute("href")).toBe(
+    "/college/games?season=2025#playoffs",
+  );
+  expect(screen.getAllByRole("link", { name: "Upcoming" })[0].getAttribute("href")).toBe(
+    "#upcoming",
+  );
+  // Once its date has passed without a score the game is a result that is missing.
+  view.unmount();
+  render(<CfbTeamProfile profile={withNext} asOfDate="2026-02-01" />);
+  expect(screen.queryByRole("region", { name: "Upcoming" })).toBeNull();
+  expect(
+    within(screen.getByRole("region", { name: "Results" })).getByText("No result"),
+  ).toBeTruthy();
+});
+
+test("the playoff section draws the bracket, or says when it will appear", () => {
+  const rounds = [
+    { key: "semifinal", label: "Semifinals" },
+    { key: "final", label: "Championship" },
+  ];
+  const side = (id: string, seed: number, score: number | null) => ({
+    id,
+    name: `Synthetic ${id}`,
+    short: `S${id}`,
+    logo: null,
+    seed,
+    score,
+  });
+  const game = (
+    id: string,
+    round: number,
+    sides: [ReturnType<typeof side>, ReturnType<typeof side>],
+  ) => ({
+    id,
+    round,
+    date: `2027-01-0${round + 1}T20:00:00Z`,
+    completed: sides[0].score !== null,
+    href: `/college/games/${id}`,
+    label: round === 0 ? "Example Bowl" : null,
+    group: null,
+    sides,
+  });
+  const semifinals = [
+    game("s1", 0, [side("4", 4, 17), side("1", 1, 20)]),
+    game("s2", 0, [side("3", 3, null), side("2", 2, null)]),
+  ];
+  const live = buildBracket({ rounds, games: semifinals, expected: [2, 1] })!;
+  const view = render(
+    <PlayoffSection bracket={live} rounds={rounds} label="Synthetic bracket" empty="Not yet" />,
+  );
+  const bracket = within(screen.getByRole("group", { name: "Synthetic bracket" }));
+  expect(
+    bracket
+      .getByRole("link", {
+        name: "Semifinals, Example Bowl: Synthetic 4 17, Synthetic 1 20, final",
+      })
+      .getAttribute("href"),
+  ).toBe("/college/games/s1");
+  expect(
+    bracket.getByRole("link", {
+      name: "Semifinals, Example Bowl: Synthetic 3 against Synthetic 2, scheduled Jan 1, 2027",
+    }),
+  ).toBeTruthy();
+  expect(bracket.getAllByText("To be decided").length).toBe(1);
+  expect(screen.queryByText(/Champion:/)).toBeNull();
+  view.unmount();
+  const done = buildBracket({
+    rounds,
+    games: [
+      semifinals[0],
+      game("s2", 0, [side("3", 3, 10), side("2", 2, 24)]),
+      game("f", 1, [side("2", 2, 14), side("1", 1, 28)]),
+    ],
+  })!;
+  const finished = render(
+    <PlayoffSection bracket={done} rounds={rounds} label="Synthetic bracket" empty="Not yet" />,
+  );
+  expect(screen.getByText("Champion: Synthetic 1")).toBeTruthy();
+  expect(screen.queryByText("To be decided")).toBeNull();
+  expect(
+    screen.getByRole("link", { name: "Championship: Synthetic 2 14, Synthetic 1 28, final" }),
+  ).toBeTruthy();
+  finished.unmount();
+  render(
+    <PlayoffSection bracket={null} rounds={rounds} label="Synthetic bracket" empty="Not yet" />,
+  );
+  expect(
+    within(screen.getByRole("region", { name: "Playoffs" })).getByText("Not yet"),
+  ).toBeTruthy();
+  expect(screen.queryByRole("group", { name: "Synthetic bracket" })).toBeNull();
 });
 
 test("search lists matching teams and players, and asks for two letters first", () => {

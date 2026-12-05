@@ -2,7 +2,7 @@ import { stubGlobal } from "./stub-global";
 import { run } from "./agent-steps";
 import { push, Routed } from "./mocks/navigation";
 import "./mocks/dynamic";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createAgent } from "@ui-sdk/react/agent";
 import { afterEach, expect, test, vi } from "bun:test";
@@ -10,9 +10,10 @@ import { NflExplorer } from "../../src/components/nfl-explorer";
 import { NflQuestion } from "../../src/components/nfl-question";
 import { NflTeams } from "../../src/components/nfl-teams";
 import { NflGames } from "../../src/components/nfl-games";
+import { NflTeamProfile } from "../../src/components/nfl-team-profile";
 import { MetricChart } from "../../src/components/nfl/metric-chart";
 import { TeamRoster } from "../../src/components/nfl/team-roster";
-import { games, home, away, player } from "../fixtures/ui/football";
+import { games, home, away, player, teamProfile } from "../fixtures/ui/football";
 
 const agent = createAgent();
 const initial = { players: [player], total: 30, hasMore: true };
@@ -134,7 +135,7 @@ test("the team directory lists every club in its division with its record", asyn
   );
 });
 
-test("the week picker moves by keyboard and by agent and restores focus", async () => {
+test("upcoming games and results are separate sections, each with its own week picker", async () => {
   render(
     <NflGames
       games={[
@@ -144,29 +145,97 @@ test("the week picker moves by keyboard and by agent and restores focus", async 
           id: "future",
           week: 2,
           completed: false,
-          date: "2027-01-01",
+          homeScore: null,
+          awayScore: null,
+          date: "2027-01-01T18:00:00Z",
         },
       ]}
       teams={[home, away]}
       asOfDate="2026-10-01"
     />,
   );
-  names(["Previous week", "Week", "Next week"]);
+  names([
+    "Previous upcoming week",
+    "Upcoming week",
+    "Next upcoming week",
+    "Previous results week",
+    "Results week",
+    "Next results week",
+  ]);
+  // Week 2 is in both: its unplayed game under Upcoming, its final under Results.
+  const upcoming = within(screen.getByRole("region", { name: "Upcoming" }));
+  expect(upcoming.getByRole("combobox", { name: "Upcoming week" }).textContent).toContain("Week 2");
+  expect(upcoming.getByRole("status").textContent).toBe("1 game");
+  expect(upcoming.getAllByRole("link").length).toBe(1);
+  expect(upcoming.getByRole("link").getAttribute("aria-label")).toMatch(/scheduled .*6:00 PM UTC/);
+  expect(
+    upcoming.getByRole<HTMLButtonElement>("button", { name: "Next upcoming week" }).disabled,
+  ).toBe(true);
+  const results = within(screen.getByRole("region", { name: "Results" }));
   const user = userEvent.setup();
-  const week = screen.getByRole("combobox", { name: "Week" });
+  const week = results.getByRole("combobox", { name: "Results week" });
+  // The latest result opens first; its playoff week is named for its round.
+  expect(week.textContent).toContain("Wild Card");
   const before = week.textContent;
   act(() => week.focus());
-  await user.keyboard("{Enter}{ArrowDown}{Enter}");
+  await user.keyboard("{Enter}{ArrowUp}{Enter}");
   expect(document.activeElement).toBe(week);
   expect(week.textContent).not.toBe(before);
-  await change("Week", "setValue", ["Preseason 1"]);
+  await change("Results week", "setValue", ["Preseason 1"]);
   expect(week.textContent).toContain("Preseason 1");
-  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Previous week" }).disabled).toBe(
-    true,
-  );
-  await user.click(screen.getByRole("button", { name: "Next week" }));
+  expect(
+    screen.getByRole<HTMLButtonElement>("button", { name: "Previous results week" }).disabled,
+  ).toBe(true);
+  await user.click(screen.getByRole("button", { name: "Next results week" }));
   expect(week.textContent).toContain("Week 2");
   expect(location.search).toContain("week=REG-2");
+  expect(location.search).not.toContain("upcoming=");
+  expect(results.getAllByRole("link").length).toBe(1);
+  expect(results.getByRole("link").getAttribute("aria-label")).toMatch(/^Final: /);
+  // A game of a past date that was never played has no result, and says so.
+  await change("Results week", "setValue", ["Week 6"]);
+  expect(results.getByRole("link").getAttribute("aria-label")).not.toMatch(/scheduled/);
+});
+
+test("a club's games to come are apart from its results, and playoff games name their round", () => {
+  const next = {
+    ...games[1],
+    id: "future",
+    week: 8,
+    seasonType: "POST" as const,
+    completed: false,
+    homeScore: null,
+    awayScore: null,
+    date: "2027-01-17T18:00:00Z",
+  };
+  const profile = { ...teamProfile, games: [...teamProfile.games, next] };
+  render(
+    <NflTeamProfile
+      profile={profile}
+      teams={[home, away]}
+      seasons={[2026, 2025]}
+      asOfDate="2026-10-01"
+      leagueGames={profile.games}
+    />,
+  );
+  const upcoming = within(screen.getByRole("region", { name: "Upcoming" }));
+  expect(upcoming.getByText("1 game")).toBeTruthy();
+  expect(upcoming.getByText("Sun, Jan 17")).toBeTruthy();
+  expect(upcoming.getByText("6:00 PM UTC")).toBeTruthy();
+  expect(upcoming.getByTitle("Playoffs: Divisional").textContent).toBe("DIV");
+  expect(
+    upcoming.getByRole("link", { name: "Jan 17, 2027, game details" }).getAttribute("href"),
+  ).toBe("/nfl/games/future");
+  const results = within(screen.getByRole("region", { name: "Results" }));
+  expect(results.queryByText("Sun, Jan 17")).toBeNull();
+  expect(results.getByTitle("Playoffs: Wild Card").textContent).toBe("WC");
+  // A game with a missing score, and an unplayed one of a past date, stay
+  // with the results in schedule order, without one.
+  expect(results.getAllByText("No result").length).toBe(2);
+  expect(results.getAllByRole("listitem").length).toBe(games.length);
+  expect(results.getByRole("link", { name: "Playoff bracket" }).getAttribute("href")).toBe(
+    "/nfl/games?season=2026#playoffs",
+  );
 });
 
 test("chart statistics are named choices for agents", async () => {

@@ -35,10 +35,11 @@ export function featuredOrder<T extends TileGame>(games: readonly T[]): T[] {
   );
 }
 
-export function tileStatus(game: TileGame, detail: "status" | "time") {
+export function tileStatus(game: TileGame, detail: "status" | "time" | "result") {
   const scored = game.away.points !== null || game.home.points !== null;
   if (game.completed) return "Final";
   if (scored) return "In progress";
+  if (detail === "result") return "No result";
   if (!game.date) return "Date unavailable";
   return detail === "time" ? kickoffTime(game.date) : kickoff(game.date);
 }
@@ -54,8 +55,9 @@ export function CfbScoreTiles({
 }: {
   games: TileGame[];
   className?: string;
-  /** "status" adds Final or the kickoff; "time" the kickoff time alone, under a day heading. */
-  detail?: false | "status" | "time";
+  /** "status" adds Final or the kickoff; "time" the kickoff time alone, under a
+   * day heading; "result" is for past games, where an unplayed one has no result. */
+  detail?: false | "status" | "time" | "result";
 }) {
   return (
     <ul
@@ -70,7 +72,7 @@ export function CfbScoreTiles({
           { side: game.home, other: game.away },
         ];
         const scored = game.completed || sides.some(({ side }) => side.points !== null);
-        const status = tileStatus(game, detail === "time" ? "time" : "status");
+        const status = tileStatus(game, detail || "status");
         const label = sides
           .map(({ side }) => (scored ? `${side.name} ${side.points ?? "unavailable"}` : side.name))
           .join(scored ? ", " : game.neutral ? " vs " : " at ");
@@ -82,7 +84,7 @@ export function CfbScoreTiles({
               aria-label={
                 game.completed
                   ? `Final: ${label}`
-                  : `${label}, ${scored ? "in progress" : `scheduled ${status}`}`
+                  : `${label}, ${scored ? "in progress" : detail === "result" ? "no result" : `scheduled ${status}`}`
               }
               className="flex flex-col gap-1 rounded-lg border dotted-edge bg-card px-3 py-2 transition-colors hover:bg-accent/50"
             >

@@ -6,6 +6,8 @@ An NFL statistics explorer built with Next.js 16, React 19, Convex, shadcn/ui an
 
 - Search players by name, season, team and position.
 - Browse player histories, team schedules, game statistics and play-by-play where available.
+- See the games still to come apart from the results, by week on the NFL and college games pages and on every team page.
+- Follow the playoff brackets on the games pages: the NFL playoffs, the College Football Playoff and the FCS Championship.
 - Ask statistical questions about season leaders, named-player comparisons and recorded career totals.
 - See in-game win probability and pre-game betting lines on NFL and college game pages.
 - Browse college recruiting classes and top prospects at `/college/recruiting`.
