@@ -3,9 +3,11 @@ import { createHash } from "node:crypto";
 import { parquetMetadata, parquetRead, parquetSchema, type AsyncBuffer } from "hyparquet";
 import { compressors } from "hyparquet-compressors";
 import type { SeasonInput, SourceRow } from "./model";
+import { identities } from "./model_identity";
 import * as c from "../compact";
 import { sdv, withSdv } from "../sdv/client";
 import { espnRevision, fillFranchiseEra, overlayCurrentSeason } from "../sdv/espn";
+import { compactName } from "../../src/lib/convex-model";
 import { inFranchiseEra } from "../../src/lib/football/franchises";
 import {
   SOURCE_BASE as BASE,
@@ -548,6 +550,82 @@ export async function decodeAsset(
   if (rowStart !== Number(metadata.num_rows)) throw new Error("SOURCE_COUNT_MISMATCH");
   return admitted.finish();
 }
+const PROVIDER_IDS = ["gsis_id", "gsis_it_id", "esb_id", "espn_id", "pfr_id"] as const;
+const blank = (value: string | undefined) =>
+  !value?.trim() || /^(?:NA|N\/A|NULL|NaN|\\N)$/i.test(value.trim());
+const personKey = (name: string | undefined, birthDate: string | undefined) => {
+  const compact = compactName(name ?? "");
+  const day = birthDate?.trim().slice(0, 10) ?? "";
+  return compact && /^\d{4}-\d{2}-\d{2}$/.test(day) ? `${compact}|${day}` : null;
+};
+/** One identity across seasons for a person no publisher identifies. Until the
+ * mid-1990s a season's roster file gives a player a name and a birth date and no
+ * provider id, so each season's record stood alone and a career was split into
+ * one player per year.
+ *
+ * A name alone never joins two records; a name and a birth date together do.
+ * Such a record takes the provider ids of the all-history player record with
+ * the same pair, when exactly one has it and the crosswalk resolves it, and so
+ * shares that player's identity in every season. Otherwise its id is derived
+ * from the pair instead of from the season's file. A record without a birth
+ * date keeps its season's observation id. Returns new rows; the input rows are
+ * never mutated. */
+export function linkRosterPeople(
+  rosters: SourceRow[],
+  players: SourceRow[],
+): { rosters: SourceRow[]; linked: number; derived: number; local: number } {
+  if (!rosters.some((row) => row.source_record_id))
+    return { rosters, linked: 0, derived: 0, local: 0 };
+  // The name a player is known by, then the legal one: the directory lists both.
+  const known = new Map<string, number[]>();
+  const legal = new Map<string, number[]>();
+  players.forEach((row, index) => {
+    for (const [names, name] of [
+      [known, row.display_name],
+      [legal, `${row.first_name ?? ""}${row.last_name ?? ""}`],
+    ] as const) {
+      const key = personKey(name, row.birth_date);
+      if (key) names.set(key, [...(names.get(key) ?? []), index]);
+    }
+  });
+  // Copying a player record's ids adds no alias the crosswalk lacks, so what
+  // resolves here resolves the same way when the season is modelled.
+  const identity = identities([...players, ...rosters]);
+  let linked = 0,
+    derived = 0,
+    local = 0;
+  const result = rosters.map((row) => {
+    if (!row.source_record_id) return row;
+    const key = personKey(
+      blank(row.full_name) ? `${row.first_name ?? ""}${row.last_name ?? ""}` : row.full_name,
+      row.birth_date,
+    );
+    if (!key) {
+      local++;
+      return row;
+    }
+    const matches = known.get(key) ?? legal.get(key) ?? [];
+    const person = matches.length === 1 ? players[matches[0]] : null;
+    if (person && identity.resolve(person) !== null) {
+      const identified = { ...row };
+      delete identified.source_record_id;
+      for (const id of PROVIDER_IDS) if (!blank(person[id])) identified[id] = person[id];
+      linked++;
+      return identified;
+    }
+    derived++;
+    return {
+      ...row,
+      source_record_id:
+        "roster-" +
+        createHash("sha256")
+          .update(JSON.stringify(["person", key]))
+          .digest("hex")
+          .slice(0, 20),
+    };
+  });
+  return { rosters: result, linked, derived, local };
+}
 /** Shared admission for every decoder: season scope, observation-local roster
  * identity and the decoded-size ceiling are properties of the data, not of the
  * code that read the bytes. */
@@ -561,15 +639,11 @@ function admission(asset: Asset, season: number) {
         if (asset.dataset === "schedules") return;
         throw new Error(`SOURCE_SEASON_MISMATCH:${asset.dataset}`);
       }
-      if (
-        asset.dataset === "rosters" &&
-        ["gsis_id", "gsis_it_id", "esb_id", "espn_id", "pfr_id"].every(
-          (key) => !native[key]?.trim() || /^(?:NA|N\/A|NULL|NaN|\\N)$/i.test(native[key].trim()),
-        )
-      ) {
+      if (asset.dataset === "rosters" && PROVIDER_IDS.every((key) => blank(native[key]))) {
         // Identify this source observation, not a person inferred from a name.
-        // Full row + duplicate occurrence keeps same-name people separate; the
-        // season-specific asset path deliberately prevents cross-year linking.
+        // Full row + duplicate occurrence keeps same-name people separate, and
+        // the season-specific asset path keeps years apart. linkRosterPeople
+        // then joins the seasons of a record that also carries a birth date.
         const record = JSON.stringify(
           Object.entries(native).sort(([a], [b]) => a.localeCompare(b)),
         );
@@ -694,6 +768,9 @@ export async function fetchSeason(
       license: "CC-BY-4.0",
     });
   }
+  // Before ESPN athletes are attached: a record that takes a player's ids here
+  // is one the crosswalk already names.
+  input.rosters = linkRosterPeople(input.rosters, input.players).rosters;
   // ESPN, through sportsdataverse, supplies what the release data does not:
   // every schedule and result from 1970 to 1998 and the box scores it holds for
   // those years, and final scores of the current season ahead of the releases.
