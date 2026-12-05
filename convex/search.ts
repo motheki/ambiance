@@ -14,7 +14,7 @@ import {
 /** Most prominent entities read per prefix key and league. */
 const KEY_SCAN = 100;
 /** Relevance-ordered fallback for obscure names behind a crowded prefix. A
- * surname shared across many per-season entries needs room for all of them. */
+ * surname shared by many roster-only players needs room for all of them. */
 const TEXT_SCAN = 32;
 
 export const suggestion = v.object({
@@ -73,9 +73,9 @@ export const suggest = query({
     const last = words.at(-1)!;
     if (words.length > 1 && last.length < 4 && ranked.length) return ranked;
     // Full-text gets the whole name, so relevance puts entries holding every
-    // word first. A name behind two crowded prefixes (a pre-1999 player is
-    // indexed once per season, so each entry carries one season's prominence)
-    // is still found. A trailing partial word under three letters would
+    // word first. A name behind two crowded prefixes (a player from before
+    // 1993 has rosters and no statistics, so little prominence) is still
+    // found. A trailing partial word under three letters would
     // prefix-match too much; the match filter applies it instead.
     const text = words.filter((word, i) => i < words.length - 1 || word.length >= 3).join(" ");
     if (text.length < 3) return ranked;

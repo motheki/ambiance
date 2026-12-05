@@ -375,7 +375,12 @@ function* projectSeason(
       throw new Error(
         "Roster identity unavailable or ambiguous; requires a provider ID or validated local roster observation",
       );
-    if (id.startsWith("roster-") && rosters.has(id))
+    // A person known only by a local id may be on several teams' rosters in a
+    // season, once each. A second record for the same team is not a trade.
+    if (
+      id.startsWith("roster-") &&
+      rosters.get(id)?.some((seen) => text(seen.team) === text(row.team))
+    )
       throw new Error(`Duplicate roster observation identity: ${id}`);
     if (!rosters.has(id)) rosters.set(id, []);
     rosters.get(id)!.push(row);

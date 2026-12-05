@@ -5,6 +5,7 @@ import {
   decodeAsset,
   download,
   fetchSeason,
+  linkRosterPeople,
   rangeSource,
   seasonAssets,
 } from "../../../convex/nflverse/source";
@@ -424,4 +425,162 @@ test("bounded Parquet row windows preserve order, nulls and duplicate ordinals a
   });
   const repeat = await decodeAsset(parquet(Array.from({ length: 8200 }, () => row)), asset, 1920);
   expect(repeat.map((r) => r.source_record_id)).toEqual(rows.map((r) => r.source_record_id));
+});
+
+const local = (n: number) => `roster-${n.toString(16).padStart(20, "0")}`;
+const veteran = {
+  gsis_id: "VET123456",
+  esb_id: "VET123456",
+  pfr_id: "VeteOl00",
+  display_name: "Old Veteran",
+  first_name: "Oliver",
+  last_name: "Veteran",
+  birth_date: "1942-02-05",
+  last_season: "1979",
+  latest_team: "DAL",
+};
+const record = (n: number, extra: Record<string, string> = {}) => ({
+  season: "1979",
+  team: "DAL",
+  full_name: "Old Veteran",
+  first_name: "Oliver",
+  last_name: "Veteran",
+  birth_date: "1942-02-05",
+  source_record_id: local(n),
+  ...extra,
+});
+
+test("a roster record without ids takes the ids of the one player with its name and birth date", () => {
+  const rosters = [record(1), record(2, { full_name: "Other Veteran" })];
+  const before = structuredClone(rosters);
+  const result = linkRosterPeople(rosters, [veteran]);
+  expect(result).toMatchObject({ linked: 1, derived: 1, local: 0 });
+  expect(result.rosters[0]).toMatchObject({
+    gsis_id: "VET123456",
+    esb_id: "VET123456",
+    pfr_id: "VeteOl00",
+    full_name: "Old Veteran",
+    team: "DAL",
+  });
+  expect(result.rosters[0]).not.toHaveProperty("source_record_id");
+  expect(rosters).toEqual(before);
+  // The legal name is the fallback, and the pair must match in full.
+  expect(linkRosterPeople([record(1, { full_name: "Oliver Veteran" })], [veteran]).linked).toBe(1);
+  expect(linkRosterPeople([record(1, { birth_date: "1942-02-06" })], [veteran]).linked).toBe(0);
+  // One player in every season: the roster years and the directory record.
+  const seasons = [1978, 1979].map((season) =>
+    buildSeason({
+      season,
+      retrievedAt: "2026-12-05T00:00:00Z",
+      sources: [],
+      teams: [],
+      schedules: [],
+      playerStats: [],
+      teamStats: [],
+      players: [veteran],
+      rosters: linkRosterPeople([record(season, { season: String(season) })], [veteran]).rosters,
+    }),
+  );
+  expect(seasons.map((season) => season.players.map((p) => p.id))).toEqual([
+    ["pfr-VeteOl00"],
+    ["pfr-VeteOl00"],
+  ]);
+});
+
+test("a person no player record names has one derived id in every season", () => {
+  const first = linkRosterPeople([record(1, { season: "1957" })], []);
+  const later = linkRosterPeople([record(9, { season: "1965", team: "CLE" })], []);
+  expect(first).toMatchObject({ linked: 0, derived: 1, local: 0 });
+  const id = first.rosters[0].source_record_id;
+  expect(id).toMatch(/^roster-[a-f0-9]{20}$/);
+  expect(id).not.toBe(local(1));
+  expect(later.rosters[0].source_record_id).toBe(id);
+  // Spelling and punctuation of a name do not split a person; a different
+  // name or birth date does.
+  const variants = linkRosterPeople(
+    [
+      record(2, { full_name: "old  véteran" }),
+      record(3, { full_name: "Old Veteran Jr." }),
+      record(4, { birth_date: "1942-02-06" }),
+    ],
+    [],
+  ).rosters.map((row) => row.source_record_id);
+  expect(variants[0]).toBe(id);
+  expect(new Set([id, variants[1], variants[2]]).size).toBe(3);
+});
+
+test("a name alone, an ambiguous pair or an unresolved player never links a roster record", () => {
+  // No birth date: the season's observation id stays.
+  const undated = [record(1, { birth_date: "" }), record(2, { birth_date: "NA" })];
+  const kept = linkRosterPeople(undated, [veteran]);
+  expect(kept).toMatchObject({ linked: 0, derived: 0, local: 2 });
+  expect(kept.rosters).toEqual(undated);
+  // Two players share the pair: neither is chosen.
+  const twin = { ...veteran, gsis_id: "VET654321", esb_id: "VET654321", pfr_id: "VeteOl01" };
+  const ambiguous = linkRosterPeople([record(1)], [veteran, twin]);
+  expect(ambiguous).toMatchObject({ linked: 0, derived: 1 });
+  expect(ambiguous.rosters[0]).not.toHaveProperty("pfr_id");
+  // The crosswalk cannot resolve the player (its alias names two identities).
+  const conflicted = linkRosterPeople(
+    [record(1)],
+    [
+      { ...veteran, gsis_id: "", esb_id: "" },
+      { gsis_id: "00-0000001", pfr_id: "VeteOl00" },
+      { gsis_id: "00-0000002", pfr_id: "VeteOl00" },
+    ],
+  );
+  expect(conflicted).toMatchObject({ linked: 0, derived: 1 });
+  // A record a publisher identifies is left as it is.
+  const identified = [
+    { season: "1994", team: "DAL", gsis_id: "00-0000104", full_name: "Old Veteran" },
+  ];
+  expect(linkRosterPeople(identified, [veteran]).rosters).toBe(identified);
+});
+
+test("a player traded in a season is one person on both rosters", () => {
+  const { rosters } = linkRosterPeople(
+    [record(1, { season: "1950", team: "BAL" }), record(2, { season: "1950", team: "CHI" })],
+    [],
+  );
+  expect(rosters[0].source_record_id).toBe(rosters[1].source_record_id);
+  const season = buildSeason({
+    season: 1950,
+    retrievedAt: "2026-12-05T00:00:00Z",
+    sources: [],
+    teams: [],
+    players: [],
+    schedules: [],
+    playerStats: [],
+    teamStats: [],
+    rosters,
+  });
+  expect(season.players.map((p) => p.id)).toEqual([rosters[0].source_record_id]);
+  expect(season.teams.filter((team) => team.players.length === 1)).toHaveLength(2);
+});
+
+test("an acquired season joins roster records to people before it is modelled", async () => {
+  const inputs = (season: number) => ({
+    teams: [{ team_abbr: "DAL", team_name: "Dallas" }],
+    players: [veteran],
+    rosters: [
+      { season, team: "DAL", full_name: "Old Veteran", birth_date: "1942-02-05", gsis_id: null },
+      { season, team: "DAL", full_name: "Lost Legend", birth_date: "1930-01-02", gsis_id: null },
+    ],
+    schedules: [schedule],
+  });
+  const ids = [];
+  for (const season of [1968, 1969]) {
+    const assets = seasonAssets(season);
+    const fetcher = fetchMock().mockImplementation(async (url) => {
+      const asset = assets.find((a) => String(url) === `${base}${a.path}.parquet`);
+      if (!asset) throw new Error("Unexpected URL");
+      return new Response(parquet(inputs(season)[asset.dataset as "teams"]));
+    });
+    const built = buildSeason(await fetchSeason(season, fetcher));
+    ids.push(built.players.map((p) => p.id).sort());
+  }
+  expect(ids[0]).toEqual(ids[1]);
+  expect(ids[0]).toHaveLength(2);
+  expect(ids[0][0]).toBe("pfr-VeteOl00");
+  expect(ids[0][1]).toMatch(/^roster-[a-f0-9]{20}$/);
 });

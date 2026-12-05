@@ -1,9 +1,10 @@
 import { v, type Infer } from "convex/values";
 import * as c from "../compact";
 
-// Acquisition/model semantics changed (team codes resolve through the shared
-// registry for every season); older source checkpoints must rebuild.
-export const SOURCE_VERSION = 4;
+// Acquisition/model semantics changed (a roster record without a provider id is
+// identified by name and birth date across seasons, not once per season); older
+// source checkpoints must rebuild.
+export const SOURCE_VERSION = 5;
 // Retained at 2 for stored legacy bootstrap-certificate schema compatibility.
 export const REFRESH_WRITER_PROTOCOL = 2;
 export const SOURCE_BASE = "https://github.com/nflverse/nflverse-data/releases/download/";
