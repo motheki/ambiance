@@ -4,11 +4,14 @@
  * mutations or the browser. */
 import sdv, { AssetFetchError, NoDataError } from "sportsdataverse";
 import { currentCfbSeason } from "../../src/lib/cfb/season";
+import { mapLimit } from "../sdv/client";
+import { pendingBoxes, summaryBox, toColumns } from "./live_box";
 import {
   aggregatePlayerBox,
   modelPoll,
   type CfbPoll,
   type Columns,
+  type PlayerBox,
   type SeasonInput,
 } from "./model";
 
@@ -175,11 +178,58 @@ export async function acquirePoll(season: number, now: Date): Promise<CfbPoll | 
   return read({ season });
 }
 
+/** What the game summaries added to one acquisition. */
+export type LiveBoxes = {
+  /** Recent finished games the box score files did not cover. */
+  pending: number;
+  /** Those whose summary supplied a box score. */
+  filled: number;
+};
+
+/** Finished games the weekly box score files do not hold yet get their box
+ * score from the game's own ESPN summary (see ./live_box), added to the totals
+ * and team rows in place. A summary that cannot be read or holds no box score
+ * leaves its game as it was: the season is still worth publishing, and the
+ * next check asks again. */
+export async function fillLiveBoxes(
+  schedule: Row[],
+  playerBox: PlayerBox,
+  teamBox: Row[],
+  now: Date,
+): Promise<LiveBoxes> {
+  const covered = new Set<string>();
+  for (const games of playerBox.teamGames.values()) for (const id of games) covered.add(id);
+  const teamCovered = new Set(teamBox.map((row) => String(row.game_id)));
+  const pending = pendingBoxes(schedule, covered, now);
+  const summary = (sdv.cfb as unknown as Record<string, (p: unknown) => Promise<unknown>>)
+    .espnCfbSummary;
+  const boxes = await mapLimit(pending, 4, async (game) => {
+    try {
+      return { game, box: summaryBox(await summary({ event_id: game.gameId }), game) };
+    } catch (error) {
+      if (!(error instanceof NoDataError))
+        console.warn(`[cfb] no box score for ${game.gameId}: ${String(error).slice(0, 120)}`);
+      return { game, box: null };
+    }
+  });
+  let filled = 0;
+  for (const { game, box } of boxes) {
+    if (!box) continue;
+    aggregatePlayerBox(toColumns(box.players), playerBox);
+    if (!teamCovered.has(game.gameId)) teamBox.push(...box.teams);
+    filled++;
+  }
+  return { pending: pending.length, filled };
+}
+
 /** Download one season. Sequential on purpose, and the player box scores (by
  * far the largest table) go first: they are reduced to season totals and
  * per-game lines while nothing else is held, and the raw columns are released
  * before the rest. */
-export async function acquireSeason(season: number, now = new Date()): Promise<SeasonInput> {
+export async function acquireSeason(
+  season: number,
+  now = new Date(),
+): Promise<SeasonInput & { live: LiveBoxes }> {
   const playerBox = aggregatePlayerBox(
     (await cfb.loadCfbPlayerBox({
       seasons: season,
@@ -193,6 +243,7 @@ export async function acquireSeason(season: number, now = new Date()): Promise<S
   const espnTeams = await rows("loadCfbTeams", season, ESPN_TEAMS);
   const rosters = await rows("loadCfbRosters", season, ROSTERS);
   const teamBox = await rows("loadCfbTeamBox", season, TEAM_BOX);
+  const live = await fillLiveBoxes(schedule, playerBox, teamBox, now);
   const poll = await acquirePoll(season, now);
   return {
     season,
@@ -203,5 +254,6 @@ export async function acquireSeason(season: number, now = new Date()): Promise<S
     playerBox,
     teamBox,
     poll,
+    live,
   };
 }

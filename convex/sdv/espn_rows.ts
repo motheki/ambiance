@@ -370,14 +370,20 @@ export type BoxScore = {
 };
 
 /** One ESPN game summary → one weekly row per player and per team. Team totals
- * are the sum of the players' lines, exactly how NFLverse derives its team file. */
-export function boxScoreRows(summary: unknown, game: HistoricalGame): BoxScore {
+ * are the sum of the players' lines, exactly how NFLverse derives its team file.
+ * `codeOf` names an ESPN team in the schedule's own vocabulary: the franchise
+ * registry for 1970–1998, the schedule row's codes for a season in progress. */
+export function boxScoreRows(
+  summary: unknown,
+  game: HistoricalGame,
+  codeOf: (espnTeamId: string) => string | null = (id) => franchiseCode(id, game.season),
+): BoxScore {
   const players = new Map<string, SourceRow>();
   const athletes = new Map<string, BoxAthlete>();
   for (const rawTeam of array(object(object(summary)?.boxscore)?.players)) {
     const side = object(rawTeam);
     const teamId = digits(object(side?.team)?.id);
-    const team = teamId ? franchiseCode(teamId, game.season) : null;
+    const team = teamId ? codeOf(teamId) : null;
     if (!side || !team || (team !== game.home && team !== game.away))
       throw new Error(`ESPN_BOX_TEAM_MISMATCH:${game.gameId}`);
     for (const rawCategory of array(side.statistics)) {
@@ -577,6 +583,86 @@ export function overlayScores(
     };
   });
   return { schedules: result, filled };
+}
+
+/** A finished game of the season in progress whose box score the release
+ * statistics do not hold yet, with the ESPN ids of its two sides. */
+export type PendingGame = HistoricalGame & { homeId: string; awayId: string };
+/** Most games one refresh reads a summary for: two full weeks. */
+export const PENDING_BOX_SCORES = 32;
+
+const weeklyKey = (type: string, week: unknown, team: unknown) =>
+  `${type === "REG" ? "REG" : "POST"}/${Number(week)}/${String(team ?? "")
+    .trim()
+    .toUpperCase()}`;
+
+/** Whether a season's weekly rows (player or team) already describe a game.
+ * Rows name their game, or (older files) only the week and the team. */
+export function weeklyCoverage(weekly: SourceRow[], season: number) {
+  const covered = new Set<string>();
+  for (const row of weekly) {
+    if (!blank(row.season) && Number(row.season) !== season) continue;
+    if (!blank(row.game_id)) covered.add(row.game_id.trim());
+    else covered.add(weeklyKey(row.season_type ?? "", row.week, row.team ?? row.recent_team));
+  }
+  return (game: Pick<HistoricalGame, "gameId" | "type" | "week" | "home" | "away">) =>
+    covered.has(game.gameId) ||
+    covered.has(weeklyKey(game.type, game.week, game.home)) ||
+    covered.has(weeklyKey(game.type, game.week, game.away));
+}
+
+/** Final games the weekly statistics have no row for. The release files are
+ * rebuilt a few times a day, so a game that has just ended has a result (from
+ * the overlay above) hours before it has a box score. Only a game ESPN reports
+ * final under the schedule's own ESPN id, with the same home and away
+ * franchises, qualifies; a game the release already covers is never touched,
+ * so a release row and a summary row can never describe the same game. */
+export function pendingBoxScores(
+  schedules: SourceRow[],
+  weekly: SourceRow[],
+  events: EspnEvent[],
+  season: number,
+): PendingGame[] {
+  const covered = weeklyCoverage(weekly, season);
+  const byId = new Map(events.map((event) => [event.id, event]));
+  const pending: { day: string; game: PendingGame }[] = [];
+  for (const row of schedules) {
+    if (Number(row.season) !== season || blank(row.espn) || blank(row.game_id)) continue;
+    if (blank(row.home_score) || blank(row.away_score)) continue;
+    const event = byId.get(String(Number(row.espn)));
+    if (!event?.completed) continue;
+    const week = Number(row.week);
+    const kind = (row.game_type ?? "").trim().toUpperCase();
+    // The weekly statistics hold no preseason.
+    if (!kind || kind === "PRE") continue;
+    const type = kind === "REG" ? "REG" : "POST";
+    const home = (row.home_team ?? "").trim().toUpperCase();
+    const away = (row.away_team ?? "").trim().toUpperCase();
+    if (!Number.isInteger(week) || week < 1 || !home || !away) continue;
+    try {
+      if (footballTeamId(home) !== event.home.id || footballTeamId(away) !== event.away.id)
+        continue;
+    } catch {
+      continue;
+    }
+    const game: PendingGame = {
+      eventId: event.id,
+      gameId: row.game_id.trim(),
+      season,
+      type,
+      week,
+      home,
+      away,
+      homeId: event.home.id,
+      awayId: event.away.id,
+    };
+    if (!covered(game)) pending.push({ day: event.day, game });
+  }
+  // Newest first, so a cap keeps the games people are looking for.
+  return pending
+    .sort((a, b) => b.day.localeCompare(a.day) || a.game.gameId.localeCompare(b.game.gameId))
+    .slice(0, PENDING_BOX_SCORES)
+    .map((entry) => entry.game);
 }
 
 /** Stable summary of the ESPN facts that can change a current-season projection. */

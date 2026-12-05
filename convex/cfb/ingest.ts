@@ -5,7 +5,9 @@
  * The scheduled check first asks whether upstream changed at all. A refresh
  * records what it was built from (`sourceOf`); the next check compares those
  * validators with a few header requests and one poll read, and downloads the
- * season only when one of them differs. */
+ * season only when one of them differs. A refresh that found a recent game
+ * without a box score file records nothing, so the next check downloads and
+ * asks the game's summary again (see ./acquire). */
 import { createHash } from "node:crypto";
 import { v } from "convex/values";
 import { internal } from "../_generated/api";
@@ -28,10 +30,14 @@ const pollDigest = (poll: CfbPoll | null) =>
 
 /** What a later check can compare, or null when this acquisition cannot be
  * compared: a file without a strong validator, a file count other than the
- * season's, or a request to a source the check does not read again. */
-export function sourceOf(record: SourceRecord, poll: CfbPoll | null) {
+ * season's, a request to a source the check does not read again, or a recent
+ * game still waiting for its box score file (`pendingBoxes`). The validators
+ * cannot vouch for that game: its summary may be corrected, or may hold
+ * tomorrow what it lacked today, so the next check downloads. */
+export function sourceOf(record: SourceRecord, poll: CfbPoll | null, pendingBoxes = 0) {
   const assets = [...record.assets].map(([url, etag]) => ({ url, etag }));
   if (
+    pendingBoxes > 0 ||
     assets.length !== SEASON_ASSETS ||
     [...record.otherHosts].some((host) => host !== POLL_HOST) ||
     !assets.every((asset): asset is { url: string; etag: string } => asset.etag !== null)
@@ -73,12 +79,16 @@ async function refresh(
   // One library transport for every league: host allow-list, size cap, no credentials.
   const record = sourceRecord();
   const input = await withSdv(fetch, undefined, () => acquireSeason(season, now), record);
+  if (input.live.pending)
+    console.log(
+      `[cfb] ${season}: ${input.live.filled} of ${input.live.pending} recent games without a box score file got one from their game summary`,
+    );
   const result = await publishModel(ctx, modelSeason(input), dryRun);
   if (result.generation)
     await ctx.runMutation(internal.cfb.store.recordSource, {
       season,
       generation: result.generation as Id<"cfbGenerations">,
-      source: sourceOf(record, input.poll),
+      source: sourceOf(record, input.poll, input.live.pending),
     });
   return result;
 }

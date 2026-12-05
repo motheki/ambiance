@@ -6,6 +6,8 @@ import {
   historicalTeamRows,
   linkRosterAthletes,
   overlayScores,
+  PENDING_BOX_SCORES,
+  pendingBoxScores,
   scoreboardDigestInput,
   scoreboardEvents,
   type EspnEvent,
@@ -741,6 +743,120 @@ describe("current-season overlay", () => {
     expect(schedules[3]).toMatchObject({ home_score: "", status: "Postponed" });
     expect(schedules[4]).toBe(rows[4]);
     expect(schedules[5]).toBe(rows[5]);
+  });
+  const weekly = (gameId: string, team: string, extra: SourceRow = {}): SourceRow => ({
+    season: "2026",
+    season_type: "REG",
+    week: "11",
+    game_id: gameId,
+    team,
+    player_id: "00-0000001",
+    ...extra,
+  });
+  test("a final game the weekly statistics do not hold is waiting for its box score", () => {
+    const rows = [
+      schedule("2026_11_KC_BUF", "401", "BUF", "KC", "27"),
+      schedule("2026_11_DAL_PHI", "402", "PHI", "DAL", "31"), // the release has it
+      schedule("2026_11_SF_SEA", "403", "SEA", "SF", "20"), // ESPN lists the sides reversed
+      schedule("2026_11_LV_DEN", "405", "DEN", "LV"), // no result yet
+      schedule("2026_11_NYJ_NE", "406", "NE", "NYJ", "13"), // ESPN has not called it final
+      schedule("2026_11_MIA_ATL", "", "ATL", "MIA", "10"), // no ESPN game to ask
+      schedule("2026_11_GB_CHI", "408", "CHI", "GB", "24"), // older rows name week and team only
+      { ...schedule("2026_00_HOU_TB", "409", "TB", "HOU", "7"), game_type: "PRE" },
+      { ...schedule("2025_11_KC_BUF", "401", "BUF", "KC", "27"), season: "2025" },
+    ];
+    const pending = pendingBoxScores(
+      rows,
+      [
+        weekly("2026_11_DAL_PHI", "PHI"),
+        weekly("", "GB"),
+        // Another season's rows never cover this season's game.
+        weekly("2026_11_KC_BUF", "BUF", { season: "2025" }),
+      ],
+      [
+        final("401", "2", "12"),
+        final("402", "21", "6"),
+        final("403", "25", "26"),
+        final("405", "7", "13", "STATUS_SCHEDULED"),
+        final("406", "17", "20", "STATUS_IN_PROGRESS"),
+        final("408", "3", "9"),
+        final("409", "27", "34"),
+      ],
+      2026,
+    );
+    expect(pending).toEqual([
+      {
+        eventId: "401",
+        gameId: "2026_11_KC_BUF",
+        season: 2026,
+        type: "REG",
+        week: 11,
+        home: "BUF",
+        away: "KC",
+        homeId: "2",
+        awayId: "12",
+      },
+    ]);
+  });
+  test("the newest games are read first, and no more than two weeks of them", () => {
+    const rows: SourceRow[] = [];
+    const events: EspnEvent[] = [];
+    for (let i = 0; i < PENDING_BOX_SCORES + 3; i++) {
+      const id = String(500 + i);
+      rows.push({ ...schedule(`2026_11_KC_BUF_${i}`, id, "BUF", "KC", "27") });
+      events.push({
+        ...final(id, "2", "12"),
+        day: `2026-11-${String(1 + (i % 28)).padStart(2, "0")}`,
+      });
+    }
+    const pending = pendingBoxScores(rows, [], events, 2026);
+    expect(pending).toHaveLength(PENDING_BOX_SCORES);
+    expect(pending[0].eventId).toBe("527"); // 2026-11-28, the latest day
+  });
+  test("a summary of the season in progress is read in the schedule's own team codes", () => {
+    const game = pendingBoxScores(
+      [schedule("2026_11_KC_BUF", "401", "BUF", "KC", "27")],
+      [],
+      [final("401", "2", "12")],
+      2026,
+    )[0];
+    const line = (id: string, first: string, last: string, yards: string) => ({
+      athlete: { id, firstName: first, lastName: last },
+      stats: [yards],
+    });
+    const side = (teamId: string, athlete: ReturnType<typeof line>) => ({
+      team: { id: teamId },
+      statistics: [{ name: "rushing", keys: ["rushingYards"], athletes: [athlete] }],
+    });
+    const live = {
+      boxscore: {
+        players: [
+          side("2", line("31", "James", "Cook", "88")),
+          side("12", line("32", "Isiah", "Pacheco", "61")),
+        ],
+      },
+    };
+    // Outside 1970–1998 the franchise registry names no code: the default refuses.
+    expect(() => boxScoreRows(live, game)).toThrow("ESPN_BOX_TEAM_MISMATCH");
+    const box = boxScoreRows(live, game, (id) =>
+      id === game.homeId ? game.home : id === game.awayId ? game.away : null,
+    );
+    expect(
+      box.playerStats.map((row) => [row.player_id, row.team, row.opponent_team, row.rushing_yards]),
+    ).toEqual([
+      ["espn-31", "BUF", "KC", "88"],
+      ["espn-32", "KC", "BUF", "61"],
+    ]);
+    expect(box.playerStats[0]).toMatchObject({
+      season: "2026",
+      season_type: "REG",
+      week: "11",
+      game_id: "2026_11_KC_BUF",
+    });
+    expect(box.teamStats.map((row) => [row.team, row.rushing_yards])).toEqual([
+      ["BUF", "88"],
+      ["KC", "61"],
+    ]);
   });
   test("the digest changes only when a result or cancellation does", () => {
     const before = scoreboardDigestInput([

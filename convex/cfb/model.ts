@@ -484,7 +484,8 @@ const CATEGORY_FIELDS: Record<
 
 /** Sum per-game box-score lines into season totals. Acquisition calls this as
  * soon as the box scores are downloaded so the raw columns, by far the largest
- * table, can be released before anything else is loaded.
+ * table, can be released before anything else is loaded. `into` adds more
+ * games to totals already made, which must not hold those games.
  * ESPN's negative-id "Team" lines are not players and are skipped. */
 type Category = (typeof CATEGORY_FIELDS)[string];
 function accumulate(stats: CfbStats, category: Category, box: Columns, i: number) {
@@ -502,10 +503,11 @@ function accumulate(stats: CfbStats, category: Category, box: Columns, i: number
   }
 }
 
-export function aggregatePlayerBox(box: Columns): PlayerBox {
-  const players = new Map<string, PlayerDraft>();
-  const teamGames = new Map<string, Set<string>>();
-  const lines = new Map<string, Map<string, GameLine>>();
+export function aggregatePlayerBox(
+  box: Columns,
+  into: PlayerBox = { players: new Map(), teamGames: new Map(), lines: new Map() },
+): PlayerBox {
+  const { players, teamGames, lines } = into;
   const ids = box.athlete_id ?? [];
   for (let i = 0; i < ids.length; i++) {
     const teamId = toId(box.team_id?.[i]);
@@ -542,7 +544,7 @@ export function aggregatePlayerBox(box: Columns): PlayerBox {
     if (!line) side.set(playerId, (line = { name: toText(box.athlete_name?.[i]), stats: {} }));
     accumulate(line.stats, category, box, i);
   }
-  return { players, teamGames, lines };
+  return into;
 }
 
 // ── Team box scores ─────────────────────────────────────────────────────────
