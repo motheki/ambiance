@@ -45,6 +45,8 @@ describe("relevant, complete football exploration", () => {
       /aria-label="TEST Away Club at TEST Home Club, scheduled [^"]*5:00 PM UTC"/,
     );
     expect(html).toContain("Week 1");
+    expect(html).toContain('aria-label="Next upcoming week"');
+    expect(html).not.toContain("Results");
     expect(html).not.toContain("unavailable");
     expect(html).not.toContain("Final");
   });
@@ -77,7 +79,9 @@ describe("relevant, complete football exploration", () => {
     expect(html).toContain('role="combobox"');
     expect(html).toContain("Week 1");
     expect(html).toContain('aria-label="Final: TEST Away Club 0, TEST Home Club unavailable"');
-    expect(html).toContain('aria-label="Previous week"');
+    expect(html).toContain('aria-label="Previous results week"');
+    // Nothing is left to play, so there is no upcoming section.
+    expect(html).not.toContain("Upcoming");
   });
 
   test("completed matchup links announce both scores to keyboard screen-reader users", () => {

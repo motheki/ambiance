@@ -10,17 +10,19 @@ import { cn } from "@/lib/utils";
  * Compact score cards: two rows of logo, abbreviation and score, the winner
  * in full weight. `detail` adds the status line (Final or kickoff time).
  */
+export type TileDetail = false | "status" | "time" | "result";
 export function ScoreTiles({
   games,
   teams,
   className,
   detail = false,
 }: {
-  /** "status" adds Final or the kickoff; "time" the kickoff time alone, under a day heading. */
   games: NflGame[];
   teams: NflTeam[];
   className?: string;
-  detail?: false | "status" | "time";
+  /** "status" adds Final or the kickoff; "time" the kickoff time alone, under a
+   * day heading; "result" is for past games, where an unplayed one has no result. */
+  detail?: TileDetail;
 }) {
   const byId = new Map(teams.map((team) => [team.id, team]));
   return (
@@ -47,9 +49,11 @@ export function ScoreTiles({
           ? (game.status ?? "Final")
           : scored
             ? "In progress"
-            : detail === "time"
-              ? kickoffTime(game.date)
-              : kickoff(game.date);
+            : detail === "result"
+              ? "No result"
+              : detail === "time"
+                ? kickoffTime(game.date)
+                : kickoff(game.date);
         return (
           <li key={game.id}>
             <Link
@@ -58,7 +62,7 @@ export function ScoreTiles({
               aria-label={
                 game.completed
                   ? `Final: ${label}`
-                  : `${label}, ${scored ? "in progress" : `scheduled ${status}`}`
+                  : `${label}, ${scored ? "in progress" : detail === "result" ? "no result" : `scheduled ${status}`}`
               }
               className="flex flex-col gap-1 rounded-lg border dotted-edge bg-card px-3 py-2 transition-colors hover:bg-accent/50"
             >

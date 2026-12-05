@@ -64,15 +64,34 @@ const PHASES: Record<string, string> = {
   POST: "Playoffs",
 };
 
-/** "W11" with its phase: REG is quiet, PRE and POST stand out so they are never mixed up. */
+/**
+ * "W11" with its phase: REG is quiet, PRE and POST stand out so they are never
+ * mixed up. A playoff game whose round is known shows the round instead of a
+ * week number that only continues the regular season's count.
+ */
 export function WeekLabel({
   game,
+  round,
   className,
 }: {
   game: Pick<NflGame, "seasonType" | "week">;
+  round?: { label: string; short: string };
   className?: string;
 }) {
   const phase = game.seasonType;
+  const chip =
+    "rounded-[4px] px-1 text-[0.625rem] leading-4 font-semibold tracking-wide no-underline";
+  if (round)
+    return (
+      <span className={cn("inline-flex items-center whitespace-nowrap", className)}>
+        <abbr
+          title={`Playoffs: ${round.label}`}
+          className={cn(chip, "bg-secondary text-foreground ring-1 ring-input")}
+        >
+          {round.short}
+        </abbr>
+      </span>
+    );
   return (
     <span
       className={cn("inline-flex items-center gap-1.5 whitespace-nowrap tabular-nums", className)}
@@ -80,7 +99,7 @@ export function WeekLabel({
       <abbr
         title={PHASES[phase] ?? phase}
         className={cn(
-          "rounded-[4px] px-1 text-[0.625rem] leading-4 font-semibold tracking-wide no-underline",
+          chip,
           phase === "REG"
             ? "text-muted-foreground"
             : "bg-secondary text-foreground ring-1 ring-input",
@@ -115,6 +134,31 @@ export function kickoff(date: string) {
   const value = new Date(date);
   if (Number.isNaN(value.getTime()) || !/T\d{2}:\d{2}/.test(date)) return shortDate(date);
   return `${value.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })} · ${value.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "UTC" })} UTC`;
+}
+
+/**
+ * A kickoff on two short lines, the day over the time, so a narrow row keeps
+ * its room for the opponent's name.
+ */
+export function Kickoff({ date }: { date: string | null }) {
+  const value = new Date(date ?? "");
+  const known = date !== null && !Number.isNaN(value.getTime());
+  const timed = known && /T\d{2}:\d{2}/.test(date);
+  return (
+    <span className="flex flex-col items-end text-xs leading-4 text-muted-foreground">
+      <span>
+        {known
+          ? value.toLocaleDateString("en-US", {
+              weekday: "short",
+              month: "short",
+              day: "numeric",
+              timeZone: "UTC",
+            })
+          : "Date unavailable"}
+      </span>
+      {timed && <span>{kickoffTime(date)}</span>}
+    </span>
+  );
 }
 
 export function kickoffTime(date: string) {

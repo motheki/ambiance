@@ -22,7 +22,7 @@ import { Panel } from "@/components/nfl/panel";
 import { SwitchPanel } from "@/components/nfl/switch-panel";
 import { MetricChart } from "@/components/nfl/metric-chart";
 import { GroupedStatTable, StatLineTables } from "@/components/nfl/stat-table";
-import { OutcomeChip } from "@/components/nfl/game-bits";
+import { Kickoff, OutcomeChip } from "@/components/nfl/game-bits";
 import { signed } from "@/components/nfl/standings";
 import {
   recordedColumns,
@@ -34,6 +34,7 @@ import { CfbEmpty, CfbNote } from "@/components/cfb-shared";
 import {
   cfbGameHref,
   cfbPlayerHref,
+  cfbSectionHref,
   cfbTeamHref,
   cfbTeamStyle,
   recordOrDash,
@@ -43,6 +44,7 @@ import { cn } from "@/lib/utils";
 
 import { CfbTeamMark } from "@/components/college/team-mark";
 import { CfbWeekLabel, SiteMark } from "@/components/college/game-bits";
+import { cfpRound, fcsRound } from "@/components/college/playoffs";
 import { BOARD_GRID, CfbLeaderBoard } from "@/components/college/leader-board";
 import { cfbLookup, lineStats } from "@/components/college/stat-columns";
 import { formatCount, formatAverage, MISSING } from "@/lib/format";
@@ -118,7 +120,17 @@ function totalsLookup(totals: Totals): Lookup {
   };
 }
 
-function ScheduleList({ games, season }: { games: CfbScheduleGame[]; season: number }) {
+/** One row a game: its week, the opponent, then the result or the kickoff. */
+function ScheduleList({
+  games,
+  season,
+  upcoming = false,
+}: {
+  games: CfbScheduleGame[];
+  season: number;
+  /** Games still to be played: the kickoff, and what the game is, are shown. */
+  upcoming?: boolean;
+}) {
   return (
     <ol className="flex flex-col">
       {games.map((game) => {
@@ -169,21 +181,16 @@ function ScheduleList({ games, season }: { games: CfbScheduleGame[]; season: num
                       {formatCount(game.pointsFor)}–{formatCount(game.pointsAgainst)}
                     </span>
                   </>
+                ) : upcoming ? (
+                  <Kickoff date={game.date} />
                 ) : (
-                  <span className="text-xs text-muted-foreground">
-                    {game.completed
-                      ? "No result"
-                      : game.date
-                        ? new Date(game.date).toLocaleDateString("en-US", {
-                            month: "short",
-                            day: "numeric",
-                            timeZone: "UTC",
-                          })
-                        : MISSING}
-                  </span>
+                  <span className="text-xs text-muted-foreground">No result</span>
                 )}
               </Link>
             </div>
+            {upcoming && game.notes && (
+              <p className="truncate pb-2 pl-14 text-xs text-muted-foreground">{game.notes}</p>
+            )}
           </li>
         );
       })}
@@ -331,8 +338,11 @@ export function CfbTeamProfile({
   profile,
   recruiting,
   chart,
+  asOfDate,
 }: {
   profile: CfbTeamProfile;
+  /** The UTC date: an unplayed game before it has no result and is not upcoming. */
+  asOfDate?: string;
   /** The team's recruiting class panel, when one is published. */
   recruiting?: ReactNode;
   /** The club's chart color per theme; the clamped team color without it. */
@@ -343,7 +353,15 @@ export function CfbTeamProfile({
   const history = [...profile.history].sort((a, b) => b.season - a.season);
   const schedule = team.schedule;
   const results = schedule.filter((game) => game.result);
-  const remaining = schedule.filter((game) => !game.result && !game.completed).length;
+  const upcoming = schedule.filter(
+    (game) =>
+      !game.result &&
+      !game.completed &&
+      (!asOfDate || game.date === null || game.date.slice(0, 10) >= asOfDate),
+  );
+  // Played games, and any left without a result, in schedule order.
+  const past = schedule.filter((game) => !upcoming.includes(game));
+  const inPlayoff = schedule.some((game) => (fbs ? cfpRound : fcsRound)(game.notes) !== null);
   const diff = team.pointsFor - team.pointsAgainst;
   const totals = team.totals ? totalsLookup(team.totals) : null;
   const headshots = new Map(profile.roster.map((player) => [player.playerId, player.headshot]));
@@ -390,7 +408,8 @@ export function CfbTeamProfile({
   ];
   const sections = [
     { id: "overview", label: "Overview" },
-    { id: "games", label: "Results" },
+    ...(upcoming.length ? [{ id: "upcoming", label: "Upcoming" }] : []),
+    ...(past.length || !upcoming.length ? [{ id: "games", label: "Results" }] : []),
     { id: "statistics", label: "Statistics" },
     ...(team.leaders.length ? [{ id: "leaders", label: "Leaders" }] : []),
     { id: "roster", label: "Roster" },
@@ -461,19 +480,46 @@ export function CfbTeamProfile({
         )}
       </Panel>
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
-        <Panel
-          id="games"
-          title="Results"
-          meta={`${results.length} played${remaining ? ` · ${remaining} left` : ""}`}
-          info="Opponent ranks are at kickoff. Postseason games are marked POST; N is a neutral site. Dates in UTC."
-          infoLabel="About the schedule"
-        >
-          {schedule.length ? (
-            <ScheduleList games={schedule} season={season} />
-          ) : (
-            <CfbEmpty>No games scheduled</CfbEmpty>
+        {/* The games to come and the games played share one column. */}
+        <div className="flex min-w-0 flex-col gap-4">
+          {upcoming.length > 0 && (
+            <Panel
+              id="upcoming"
+              title="Upcoming"
+              meta={`${upcoming.length} ${upcoming.length === 1 ? "game" : "games"}`}
+              info="Opponent ranks are the latest published. N is a neutral site. Dates and kickoff times in UTC."
+              infoLabel="About the upcoming games"
+            >
+              <ScheduleList games={upcoming} season={season} upcoming />
+            </Panel>
           )}
-        </Panel>
+          {(past.length > 0 || !upcoming.length) && (
+            <Panel
+              id="games"
+              title="Results"
+              meta={`${results.length} played`}
+              info="Opponent ranks are at kickoff. Postseason games are marked POST; N is a neutral site. Dates in UTC."
+              infoLabel="About the results"
+              actions={
+                inPlayoff ? (
+                  <Link
+                    href={`${cfbSectionHref("games", season, { division: fbs ? undefined : "fcs" })}#playoffs`}
+                    transitionTypes={["nav-forward"]}
+                    className="inline-flex min-h-9 items-center text-xs font-medium underline-offset-4 hover:underline"
+                  >
+                    Playoff bracket
+                  </Link>
+                ) : undefined
+              }
+            >
+              {past.length ? (
+                <ScheduleList games={past} season={season} />
+              ) : (
+                <CfbEmpty>No games scheduled</CfbEmpty>
+              )}
+            </Panel>
+          )}
+        </div>
         {/* Statistics and leaders share the column beside the schedule, so
             neither leaves a tall gap next to it. */}
         <div className="flex min-w-0 flex-col gap-4">

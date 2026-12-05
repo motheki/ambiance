@@ -17,7 +17,8 @@ export const metadata = { title: "College team profile" };
 type Props = CfbPageProps & { params: Promise<{ id: string }> };
 
 async function Content({ params, searchParams }: Props) {
-  const season = await readCfbSeason(searchParams, getFootballToday());
+  const today = getFootballToday();
+  const season = await readCfbSeason(searchParams, today);
   const { id } = await params;
   if (!isCfbId(id)) notFound();
   let profile;
@@ -48,6 +49,7 @@ async function Content({ params, searchParams }: Props) {
       <CfbTeamProfile
         profile={profile}
         recruiting={hasClass ? panel : undefined}
+        asOfDate={await today}
         chart={await teamChartColor("cfb", profile.team.teamId)}
       />
     </div>

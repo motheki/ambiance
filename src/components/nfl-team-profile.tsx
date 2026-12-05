@@ -8,7 +8,7 @@ import { StatGrid } from "@/components/data/stat-grid";
 import { EntityImage } from "@/components/data/entity-image";
 import type { NflGame, NflTeam, TeamProfile } from "@/lib/nfl-types";
 import { SeasonPicker } from "@/components/season-picker";
-import { gameHref, teamStyle } from "@/components/nfl-ui";
+import { gameHref, nflHref, teamStyle } from "@/components/nfl-ui";
 import type { ThemeColor } from "@/lib/football/team-colors";
 import { cn } from "@/lib/utils";
 
@@ -20,7 +20,15 @@ import { MetricChart } from "@/components/nfl/metric-chart";
 import { StatLineTables } from "@/components/nfl/stat-table";
 import { TeamMark } from "@/components/nfl/team-mark";
 import { TeamRoster } from "@/components/nfl/team-roster";
-import { OutcomeChip, WeekLabel, shortDate, teamGame } from "@/components/nfl/game-bits";
+import {
+  OutcomeChip,
+  WeekLabel,
+  Kickoff,
+  shortDate,
+  teamGame,
+  type TeamGame,
+} from "@/components/nfl/game-bits";
+import { nflPlayoffRounds, type NflRound } from "@/components/nfl/playoffs";
 import {
   formatRecord3,
   ordinalRank,
@@ -116,9 +124,10 @@ export function NflTeamProfile({
       !entry.game.completed &&
       (!asOfDate || entry.game.date.slice(0, 10) >= asOfDate),
   );
-  const unresolved = schedule.filter(
-    (entry) => entry.outcome === null && !upcoming.includes(entry),
-  );
+  // Played games, and any left without a result, in schedule order.
+  const results = schedule.filter((entry) => !upcoming.includes(entry));
+  // Round names need the league's playoff weeks: a club with a bye starts a round late.
+  const rounds = leagueGames ? nflPlayoffRounds(leagueGames) : null;
   const totals = metricLookup(p.metrics);
   const games = totals("games");
   const history = [...(p.seasonHistory ?? [])]
@@ -207,7 +216,8 @@ export function NflTeamProfile({
         label="Profile sections"
         sections={[
           { id: "overview", label: "Overview" },
-          { id: "games", label: "Results" },
+          ...(upcoming.length ? [{ id: "upcoming", label: "Upcoming" }] : []),
+          ...(results.length || !upcoming.length ? [{ id: "games", label: "Results" }] : []),
           { id: "statistics", label: "Statistics" },
           { id: "roster", label: "Roster" },
           ...(history.length ? [{ id: "history", label: "History" }] : []),
@@ -239,70 +249,52 @@ export function NflTeamProfile({
         )}
       </Panel>
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
-        <Panel
-          id="games"
-          title="Results"
-          meta={`${played.length} played${upcoming.length ? ` · ${upcoming.length} left` : ""}`}
-          info="Preseason and playoff games are marked. Dates and kickoff times in UTC."
-          infoLabel="About the schedule"
-        >
-          {schedule.length ? (
-            <ol className="flex flex-col">
-              {[...played, ...unresolved, ...upcoming].map((entry) => (
-                <li key={entry.game.id} className="border-b dotted-edge last:border-0">
-                  <div className="grid min-h-10 grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-2 text-sm">
-                    <WeekLabel game={entry.game} className="text-muted-foreground" />
-                    <span className="flex min-w-0 items-center gap-1.5">
-                      <span className="w-3 text-xs text-muted-foreground">
-                        {entry.home ? "vs" : "@"}
-                      </span>
-                      <TeamMark
-                        id={entry.opponent}
-                        team={byId.get(entry.opponent)}
-                        season={p.season}
-                        className="sm:hidden"
-                      />
-                      <TeamMark
-                        id={entry.opponent}
-                        team={byId.get(entry.opponent)}
-                        season={p.season}
-                        name="full"
-                        className="hidden min-w-0 sm:inline-flex"
-                      />
-                    </span>
-                    <Link
-                      href={gameHref(entry.game.id)}
-                      transitionTypes={["nav-forward"]}
-                      className="flex min-h-9 items-center justify-end gap-1.5 text-right tabular-nums hover:underline"
-                      aria-label={
-                        entry.outcome
-                          ? `${entry.outcome === "W" ? "Win" : entry.outcome === "L" ? "Loss" : "Tie"} ${entry.for}–${entry.against}, game details`
-                          : `${shortDate(entry.game.date, true)}, game details`
-                      }
-                    >
-                      {entry.outcome ? (
-                        <>
-                          <OutcomeChip outcome={entry.outcome} />
-                          <span className="w-12 font-medium">
-                            {formatCount(entry.for)}–{formatCount(entry.against)}
-                          </span>
-                        </>
-                      ) : (
-                        <span className="text-xs text-muted-foreground">
-                          {entry.game.completed || unresolved.includes(entry)
-                            ? "No result"
-                            : shortDate(entry.game.date)}
-                        </span>
-                      )}
-                    </Link>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <Empty>No games scheduled</Empty>
+        {/* The games to come and the games played share the column beside the statistics. */}
+        <div className="flex min-w-0 flex-col gap-4">
+          {upcoming.length > 0 && (
+            <Panel
+              id="upcoming"
+              title="Upcoming"
+              meta={`${upcoming.length} ${upcoming.length === 1 ? "game" : "games"}`}
+              info="Preseason and playoff games are marked. Dates and kickoff times in UTC."
+              infoLabel="About the upcoming games"
+            >
+              <GameList
+                entries={upcoming}
+                teams={byId}
+                season={p.season}
+                rounds={rounds}
+                upcoming
+              />
+            </Panel>
           )}
-        </Panel>
+          {(results.length > 0 || !upcoming.length) && (
+            <Panel
+              id="games"
+              title="Results"
+              meta={`${played.length} played`}
+              info="Preseason and playoff games are marked. Dates in UTC."
+              infoLabel="About the results"
+              actions={
+                rounds?.size && results.some((entry) => entry.game.seasonType === "POST") ? (
+                  <Link
+                    href={`${nflHref("games", p.season)}#playoffs`}
+                    transitionTypes={["nav-forward"]}
+                    className="inline-flex min-h-9 items-center text-xs font-medium underline-offset-4 hover:underline"
+                  >
+                    Playoff bracket
+                  </Link>
+                ) : undefined
+              }
+            >
+              {results.length ? (
+                <GameList entries={results} teams={byId} season={p.season} rounds={rounds} />
+              ) : (
+                <Empty>No games scheduled</Empty>
+              )}
+            </Panel>
+          )}
+        </div>
         <SwitchPanel
           id="statistics"
           title="Team statistics"
@@ -475,6 +467,76 @@ export function NflTeamProfile({
         />
       )}
     </div>
+  );
+}
+
+/** One row a game: its week, the opponent, then the result or the kickoff. */
+function GameList({
+  entries,
+  teams,
+  season,
+  rounds,
+  upcoming = false,
+}: {
+  entries: TeamGame[];
+  teams: Map<string, NflTeam>;
+  season: number;
+  rounds: Map<number, NflRound> | null;
+  upcoming?: boolean;
+}) {
+  return (
+    <ol className="flex flex-col">
+      {entries.map((entry) => (
+        <li key={entry.game.id} className="border-b dotted-edge last:border-0">
+          <div className="grid min-h-10 grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-2 text-sm">
+            <WeekLabel
+              game={entry.game}
+              round={entry.game.seasonType === "POST" ? rounds?.get(entry.game.week) : undefined}
+              className="text-muted-foreground"
+            />
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span className="w-3 text-xs text-muted-foreground">{entry.home ? "vs" : "@"}</span>
+              <TeamMark
+                id={entry.opponent}
+                team={teams.get(entry.opponent)}
+                season={season}
+                className="sm:hidden"
+              />
+              <TeamMark
+                id={entry.opponent}
+                team={teams.get(entry.opponent)}
+                season={season}
+                name="full"
+                className="hidden min-w-0 sm:inline-flex"
+              />
+            </span>
+            <Link
+              href={gameHref(entry.game.id)}
+              transitionTypes={["nav-forward"]}
+              className="flex min-h-9 items-center justify-end gap-1.5 text-right tabular-nums hover:underline"
+              aria-label={
+                entry.outcome
+                  ? `${entry.outcome === "W" ? "Win" : entry.outcome === "L" ? "Loss" : "Tie"} ${entry.for}–${entry.against}, game details`
+                  : `${shortDate(entry.game.date, true)}, game details`
+              }
+            >
+              {entry.outcome ? (
+                <>
+                  <OutcomeChip outcome={entry.outcome} />
+                  <span className="w-12 font-medium">
+                    {formatCount(entry.for)}–{formatCount(entry.against)}
+                  </span>
+                </>
+              ) : upcoming ? (
+                <Kickoff date={entry.game.date} />
+              ) : (
+                <span className="text-xs text-muted-foreground">No result</span>
+              )}
+            </Link>
+          </div>
+        </li>
+      ))}
+    </ol>
   );
 }
 
