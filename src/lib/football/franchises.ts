@@ -310,7 +310,9 @@ export function teamIdFor(code: string, season: number): string | null {
   const upper = code.toUpperCase();
   if (season > FRANCHISE_ERA.to) return MODERN_ID.get(upper) ?? null;
   if (inFranchiseEra(season)) return franchiseId(upper, season);
-  return EARLY.find(([, c, from, to]) => c === upper && season >= from && season <= to)?.[0] ?? null;
+  return (
+    EARLY.find(([, c, from, to]) => c === upper && season >= from && season <= to)?.[0] ?? null
+  );
 }
 /** A team id for a code with no season to read it in (a link, a question):
  * today's franchises only. */
@@ -322,7 +324,9 @@ export function currentTeamId(code: string): string | null {
  * the name to the season's own source record. */
 export function teamNameIn(id: string, season: number): string | null {
   if (season > FRANCHISE_ERA.to)
-    return FORMER_NAMES.find(([f, from, to]) => f === id && season >= from && season <= to)?.[3] ?? null;
+    return (
+      FORMER_NAMES.find(([f, from, to]) => f === id && season >= from && season <= to)?.[3] ?? null
+    );
   if (inFranchiseEra(season)) return null;
   return EARLY.find(([f, , from, to]) => f === id && season >= from && season <= to)?.[4] ?? null;
 }

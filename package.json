@@ -8,6 +8,9 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "next typegen && tsc --noEmit",
+    "check": "bun run format:check && bun run lint && bun run typecheck && bun run test",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
     "lint": "eslint .",
     "test": "bun run test:unit && bun run test:convex && bun run test:ui",
     "test:unit": "bun test ./__tests__/unit ./__tests__/integration",
@@ -60,6 +63,7 @@
     "eslint-config-next": "16.5.0",
     "hyparquet-writer": "^0.18.2",
     "jsdom": "^31.0.1",
+    "oxfmt": "0.81.0",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3"
   },

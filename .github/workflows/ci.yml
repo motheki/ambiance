@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    # Lint, types and the offline suites. They read no secret and reach no
+    # deployment, so a pull request from a fork runs them too.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: package.json
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Check
+        run: bun run check
+
+      # The address is never contacted: no page is rendered from data at build time.
+      - name: Build
+        run: bun run build
+        env:
+          NEXT_PUBLIC_CONVEX_URL: https://synthetic-offline.invalid
+          NEXT_TELEMETRY_DISABLED: 1
