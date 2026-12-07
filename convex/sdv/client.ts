@@ -29,6 +29,10 @@ const ASSET_HOST = "github.com";
 /** A strong validator identifies the asset's bytes; a weak one does not. */
 const strong = (etag: string | null): etag is string => !!etag && /^"[^"]+"$/.test(etag);
 
+// The library's other providers were measured against the same games and left
+// off: NFL.com needs a minted token and Fox Sports an API key, which this
+// transport never sends; CBS Sports lists none of its game ids; Yahoo's
+// scoreboard answers 404.
 const HOSTS = new Set([
   "site.api.espn.com",
   "sports.core.api.espn.com",
