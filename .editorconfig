@@ -1,5 +1,5 @@
-# Keeps any formatter that reads EditorConfig (oxfmt, Prettier, editors) at the
-# width treefmt formats with, so a save in an editor does not reflow the file.
+# Keeps an editor that reads EditorConfig at the width `bun run format` (oxfmt)
+# formats to, so a save in an editor does not reflow the file.
 root = true
 
 [*.{ts,tsx,js,jsx,mjs,cjs,css,json,md,yml,yaml}]
