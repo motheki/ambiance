@@ -29,9 +29,9 @@ export default function SourcesPage() {
             ))}
           </ul>
           <p className="text-muted-foreground">
-            Team logos, player images, and trademarks belong to their respective owners. Ambiance is
-            independent and is not affiliated with the NFL, the NCAA, ESPN, nflverse, cfbfastR, or
-            On3.
+            Team logos, player images, and trademarks belong to their respective owners. Counter
+            Culture is independent and is not affiliated with the NFL, the NCAA, ESPN, nflverse,
+            cfbfastR, or On3.
           </p>
         </CardContent>
       </Card>

@@ -24,11 +24,11 @@ export function SiteHeader() {
           href="/"
           transitionTypes={["nav-back"]}
           className="brand-link"
-          aria-label="Ambiance home"
+          aria-label="Counter Culture home"
         >
           <span className="relative block size-8 shrink-0 overflow-hidden rounded-full">
             <Image
-              src="/brand/ambiance-mark.svg"
+              src="/brand/counter-culture-mark.svg"
               alt=""
               width={32}
               height={32}
@@ -36,8 +36,8 @@ export function SiteHeader() {
               unoptimized
             />
           </span>
-          <span className="hidden text-lg font-semibold tracking-tight min-[360px]:inline">
-            ambiance<span className="text-primary">.</span>
+          <span className="hidden text-lg font-semibold tracking-tight min-[480px]:inline">
+            Counter Culture<span className="text-primary">.</span>
           </span>
         </Link>
         <Suspense fallback={<HeaderNavView pathname={null} season={null} />}>

@@ -1,5 +1,4 @@
 import { cloudflare } from "@cloudflare/vite-plugin";
-import { responseStoreAdapter } from "@vinext/cloudflare/cache/response-store-adapter";
 import vinext from "vinext";
 import { defineConfig } from "vite-plus";
 
@@ -17,9 +16,9 @@ const generated = [
 
 export default defineConfig({
   plugins: [
-    vinext({
-      cache: responseStoreAdapter({ mode: "self-contained" }),
-    }),
+    // No cache adapter: `"use cache"` results live in the Worker's memory, and
+    // the backend stays the only store.
+    vinext(),
     cloudflare({
       viteEnvironment: {
         name: "rsc",

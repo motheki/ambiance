@@ -20,6 +20,16 @@ test("one Worker config describes the deployment", () => {
     expect(existsSync(path(other))).toBe(false);
 });
 
+test("the Worker answers on the site's own domain only, and binds no cache store", () => {
+  const config = read("cloudflare.config.ts");
+  expect(config).toMatch(/name: "counter-culture"/);
+  expect(config).toMatch(/domains: \["counter-culture\.cc"\]/);
+  expect(config).toMatch(/workersDev: false/);
+  expect(config).toMatch(/previewUrls: false/);
+  expect(config).not.toMatch(/bindings\.(?:r2|kv|durableObject)\(/);
+  expect(read("vite.config.ts")).not.toMatch(/cache:/);
+});
+
 test("the operator secret is a Worker secret, and no script loads an env file", () => {
   expect(read("cloudflare.config.ts")).toMatch(/CRON_SECRET: bindings\.secret\(\)/);
   const { scripts, dependencies, devDependencies } = JSON.parse(read("package.json"));

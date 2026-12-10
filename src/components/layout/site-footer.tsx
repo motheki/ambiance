@@ -27,7 +27,7 @@ export function SiteFooter() {
       <div className="mx-auto grid max-w-[1480px] gap-x-8 gap-y-6 px-4 sm:px-8 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:px-10">
         <div className="flex flex-col gap-1.5 text-sm">
           <Link href="/" transitionTypes={["nav-back"]} className="self-start font-semibold">
-            ambiance<span className="text-primary">.</span>
+            Counter Culture<span className="text-primary">.</span>
           </Link>
           <p className="max-w-xs text-muted-foreground">
             NFL and college football statistics from published public records.

@@ -12,8 +12,8 @@ const geistMono = Geist_Mono({
 });
 export const metadata: Metadata = {
   title: {
-    default: "Ambiance · NFL and college football statistics",
-    template: "%s · Ambiance",
+    default: "Counter Culture · NFL and college football statistics",
+    template: "%s · Counter Culture",
   },
   description:
     "NFL and college football players, teams, games and stat leaders, from published public records.",
