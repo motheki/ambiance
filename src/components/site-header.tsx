@@ -21,16 +21,15 @@ export function SiteHeader() {
       </a>
       <div className="site-header-inner">
         <Link href="/" className="brand-link" aria-label="Counter Culture home">
-          <span className="relative block size-8 shrink-0 overflow-hidden rounded-full">
-            <Image
-              src="/brand/counter-culture-mark.svg"
-              alt=""
-              width={32}
-              height={32}
-              preload
-              unoptimized
-            />
-          </span>
+          <Image
+            className="h-8 w-10 shrink-0"
+            src="/brand/counter-culture-mark.svg"
+            alt=""
+            width={40}
+            height={32}
+            preload
+            unoptimized
+          />
           <span className="hidden text-lg font-semibold tracking-tight min-[480px]:inline">
             Counter Culture<span className="text-primary">.</span>
           </span>
