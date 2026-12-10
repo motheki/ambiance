@@ -214,7 +214,9 @@ const seasonFallback = (requested: number | undefined, selected: number) =>
   requested !== undefined && requested !== selected
     ? { seasonFallback: { requested, selected } }
     : {};
-/** Ids in the source's own formats are never aliases of another player. */
+/** Ids in the source's own formats are never aliases of another player: an
+ * alias is always one of a player's external ids (`externalAliases` in
+ * nflverse/model_identity), and none of those has either shape. */
 const NATIVE_PLAYER_ID = /^(?:(?:00|0s)-\d{7}|roster-[a-f0-9]{20})$/;
 
 export const playerProfile = query({
