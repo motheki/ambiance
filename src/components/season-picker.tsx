@@ -38,11 +38,7 @@ export function SeasonPicker({
           value={selected ?? ""}
           disabled={pending || !values.length}
           onValueChange={(value) =>
-            startTransition(() =>
-              router.push(`${pathname}?${param}=${value}`, {
-                transitionTypes: ["nav-lateral"],
-              }),
-            )
+            startTransition(() => router.push(`${pathname}?${param}=${value}`))
           }
         >
           {!selected && <FilterSelectOption value="">Latest available</FilterSelectOption>}

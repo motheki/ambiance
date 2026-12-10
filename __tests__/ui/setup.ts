@@ -68,7 +68,7 @@ globalThis.ResizeObserver ??= class {
   unobserve() {}
   disconnect() {}
 };
-document.head.append(
+document.head.appendChild(
   Object.assign(document.createElement("style"), {
     textContent: "[popover] { display: block !important }",
   }),

@@ -12,14 +12,19 @@ const suggest = mock<(input: unknown) => Promise<unknown>>(async () => [
     href: "/nfl/players/00-0019596",
   },
 ]);
-const lifetime = mock(() => {});
-const tags = mock(() => {});
+// Stands in for the data cache: runs the read, and records an entry only for a
+// read that returned, as the cache stores nothing for one that throws.
+const stored = mock<(keys: string[], options: unknown) => void>(() => {});
+type Read = (...args: unknown[]) => Promise<unknown>;
+const unstable_cache =
+  (read: Read, keys: string[], options: unknown): Read =>
+  async (...args) => {
+    const result = await read(...args);
+    stored(keys, options);
+    return result;
+  };
 mock.module("server-only", () => ({}));
-mock.module("next/cache", () => ({
-  cacheLife: lifetime,
-  cacheTag: tags,
-  revalidateTag: mock(),
-}));
+mock.module("next/cache", () => ({ unstable_cache, revalidateTag: mock() }));
 mock.module("../../src/lib/convex-store", () => ({
   createConvexNflStore: () => ({}),
   answerConvexQuestion: mock(),
@@ -29,8 +34,7 @@ const { GET } = await import("../../src/app/api/search/suggest/route");
 const get = (query: string) => GET(new Request(`http://localhost/api/search/suggest?${query}`));
 beforeEach(() => {
   suggest.mockClear();
-  lifetime.mockClear();
-  tags.mockClear();
+  stored.mockClear();
 });
 
 test("returns the contract shape with shared-cache headers", async () => {
@@ -40,7 +44,7 @@ test("returns the contract shape with shared-cache headers", async () => {
     "public, s-maxage=300, stale-while-revalidate=3600",
   );
   expect(response.headers.get("x-content-type-options")).toBe("nosniff");
-  const body = await response.json();
+  const body = (await response.json()) as { query: string; suggestions: unknown[] };
   expect(body.query).toBe("Tom Brady");
   expect(body.suggestions[0]).toEqual({
     league: "nfl",
@@ -57,12 +61,10 @@ test("returns the contract shape with shared-cache headers", async () => {
     league: "nfl",
     limit: 5,
   });
-  expect(lifetime).toHaveBeenCalledWith({
-    stale: 300,
+  expect(stored).toHaveBeenCalledWith(["search:suggest"], {
     revalidate: 300,
-    expire: 3600,
+    tags: ["search", "football", "football:cross-season", "cfb"],
   });
-  expect(tags).toHaveBeenCalledWith("search", "football", "football:cross-season", "cfb");
 });
 
 test("defaults to all leagues and eight suggestions", async () => {
@@ -74,7 +76,7 @@ test("short queries are empty without a backend read", async () => {
   for (const query of ["", "q=", "q=a", "q=%20%20b%20", "q=.a", "league=college"]) {
     const response = await get(query);
     expect(response.status).toBe(200);
-    expect((await response.json()).suggestions).toEqual([]);
+    expect(((await response.json()) as { suggestions: unknown[] }).suggestions).toEqual([]);
   }
   expect(suggest).not.toHaveBeenCalled();
 });

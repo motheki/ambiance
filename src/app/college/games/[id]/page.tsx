@@ -1,5 +1,5 @@
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { DataReveal } from "@/components/page-transition";
 import { CfbGameProfile, sideName } from "@/components/cfb-game-profile";
 import { GameInsights, GameInsightsLoading } from "@/components/game-insights";
 import { CfbLoading, CfbUnavailable } from "@/components/cfb-shared";
@@ -26,7 +26,7 @@ async function Content({ params }: Props) {
         profile={profile}
         colors={await matchupChartColors("cfb", profile.game.home.teamId, profile.game.away.teamId)}
         insights={
-          <DataReveal fallback={<GameInsightsLoading />}>
+          <Suspense fallback={<GameInsightsLoading />}>
             <GameInsights
               league="cfb"
               id={profile.game.gameId}
@@ -39,7 +39,7 @@ async function Content({ params }: Props) {
                 score: profile.game.away.points,
               }}
             />
-          </DataReveal>
+          </Suspense>
         }
       />
     </div>
@@ -49,9 +49,9 @@ async function Content({ params }: Props) {
 export default function CollegeGamePage(props: Props) {
   return (
     <div data-testid="cfb-game-shell">
-      <DataReveal fallback={<CfbLoading title="Game" />}>
+      <Suspense fallback={<CfbLoading title="Game" />}>
         <Content {...props} />
-      </DataReveal>
+      </Suspense>
     </div>
   );
 }

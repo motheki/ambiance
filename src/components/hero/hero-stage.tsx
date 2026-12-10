@@ -39,7 +39,7 @@ export function HeroStage({ children }: { children?: ReactNode }) {
     running.setCards(cards.current);
     // A canvas of its own for each run: a context that has been given back cannot be reused.
     const canvas = document.createElement("canvas");
-    ballElement.prepend(canvas);
+    ballElement.insertBefore(canvas, ballElement.firstChild);
     let football: { dispose(): void } | undefined;
     let cancelled = false;
     import("@/components/hero/football")

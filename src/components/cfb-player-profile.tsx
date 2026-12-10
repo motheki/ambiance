@@ -356,7 +356,6 @@ export function CfbPlayerProfile({
                         row.season ? (
                           <Link
                             href={cfbPlayerHref(player.playerId, row.season)}
-                            transitionTypes={["nav-lateral"]}
                             className="inline-flex min-h-8 items-center font-medium tabular-nums hover:underline aria-[current=page]:underline"
                             aria-current={row.season === season ? "page" : undefined}
                           >

@@ -1,5 +1,4 @@
 import { Suspense } from "react";
-import { DataReveal } from "@/components/page-transition";
 import { CollegePanel, NflPanel, PanelSkeleton } from "@/components/home-panels";
 import { HeroStage } from "@/components/hero/hero-stage";
 import { HeroDeck } from "@/components/hero/hero-deck";
@@ -28,14 +27,14 @@ export default function HomePage() {
         </section>
         <div className="home-panels">
           <div data-hero-chapter="nfl">
-            <DataReveal fallback={<PanelSkeleton />}>
+            <Suspense fallback={<PanelSkeleton />}>
               <NflPanel />
-            </DataReveal>
+            </Suspense>
           </div>
           <div data-hero-chapter="college">
-            <DataReveal fallback={<PanelSkeleton />}>
+            <Suspense fallback={<PanelSkeleton />}>
               <CollegePanel />
-            </DataReveal>
+            </Suspense>
           </div>
         </div>
       </div>

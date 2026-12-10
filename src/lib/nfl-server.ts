@@ -1,6 +1,5 @@
 import "server-only";
 import { cache } from "react";
-import { cacheLife, cacheTag } from "next/cache";
 import { createConvexNflStore } from "./convex-store";
 import { NflError, validateNflSeason } from "./nflread";
 import { footballId, footballTeamId } from "./football/ids";
@@ -11,11 +10,11 @@ import {
   CATALOG_TAG,
   CROSS_SEASON_TAG,
   FOOTBALL_TAG,
+  footballCacheEntry,
   footballCachePolicy,
-  footballCacheTags,
-  seasonTag,
 } from "./football/cache-policy";
 import { missingAs, requireFootballResult } from "./football/cache-result";
+import { cached } from "./football/data-cache";
 import type { GamePlaysInput, PlayerSearchInput, PlayerSearchResult } from "./nfl-types";
 import { spiderGroup, type SpiderGroup, type SpiderPeers } from "./football/spider";
 export type {
@@ -40,88 +39,88 @@ const seasonArg = async (season?: number) =>
     ? undefined
     : validateNflSeason(season, Number((await getFootballToday()).slice(0, 4)));
 
-// Normalize and validate BEFORE cache scopes; throw for missing results inside them.
-async function dataset(season?: number) {
-  "use cache";
-  cacheLife(footballCachePolicy(season));
-  cacheTag(...footballCacheTags(season));
-  const result = requireFootballResult(await store.getDataset(season));
-  cacheTag(seasonTag(result.season));
-  return result;
-}
+/** A profile also changes when another season of the same player or team does. */
+const acrossSeasons = (season?: number) => {
+  const { life, tags } = footballCacheEntry(season);
+  return { life, tags: [...tags, CROSS_SEASON_TAG] };
+};
+
+// Normalize and validate BEFORE cached reads; throw for missing results inside them.
+const dataset = cached("nfl:dataset", footballCacheEntry, async (season?: number) =>
+  requireFootballResult(await store.getDataset(season)),
+);
 const requestDataset = cache(dataset);
 export async function getNflDataset(season?: number) {
   return missingAs(requestDataset(await seasonArg(season)), null);
 }
-async function directory(season: number | undefined, kind: "teams" | "games") {
-  "use cache";
-  cacheLife(footballCachePolicy(season));
-  cacheTag(...footballCacheTags(season));
-  const result = requireFootballResult(await store.getDirectory(season, kind));
-  cacheTag(seasonTag(result.season));
-  return result;
-}
+const directory = cached(
+  "nfl:directory",
+  (season: number | undefined, _kind: "teams" | "games") => footballCacheEntry(season),
+  async (season: number | undefined, kind: "teams" | "games") =>
+    requireFootballResult(await store.getDirectory(season, kind)),
+);
 const requestDirectory = cache(directory);
 export async function getNflDirectory(season?: number, kind: "teams" | "games" = "games") {
   if (kind !== "teams" && kind !== "games") throw new NflError("INVALID_REQUEST", 400);
   return missingAs(requestDirectory(await seasonArg(season), kind), null);
 }
-async function seasons() {
-  "use cache";
-  cacheLife(footballCachePolicy());
-  cacheTag(FOOTBALL_TAG, CATALOG_TAG);
-  const result = await store.getAvailableSeasons();
-  return requireFootballResult(result.length ? result : null);
-}
+const seasons = cached(
+  "nfl:seasons",
+  () => ({ life: footballCachePolicy(), tags: [FOOTBALL_TAG, CATALOG_TAG] }),
+  async () => {
+    const result = await store.getAvailableSeasons();
+    return requireFootballResult(result.length ? result : null);
+  },
+);
 export async function getAvailableSeasons() {
   return missingAs(seasons(), []);
 }
-async function player(id: string, season?: number) {
-  "use cache";
-  cacheTag(...footballCacheTags(season), CROSS_SEASON_TAG);
-  const result = requireFootballResult(await store.getPlayerProfile(id, season));
-  cacheLife(footballCachePolicy(season === undefined ? undefined : result.player.season));
-  cacheTag(seasonTag(result.player.season));
-  return result;
-}
+const player = cached(
+  "nfl:player",
+  (_id: string, season?: number) => acrossSeasons(season),
+  async (id: string, season?: number) =>
+    requireFootballResult(await store.getPlayerProfile(id, season)),
+);
 const requestPlayer = cache(player);
 export async function getPlayerProfile(id: string, season?: number) {
   return missingAs(requestPlayer(footballId(id), await seasonArg(season)), null);
 }
-async function positionPeers(season: number, group: SpiderGroup) {
-  "use cache";
-  cacheLife(footballCachePolicy(season));
-  cacheTag(...footballCacheTags(season));
-  return requireFootballResult((await store.getPositionPeers(season, group)) as SpiderPeers | null);
-}
+const positionPeers = cached(
+  "nfl:position-peers",
+  (season: number, _group: SpiderGroup) => footballCacheEntry(season),
+  async (season: number, group: SpiderGroup) =>
+    requireFootballResult((await store.getPositionPeers(season, group)) as SpiderPeers | null),
+);
 const requestPositionPeers = cache(positionPeers);
 /** Peer distributions behind a player's percentile profile; null when the
  * position has no ranked group or the season has no published statistics. */
 export async function getPositionPeers(season: number, position: string) {
   const group = spiderGroup(position);
   if (!group) return null;
-  // The clock is read through the cached date so prerendering stays stable.
+  // The clock is read through the cached date, which every request shares.
   return missingAs(requestPositionPeers((await seasonArg(season))!, group), null);
 }
-async function team(id: string, season?: number) {
-  "use cache";
-  cacheTag(...footballCacheTags(season), CROSS_SEASON_TAG);
-  const result = requireFootballResult(await store.getTeamProfile(id, season));
-  cacheLife(footballCachePolicy(season === undefined ? undefined : result.season));
-  cacheTag(seasonTag(result.season));
-  return result;
-}
+const team = cached(
+  "nfl:team",
+  (_id: string, season?: number) => acrossSeasons(season),
+  async (id: string, season?: number) =>
+    requireFootballResult(await store.getTeamProfile(id, season)),
+);
 const requestTeam = cache(team);
 export async function getTeamProfile(id: string, season?: number) {
   return missingAs(requestTeam(footballTeamId(id), await seasonArg(season)), null);
 }
-async function game(id: string) {
-  "use cache";
-  const result = requireFootballResult(await store.getGameProfile(id));
-  cacheLife(footballCachePolicy(result.game.season));
-  cacheTag(...footballCacheTags(result.game.season));
-  return result;
+/** A game id leads with its season (2026_14_ATL_CLE). Any other id is read as
+ * the latest season's, which is refreshed soonest. */
+function gameSeason(id: string) {
+  const season = Number(/^(\d{4})_/.exec(id)?.[1]);
+  return season >= 1920 && season <= new Date().getUTCFullYear() ? season : undefined;
 }
+const game = cached(
+  "nfl:game",
+  (id: string) => footballCacheEntry(gameSeason(id)),
+  async (id: string) => requireFootballResult(await store.getGameProfile(id)),
+);
 const requestGame = cache(game);
 export async function getGameProfile(id: string) {
   return missingAs(requestGame(footballId(id)), null);
@@ -132,14 +131,15 @@ export async function getGamePlays(input: GamePlaysInput) {
   if (!isGamePlaysPage(result)) throw new NflError("INVALID_PLAY_RESPONSE");
   return result;
 }
-async function search(input: PlayerSearchInput) {
-  "use cache";
-  cacheLife(footballCachePolicy(input.season));
-  cacheTag(...footballCacheTags(input.season));
-  if (input.season === undefined) cacheTag(CROSS_SEASON_TAG);
-  const result = await store.searchPlayers(input);
-  return requireFootballResult(result.total > 0 ? result : null);
-}
+const search = cached(
+  "nfl:search",
+  (input: PlayerSearchInput) =>
+    input.season === undefined ? acrossSeasons() : footballCacheEntry(input.season),
+  async (input: PlayerSearchInput) => {
+    const result = await store.searchPlayers(input);
+    return requireFootballResult(result.total > 0 ? result : null);
+  },
+);
 const requestSearch = cache(search);
 export async function searchPlayers(input: PlayerSearchInput): Promise<PlayerSearchResult> {
   const n = normalizePlayerSearch(input, Number((await getFootballToday()).slice(0, 4)));
@@ -164,14 +164,11 @@ export type NflLeadersInput = {
   /** Rows per category, 1–25 (default 10). */
   limit?: number;
 };
-async function leaders(input: NflLeadersInput) {
-  "use cache";
-  cacheTag(...footballCacheTags(input.season));
-  const result = requireFootballResult(await store.getLeaders(input));
-  cacheLife(footballCachePolicy(input.season === undefined ? undefined : result.season));
-  cacheTag(seasonTag(result.season));
-  return result;
-}
+const leaders = cached(
+  "nfl:leaders",
+  (input: NflLeadersInput) => footballCacheEntry(input.season),
+  async (input: NflLeadersInput) => requireFootballResult(await store.getLeaders(input)),
+);
 const requestLeaders = cache(leaders);
 /** Season leaderboards (qualified minimums for rates); null without the season. */
 export async function getNflLeaders(input: NflLeadersInput = {}) {
@@ -196,22 +193,19 @@ export async function getNflLeaders(input: NflLeadersInput = {}) {
   );
 }
 
-async function snapshot() {
-  "use cache";
-  cacheLife(footballCachePolicy());
-  cacheTag(...footballCacheTags());
-  const result = requireFootballResult(await store.getSnapshot());
-  cacheTag(seasonTag(result.season));
-  return result;
-}
+const snapshot = cached(
+  "nfl:snapshot",
+  () => footballCacheEntry(),
+  async () => requireFootballResult(await store.getSnapshot()),
+);
 /** Home-hub glance: latest week's results and top three of headline stats. */
 export async function getNflSnapshot() {
   return missingAs(snapshot(), null);
 }
 
-// A short-lived UTC date keeps schedule labels fresh without blocking prefetches.
-export async function getFootballToday() {
-  "use cache";
-  cacheLife({ stale: 60, revalidate: 60, expire: 300 });
-  return new Date().toISOString().slice(0, 10);
-}
+/** The UTC date, shared for a minute so every part of a page reads the same day. */
+export const getFootballToday = cached(
+  "football:today",
+  () => ({ life: { revalidate: 60 }, tags: [] }),
+  async () => new Date().toISOString().slice(0, 10),
+);

@@ -1,4 +1,4 @@
-import { DataReveal } from "@/components/page-transition";
+import { Suspense } from "react";
 import { NflTeams } from "@/components/nfl-teams";
 import { NflDataBoundary, type NflPageProps } from "@/components/nfl-data-boundary";
 import { NflLoading } from "@/components/nfl-shared";
@@ -9,7 +9,7 @@ export const metadata = { title: "NFL teams" };
 export default function TeamsPage({ searchParams }: NflPageProps) {
   return (
     <div data-testid="teams-shell">
-      <DataReveal fallback={<NflLoading title="Teams" />}>
+      <Suspense fallback={<NflLoading title="Teams" />}>
         <NflDataBoundary
           searchParams={searchParams}
           title="Teams"
@@ -37,7 +37,7 @@ export default function TeamsPage({ searchParams }: NflPageProps) {
             </div>
           )}
         </NflDataBoundary>
-      </DataReveal>
+      </Suspense>
     </div>
   );
 }

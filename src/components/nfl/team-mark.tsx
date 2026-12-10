@@ -37,11 +37,7 @@ export function TeamMark({
   );
   const classes = cn("inline-flex min-w-0 items-center gap-1.5", className);
   return link && team ? (
-    <Link
-      href={teamHref(id, season)}
-      transitionTypes={["nav-forward"]}
-      className={cn(classes, "min-h-8 hover:underline")}
-    >
+    <Link href={teamHref(id, season)} className={cn(classes, "min-h-8 hover:underline")}>
       {body}
     </Link>
   ) : (

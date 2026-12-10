@@ -1,5 +1,4 @@
 import { Suspense } from "react";
-import { DataReveal } from "@/components/page-transition";
 import { getAvailableSeasons } from "@/lib/nfl-server";
 import { getNflTeams } from "@/lib/nfl-teams-server";
 import { NflUnavailable, readSeason, type NflPageProps } from "@/components/nfl-data-boundary";
@@ -91,9 +90,9 @@ async function Leaders({ searchParams }: NflPageProps) {
 export default function NflLeadersPage({ searchParams }: NflPageProps) {
   return (
     <div data-testid="nfl-leaders-shell">
-      <DataReveal fallback={<NflLoading title="NFL leaders" />}>
+      <Suspense fallback={<NflLoading title="NFL leaders" />}>
         <Leaders searchParams={searchParams} />
-      </DataReveal>
+      </Suspense>
     </div>
   );
 }

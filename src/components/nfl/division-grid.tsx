@@ -96,7 +96,6 @@ export function DivisionGrid({
                     <TableHead scope="row" className="h-11 w-full font-normal">
                       <Link
                         href={teamHref(row.team.id, season)}
-                        transitionTypes={["nav-forward"]}
                         className="flex min-h-10 min-w-0 items-center gap-2 text-sm font-medium text-foreground hover:underline"
                       >
                         <EntityImage

@@ -80,7 +80,6 @@ export function CfbScoreTiles({
           <li key={game.gameId}>
             <Link
               href={cfbGameHref(game.gameId)}
-              transitionTypes={["nav-forward"]}
               aria-label={
                 game.completed
                   ? `Final: ${label}`

@@ -1,30 +1,24 @@
 import "server-only";
 import { cache } from "react";
-import { cacheLife, cacheTag } from "next/cache";
 import { answerConvexQuestion } from "./convex-store";
 import { normalizeQuestionInput } from "./football/question-input";
-import {
-  CROSS_SEASON_TAG,
-  footballCachePolicy,
-  footballCacheTags,
-  seasonTag,
-} from "./football/cache-policy";
+import { CROSS_SEASON_TAG, footballCachePolicy, footballCacheTags } from "./football/cache-policy";
 import { missingAs, requireFootballResult } from "./football/cache-result";
+import { cached } from "./football/data-cache";
 
-async function cachedAnswer(input: ReturnType<typeof normalizeQuestionInput>) {
-  "use cache";
-  cacheTag(...footballCacheTags(input.season));
-  if (input.crossSeason) cacheTag(CROSS_SEASON_TAG);
-  const result = requireFootballResult(await answerConvexQuestion(input.question, input.season));
-  requireFootballResult(result.rows.length || result.matches?.length ? result : null);
-  cacheLife(
-    footballCachePolicy(
-      input.crossSeason || input.season === undefined ? undefined : result.season,
-    ),
-  );
-  cacheTag(seasonTag(result.season));
-  return result;
-}
+type QuestionInput = ReturnType<typeof normalizeQuestionInput>;
+const cachedAnswer = cached(
+  "nfl:answer",
+  // An answer that spans seasons changes whenever the current one does.
+  (input: QuestionInput) => ({
+    life: footballCachePolicy(input.crossSeason ? undefined : input.season),
+    tags: [...footballCacheTags(input.season), ...(input.crossSeason ? [CROSS_SEASON_TAG] : [])],
+  }),
+  async (input: QuestionInput) => {
+    const result = requireFootballResult(await answerConvexQuestion(input.question, input.season));
+    return requireFootballResult(result.rows.length || result.matches?.length ? result : null);
+  },
+);
 const requestAnswer = cache(cachedAnswer);
 export async function answerNflQuestion(question: string, season?: number) {
   const input = normalizeQuestionInput(question, season);

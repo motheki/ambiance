@@ -19,8 +19,17 @@ const store = {
   })),
 };
 const invalidate = mock(() => {});
-const lifetime = mock(() => {});
-const tags = mock(() => {});
+// Stands in for the data cache: runs the read, and records an entry only for a
+// read that returned, as the cache stores nothing for one that throws.
+const stored = mock<(keys: string[], options: unknown) => void>(() => {});
+type Read = (...args: unknown[]) => Promise<unknown>;
+const unstable_cache =
+  (read: Read, keys: string[], options: unknown): Read =>
+  async (...args) => {
+    const result = await read(...args);
+    stored(keys, options);
+    return result;
+  };
 const answer = mock<(question: string, season?: number) => Promise<unknown>>(async () => ({
   title: "Test",
   season: 2025,
@@ -39,11 +48,7 @@ const answer = mock<(question: string, season?: number) => Promise<unknown>>(asy
   explanation: "Test",
 }));
 mock.module("server-only", () => ({}));
-mock.module("next/cache", () => ({
-  cacheLife: lifetime,
-  cacheTag: tags,
-  revalidateTag: invalidate,
-}));
+mock.module("next/cache", () => ({ unstable_cache, revalidateTag: invalidate }));
 mock.module("../../src/lib/convex-store", () => ({
   createConvexNflStore: () => store,
   answerConvexQuestion: answer,
@@ -66,11 +71,14 @@ const request = (path: string, authorization?: string) =>
     headers: authorization === undefined ? {} : { authorization },
   });
 const params = (id: string) => ({ params: Promise.resolve({ id }) });
+const season2025 = {
+  revalidate: footballCachePolicy(2025).revalidate,
+  tags: ["football", "football:season:2025"],
+};
 beforeEach(() => {
   for (const fn of Object.values(store)) fn.mockClear();
   invalidate.mockClear();
-  lifetime.mockClear();
-  tags.mockClear();
+  stored.mockClear();
   answer.mockClear();
   delete process.env.CRON_SECRET;
 });
@@ -108,8 +116,7 @@ test("public dataset caches only successful non-empty reads and redacts raw fail
   const success = await dataset(request("/api/nfl?season=2025"));
   expect(await success.json()).toEqual(payload);
   expect(success.headers.get("cache-control")).toBe(footballCacheControl(2025));
-  expect(lifetime).toHaveBeenCalledWith(footballCachePolicy(2025));
-  expect(tags).toHaveBeenCalledWith("football", "football:season:2025");
+  expect(stored).toHaveBeenCalledWith(["nfl:dataset"], season2025);
   expect(success.headers.get("x-content-type-options")).toBe("nosniff");
   expect(store.getDataset).toHaveBeenCalledWith(2025);
   const empty = await dataset(request("/api/nfl"));
@@ -218,7 +225,7 @@ test("plays validate before reads and all cursor/error/retention responses are u
   );
   expect(stale.status).toBe(400);
   expect(stale.headers.get("cache-control")).toBe("no-store");
-  expect((await stale.json()).code).toBe("INVALID_OR_STALE_PLAY_CURSOR");
+  expect(((await stale.json()) as { code: string }).code).toBe("INVALID_OR_STALE_PLAY_CURSOR");
   const unavailable = await plays(request("/api/nfl/games/123/plays"), params("123"));
   expect(await unavailable.json()).toEqual({
     plays: [],
@@ -237,20 +244,16 @@ test("plays validate before reads and all cursor/error/retention responses are u
   expect(store.getGamePlays).toHaveBeenLastCalledWith({ id: "123", limit: 1 });
   store.getGamePlays.mockRejectedValueOnce(new Error("synthetic-secret private-backend"));
   await safeFailure(await plays(request("/api/nfl/games/123/plays"), params("123")), 503);
-  expect(lifetime).not.toHaveBeenCalled();
+  expect(stored).not.toHaveBeenCalled();
 });
 test("cache keys and question queries are normalized and validated before cache entry", async () => {
   await expect(searchPlayers({ query: "x", season: 9999 })).rejects.toThrow();
   await expect(getNflDirectory(2025, "invalid" as "games")).rejects.toThrow();
   await safeFailure(await ask(request("/api/nfl/ask?question=select%20*%20from%20players")), 400);
-  expect(lifetime).toHaveBeenCalledTimes(1);
-  expect(lifetime).toHaveBeenCalledWith({
-    stale: 60,
-    revalidate: 60,
-    expire: 300,
-  });
+  // Only the shared clock was read.
+  expect(stored).toHaveBeenCalledTimes(1);
+  expect(stored).toHaveBeenCalledWith(["football:today"], { revalidate: 60, tags: [] });
   expect(store.searchPlayers).not.toHaveBeenCalled();
-  expect(tags).not.toHaveBeenCalled();
   expect(answer).not.toHaveBeenCalled();
   for (const question of [
     "  PÁTRICK   MAHOMES passing yards in 2025 ",
@@ -263,8 +266,7 @@ test("cache keys and question queries are normalized and validated before cache 
     expect(result.headers.get("cache-control")).toBe(footballCacheControl(2025));
   }
   expect(answer).toHaveBeenCalledWith("patrick mahomes passing yards in 2025", 2025);
-  expect(lifetime).toHaveBeenCalledWith(footballCachePolicy(2025));
-  expect(tags).toHaveBeenCalledWith("football", "football:season:2025");
+  expect(stored).toHaveBeenCalledWith(["nfl:answer"], season2025);
 });
 test("empty questions and serialized cache errors are never successful cache entries", async () => {
   const empty = {
@@ -280,7 +282,7 @@ test("empty questions and serialized cache errors are never successful cache ent
   const result = await ask(request("/api/nfl/ask?question=Patrick%20Mahomes&season=2025"));
   expect(await result.json()).toEqual(empty);
   expect(result.headers.get("cache-control")).toBe("no-store");
-  expect(lifetime).not.toHaveBeenCalled();
+  expect(stored).not.toHaveBeenCalled();
   expect(answer).toHaveBeenCalledTimes(2);
   const error = Object.assign(new Error("redacted"), {
     digest: "FOOTBALL_ERROR:400:UNSUPPORTED_QUESTION",
@@ -308,7 +310,7 @@ test("retired refresh route returns a non-cacheable moved response after authori
   const response = await cron(request("/api/cron/nfl", "Bearer synthetic-secret"));
   expect(response.status).toBe(410);
   expect(response.headers.get("cache-control")).toBe("no-store");
-  expect((await response.json()).code).toBe("REFRESH_MOVED");
+  expect(((await response.json()) as { code: string }).code).toBe("REFRESH_MOVED");
   for (const read of Object.values(store)) expect(read).not.toHaveBeenCalled();
   expect(invalidate).not.toHaveBeenCalled();
 });

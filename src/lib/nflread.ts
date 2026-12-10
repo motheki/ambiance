@@ -13,7 +13,7 @@ export class NflError extends Error {
       status === 400 ? "Invalid football request." : "Football data is temporarily unavailable.",
     );
     this.name = "NflError";
-    // Preserve only a public code/status through production `use cache` error redaction.
+    // Only a public code and status survive where production redacts a server error.
     this.digest = `FOOTBALL_ERROR:${status}:${code}`;
   }
 }

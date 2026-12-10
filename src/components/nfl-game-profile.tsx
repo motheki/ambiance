@@ -187,7 +187,6 @@ function TeamBox({
                       row.player ? (
                         <Link
                           href={playerHref(row.player.id, season)}
-                          transitionTypes={["nav-forward"]}
                           className="inline-flex min-h-8 max-w-40 items-center gap-1.5 hover:underline"
                         >
                           <span className="truncate font-medium">{row.player.name}</span>
@@ -357,7 +356,6 @@ export function NflGameProfile({
             <Link
               key={side.id}
               href={teamHref(side.id, g.season)}
-              transitionTypes={["nav-forward"]}
               className={cn(
                 "flex min-w-0 flex-col items-center gap-1 rounded-lg text-center hover:underline sm:flex-row sm:gap-3 sm:text-left",
                 index === 1 && "col-start-3 row-start-1 sm:flex-row-reverse sm:text-right",

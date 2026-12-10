@@ -88,13 +88,7 @@ export function OrbitCards({ decks }: { decks: OrbitDecks }) {
 
 function OrbitCard({ item }: { item: OrbitItem }) {
   return (
-    <Link
-      href={item.href}
-      tabIndex={-1}
-      transitionTypes={["nav-forward"]}
-      data-kind={item.kind}
-      className="hero-card dotted-card"
-    >
+    <Link href={item.href} tabIndex={-1} data-kind={item.kind} className="hero-card dotted-card">
       {item.kind === "player" ? (
         <>
           <span className="flex items-center gap-2.5">

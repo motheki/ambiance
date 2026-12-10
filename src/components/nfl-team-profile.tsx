@@ -279,7 +279,6 @@ export function NflTeamProfile({
                 rounds?.size && results.some((entry) => entry.game.seasonType === "POST") ? (
                   <Link
                     href={`${nflHref("games", p.season)}#playoffs`}
-                    transitionTypes={["nav-forward"]}
                     className="inline-flex min-h-9 items-center text-xs font-medium underline-offset-4 hover:underline"
                   >
                     Playoff bracket
@@ -405,7 +404,6 @@ export function NflTeamProfile({
                           <TableHead scope="row" className="font-normal">
                             <Link
                               href={`/nfl/teams/${encodeURIComponent(p.team.id)}?season=${row.season}`}
-                              transitionTypes={["nav-lateral"]}
                               aria-current={row.season === p.season ? "page" : undefined}
                               className="inline-flex min-h-8 items-center font-medium tabular-nums hover:underline"
                             >
@@ -512,7 +510,6 @@ function GameList({
             </span>
             <Link
               href={gameHref(entry.game.id)}
-              transitionTypes={["nav-forward"]}
               className="flex min-h-9 items-center justify-end gap-1.5 text-right tabular-nums hover:underline"
               aria-label={
                 entry.outcome

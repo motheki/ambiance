@@ -1,4 +1,4 @@
-import { DataReveal } from "@/components/page-transition";
+import { Suspense } from "react";
 import { NflGames } from "@/components/nfl-games";
 import { NflDataBoundary, type NflPageProps } from "@/components/nfl-data-boundary";
 import { NflLoading } from "@/components/nfl-shared";
@@ -71,7 +71,6 @@ async function Scoreboard({ searchParams }: NflPageProps) {
                           {" "}
                           <Link
                             href={`${nflHref("games", earlier)}#playoffs`}
-                            transitionTypes={["nav-lateral"]}
                             className="font-medium text-foreground underline-offset-4 hover:underline"
                           >
                             See the {earlier} playoffs
@@ -93,9 +92,9 @@ async function Scoreboard({ searchParams }: NflPageProps) {
 export default function GamesPage({ searchParams }: NflPageProps) {
   return (
     <div data-testid="games-shell">
-      <DataReveal fallback={<NflLoading title="Games" />}>
+      <Suspense fallback={<NflLoading title="Games" />}>
         <Scoreboard searchParams={searchParams} />
-      </DataReveal>
+      </Suspense>
     </div>
   );
 }

@@ -3,7 +3,6 @@ import { Geist_Mono } from "next/font/google";
 import { UiAgent } from "@/components/ui-agent";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/layout/site-footer";
-import { RouteTransition } from "@/components/page-transition";
 import { cn } from "@/lib/utils";
 import "./globals.css";
 const geistMono = Geist_Mono({
@@ -36,7 +35,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <UiAgent />
         <SiteHeader />
         <main id="main-content" className="site-main">
-          <RouteTransition>{children}</RouteTransition>
+          {children}
         </main>
         <SiteFooter />
       </body>

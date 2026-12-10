@@ -74,7 +74,7 @@ export function CfbPlayerFilters({
           // Teams differ by season; a new season starts with every team.
           team: next.season ? "" : (next.team ?? team),
         }),
-        { transitionTypes: ["nav-lateral"], scroll: false },
+        { scroll: false },
       ),
     );
   return (

@@ -40,7 +40,6 @@ function LeaguePanel({
         <h2 id={`${league}-panel`} className="text-xl font-semibold tracking-tight">
           <Link
             href={entry.href}
-            transitionTypes={["nav-forward"]}
             className="inline-flex min-h-11 items-center gap-2 hover:underline"
           >
             {entry.name}
@@ -65,7 +64,6 @@ function LeaguePanel({
             <li key={section.id}>
               <Link
                 href={section.href}
-                transitionTypes={["nav-forward"]}
                 className="inline-flex min-h-9 items-center rounded-full border dotted-edge px-3 text-sm font-medium hover:bg-accent"
               >
                 {section.label}

@@ -1,5 +1,5 @@
+import { Suspense } from "react";
 import { getFootballToday } from "@/lib/nfl-server";
-import { DataReveal } from "@/components/page-transition";
 import { CfbNoSeason } from "@/components/cfb-empty";
 import {
   CfbLoading,
@@ -104,9 +104,9 @@ async function Content({ searchParams }: CfbPageProps) {
 export default function CollegeTeamsPage(props: CfbPageProps) {
   return (
     <div data-testid="cfb-teams-shell">
-      <DataReveal fallback={<CfbLoading title="College teams" />}>
+      <Suspense fallback={<CfbLoading title="College teams" />}>
         <Content {...props} />
-      </DataReveal>
+      </Suspense>
     </div>
   );
 }

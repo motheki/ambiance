@@ -1,6 +1,6 @@
-/** Reject missing reads inside `use cache`; never store a successful null entry.
- * Next's cache handler discards errored streams. The digest survives production
- * RSC error redaction, unlike a custom Error subclass or its message.
+/** Reject missing reads inside a cached read; never store a successful null entry.
+ * The data cache stores nothing for a read that throws. The digest survives
+ * production RSC error redaction, unlike a custom Error subclass or its message.
  */
 const MISSING_DIGEST = "FOOTBALL_MISSING_RESULT";
 export function requireFootballResult<T>(value: T | null | undefined): T {

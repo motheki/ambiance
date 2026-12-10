@@ -166,7 +166,6 @@ function ScheduleList({
               </span>
               <Link
                 href={cfbGameHref(game.gameId)}
-                transitionTypes={["nav-forward"]}
                 className="flex min-h-9 items-center justify-end gap-1.5 text-right tabular-nums hover:underline"
                 aria-label={
                   outcome
@@ -282,7 +281,6 @@ function Roster({
                 cell: (row) => (
                   <Link
                     href={cfbPlayerHref(row.player.playerId, season)}
-                    transitionTypes={["nav-forward"]}
                     className="inline-flex min-h-8 max-w-52 items-center gap-2 hover:underline"
                   >
                     <EntityImage
@@ -504,7 +502,6 @@ export function CfbTeamProfile({
                 inPlayoff ? (
                   <Link
                     href={`${cfbSectionHref("games", season, { division: fbs ? undefined : "fcs" })}#playoffs`}
-                    transitionTypes={["nav-forward"]}
                     className="inline-flex min-h-9 items-center text-xs font-medium underline-offset-4 hover:underline"
                   >
                     Playoff bracket
@@ -670,7 +667,6 @@ export function CfbTeamProfile({
                           <TableHead scope="row" className="font-normal">
                             <Link
                               href={cfbTeamHref(team.teamId, entry.season)}
-                              transitionTypes={["nav-lateral"]}
                               aria-current={entry.season === season ? "page" : undefined}
                               className="inline-flex min-h-8 items-center font-medium text-foreground tabular-nums hover:underline aria-[current=page]:underline"
                             >

@@ -3,12 +3,8 @@
 import { mock } from "bun:test";
 import type { ComponentProps } from "react";
 
-type LinkProps = ComponentProps<"a"> & { prefetch?: unknown; transitionTypes?: string[] };
+type LinkProps = ComponentProps<"a"> & { prefetch?: unknown };
 
 mock.module("next/link", () => ({
-  default: ({ prefetch, ...props }: LinkProps) => {
-    const anchor = { ...props };
-    delete anchor.transitionTypes;
-    return <a {...anchor} data-prefetch={String(prefetch)} />;
-  },
+  default: ({ prefetch, ...props }: LinkProps) => <a {...props} data-prefetch={String(prefetch)} />,
 }));

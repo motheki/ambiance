@@ -201,6 +201,5 @@ test("every data route retains a Suspense shell", () => {
     "nfl/games/[id]/page.tsx",
     "nfl/leaders/page.tsx",
   ])
-    expect(file(`src/app/${path}`)).toContain("<DataReveal fallback=");
-  expect(file("src/components/page-transition.tsx")).toMatch(/<Suspense\s+fallback=/);
+    expect(file(`src/app/${path}`)).toMatch(/<Suspense\s+fallback=/);
 });

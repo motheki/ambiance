@@ -1,5 +1,5 @@
+import { Suspense } from "react";
 import { getFootballToday } from "@/lib/nfl-server";
-import { DataReveal } from "@/components/page-transition";
 import { CfbNoSeason } from "@/components/cfb-empty";
 import { BROWSE_PAGE_SIZE, CfbPlayersTable, CfbSearchResults } from "@/components/cfb-search";
 import { CfbPlayerFilters } from "@/components/college/player-filters";
@@ -125,9 +125,9 @@ async function Content({ searchParams }: CfbPageProps) {
 export default function CollegePlayersPage(props: CfbPageProps) {
   return (
     <div data-testid="cfb-players-shell" className="flex flex-col gap-4">
-      <DataReveal fallback={<CfbLoading title="College players" />}>
+      <Suspense fallback={<CfbLoading title="College players" />}>
         <Content {...props} />
-      </DataReveal>
+      </Suspense>
     </div>
   );
 }

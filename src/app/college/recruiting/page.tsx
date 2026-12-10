@@ -1,5 +1,5 @@
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { DataReveal } from "@/components/page-transition";
 import { PageHeader } from "@/components/layout/page-header";
 import { SectionBar } from "@/components/layout/section-bar";
 import { SeasonPicker } from "@/components/season-picker";
@@ -87,9 +87,9 @@ async function Content({ searchParams }: CfbPageProps) {
 export default function CollegeRecruitingPage(props: CfbPageProps) {
   return (
     <div data-testid="cfb-recruiting-shell">
-      <DataReveal fallback={<CfbLoading title="College recruiting" />}>
+      <Suspense fallback={<CfbLoading title="College recruiting" />}>
         <Content {...props} />
-      </DataReveal>
+      </Suspense>
     </div>
   );
 }

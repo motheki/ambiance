@@ -91,7 +91,6 @@ export function PlayerStatsTable({
       cell: ({ player }) => (
         <Link
           href={playerHref(player.id, season)}
-          transitionTypes={["nav-forward"]}
           className="flex min-h-9 min-w-0 items-center gap-2 font-medium hover:underline"
         >
           <EntityImage

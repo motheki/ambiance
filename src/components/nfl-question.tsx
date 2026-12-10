@@ -148,13 +148,13 @@ export function NflQuestion({ season }: { season?: number }) {
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]),
         headers: { Accept: "application/json" },
       });
-      const data = await response.json();
+      const data = (await response.json()) as { message?: unknown } | null;
       if (controller.signal.aborted) return;
       if (!response.ok) {
         if (response.status === 400) {
           setInvalid(true);
           setError(
-            typeof data.message === "string"
+            typeof data?.message === "string"
               ? data.message
               : "Try a player name, a leaderboard, or two players and one statistic.",
           );
@@ -309,7 +309,6 @@ export function QuestionAnswer({ result }: { result: NflQuestionResult }) {
             {result.matches.map((player) => (
               <li key={`${player.playerId}-${player.season}`} className="border-b dotted-edge">
                 <Link
-                  transitionTypes={["nav-forward"]}
                   href={playerHref(player.playerId, player.season)}
                   className="flex min-h-11 items-center justify-between gap-3 text-sm hover:underline"
                 >
@@ -353,7 +352,6 @@ export function QuestionAnswer({ result }: { result: NflQuestionResult }) {
                 <TableCell>
                   <Link
                     className="inline-flex min-h-9 items-center font-medium hover:underline"
-                    transitionTypes={["nav-forward"]}
                     href={playerHref(row.playerId, row.season ?? result.season)}
                   >
                     {row.name}

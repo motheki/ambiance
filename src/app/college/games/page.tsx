@@ -1,5 +1,5 @@
+import { Suspense } from "react";
 import { getFootballToday } from "@/lib/nfl-server";
-import { DataReveal } from "@/components/page-transition";
 import { CfbNoSeason } from "@/components/cfb-empty";
 import {
   CfbEmpty,
@@ -238,7 +238,6 @@ async function Content({ searchParams }: CfbPageProps) {
                     {" "}
                     <Link
                       href={`${cfbSectionHref("games", earlier, { division: keep.division })}#playoffs`}
-                      transitionTypes={["nav-lateral"]}
                       className="font-medium text-foreground underline-offset-4 hover:underline"
                     >
                       See the {earlier} playoffs
@@ -258,9 +257,9 @@ async function Content({ searchParams }: CfbPageProps) {
 export default function CollegeGamesPage(props: CfbPageProps) {
   return (
     <div data-testid="cfb-games-shell">
-      <DataReveal fallback={<CfbLoading title="College games" />}>
+      <Suspense fallback={<CfbLoading title="College games" />}>
         <Content {...props} />
-      </DataReveal>
+      </Suspense>
     </div>
   );
 }

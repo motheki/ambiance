@@ -1,4 +1,4 @@
-import { DataReveal } from "@/components/page-transition";
+import { Suspense } from "react";
 import { getFootballToday, getNflDirectory } from "@/lib/nfl-server";
 import { NflUnavailable, readSeason, type NflPageProps } from "@/components/nfl-data-boundary";
 import { NflLoading, NoData } from "@/components/nfl-shared";
@@ -20,7 +20,6 @@ function More({ href, children }: { href: string; children: React.ReactNode }) {
   return (
     <Link
       href={href}
-      transitionTypes={["nav-lateral"]}
       className="inline-flex min-h-9 items-center text-sm font-medium underline-offset-4 hover:underline"
     >
       {children}
@@ -119,9 +118,9 @@ async function Overview({ searchParams }: NflPageProps) {
 export default function NflOverviewPage({ searchParams }: NflPageProps) {
   return (
     <div data-testid="nfl-overview-shell">
-      <DataReveal fallback={<NflLoading title="NFL overview" />}>
+      <Suspense fallback={<NflLoading title="NFL overview" />}>
         <Overview searchParams={searchParams} />
-      </DataReveal>
+      </Suspense>
     </div>
   );
 }

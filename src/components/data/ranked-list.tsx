@@ -55,7 +55,6 @@ export function RankedList({
             {row.href ? (
               <Link
                 href={row.href}
-                transitionTypes={["nav-forward"]}
                 className="-mx-2 flex min-h-11 items-center gap-2.5 rounded-md px-2 text-sm hover:bg-accent/60"
               >
                 {body}

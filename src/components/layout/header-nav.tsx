@@ -36,7 +36,6 @@ export function HeaderNavView({
                 href={item.href}
                 data-league={item.id}
                 aria-current={league?.id === item.id ? "true" : undefined}
-                transitionTypes={["nav-lateral"]}
                 className="league-link"
               >
                 {item.label}
@@ -91,7 +90,6 @@ function SectionTabs({
             <Link
               href={sectionHref(section.href, season)}
               aria-current={active === section.id ? "page" : undefined}
-              transitionTypes={["nav-lateral"]}
               className="section-tab"
             >
               {section.label}

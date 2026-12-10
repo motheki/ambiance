@@ -22,7 +22,6 @@ function More({ href, children }: { href: string; children: ReactNode }) {
   return (
     <Link
       href={href}
-      transitionTypes={["nav-lateral"]}
       className="inline-flex min-h-9 items-center text-sm font-medium underline-offset-4 hover:underline"
     >
       {children}

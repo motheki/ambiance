@@ -1,4 +1,4 @@
-import { DataReveal } from "@/components/page-transition";
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { getGameProfile } from "@/lib/nfl-server";
 import { matchupChartColors } from "@/lib/football/team-colors";
@@ -31,14 +31,14 @@ async function GameContent({ params }: Props) {
         profile={profile}
         colors={await matchupChartColors("nfl", game.homeTeam, game.awayTeam)}
         insights={
-          <DataReveal fallback={<GameInsightsLoading />}>
+          <Suspense fallback={<GameInsightsLoading />}>
             <GameInsights
               league="nfl"
               id={game.id}
               home={side(game.homeTeam, game.homeScore)}
               away={side(game.awayTeam, game.awayScore)}
             />
-          </DataReveal>
+          </Suspense>
         }
       />
     </div>
@@ -47,9 +47,9 @@ async function GameContent({ params }: Props) {
 export default function GamePage(props: Props) {
   return (
     <div data-testid="game-shell">
-      <DataReveal fallback={<NflLoading title="Game details" />}>
+      <Suspense fallback={<NflLoading title="Game details" />}>
         <GameContent {...props} />
-      </DataReveal>
+      </Suspense>
     </div>
   );
 }

@@ -6,9 +6,9 @@ const read = (name: string) => readFileSync(path(name), "utf8");
 
 test("the Cloudflare CLI builds, serves and deploys the site, and nothing deploys the backend", () => {
   const { scripts } = JSON.parse(read("package.json"));
-  expect(scripts.dev).toBe("cf dev");
-  expect(scripts.build).toBe("cf build");
-  expect(scripts.deploy).toBe("cf deploy");
+  expect(scripts.dev).toBe("bunx cf@latest dev");
+  expect(scripts.build).toBe("bunx cf@latest build");
+  expect(scripts.deploy).toBe("bunx cf@latest deploy");
   expect(Object.values<string>(scripts).filter((script) => /convex deploy/.test(script))).toEqual(
     [],
   );

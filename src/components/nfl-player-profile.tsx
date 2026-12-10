@@ -373,7 +373,6 @@ export function NflPlayerProfile({
                         row.season ? (
                           <Link
                             href={`/nfl/players/${encodeURIComponent(p.id)}?season=${row.season}`}
-                            transitionTypes={["nav-lateral"]}
                             className="inline-flex min-h-8 items-center font-medium tabular-nums hover:underline"
                             aria-current={row.season === p.season ? "page" : undefined}
                           >
@@ -468,7 +467,6 @@ export function NflPlayerProfile({
                       row.entry ? (
                         <Link
                           href={gameHref(row.key)}
-                          transitionTypes={["nav-forward"]}
                           className="inline-flex min-h-8 items-center hover:underline"
                           title={shortDate(row.date, true)}
                         >
@@ -504,7 +502,6 @@ export function NflPlayerProfile({
                       row.entry?.outcome ? (
                         <Link
                           href={gameHref(row.key)}
-                          transitionTypes={["nav-forward"]}
                           className="inline-flex min-h-8 items-center gap-1.5 tabular-nums hover:underline"
                         >
                           <OutcomeChip outcome={row.entry.outcome} />

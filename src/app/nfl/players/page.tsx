@@ -1,4 +1,4 @@
-import { DataReveal } from "@/components/page-transition";
+import { Suspense } from "react";
 import { getAvailableSeasons, searchPlayers } from "@/lib/nfl-server";
 import { getNflTeams } from "@/lib/nfl-teams-server";
 import type { NflTeam } from "@/lib/nfl-types";
@@ -66,9 +66,9 @@ export default function NflPlayersPage({ searchParams }: NflPageProps) {
   return (
     <div data-testid="nfl-shell" className="flex flex-col gap-4">
       <PageHeader title="Players" />
-      <DataReveal fallback={<NflLoading title="Players" embedded />}>
+      <Suspense fallback={<NflLoading title="Players" embedded />}>
         <ExplorerData searchParams={searchParams} />
-      </DataReveal>
+      </Suspense>
     </div>
   );
 }

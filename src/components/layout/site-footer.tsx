@@ -26,7 +26,7 @@ export function SiteFooter() {
     <footer data-site-footer className="site-footer">
       <div className="mx-auto grid max-w-[1480px] gap-x-8 gap-y-6 px-4 sm:px-8 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:px-10">
         <div className="flex flex-col gap-1.5 text-sm">
-          <Link href="/" transitionTypes={["nav-back"]} className="self-start font-semibold">
+          <Link href="/" className="self-start font-semibold">
             Counter Culture<span className="text-primary">.</span>
           </Link>
           <p className="max-w-xs text-muted-foreground">
@@ -51,7 +51,6 @@ export function SiteFooter() {
                   <li key={link.href}>
                     <Link
                       href={link.href}
-                      transitionTypes={["nav-lateral"]}
                       className="inline-flex min-h-8 items-center text-muted-foreground hover:text-foreground hover:underline"
                     >
                       {link.label}

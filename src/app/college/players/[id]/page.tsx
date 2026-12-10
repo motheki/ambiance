@@ -1,7 +1,6 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { getFootballToday } from "@/lib/nfl-server";
-import { DataReveal } from "@/components/page-transition";
 import { CfbPlayerProfile } from "@/components/cfb-player-profile";
 import { CfbGameLog, CfbGameLogSkeleton } from "@/components/college/game-log";
 import {
@@ -74,9 +73,9 @@ async function Content({ params, searchParams }: Props) {
 export default function CollegePlayerPage(props: Props) {
   return (
     <div data-testid="cfb-player-shell">
-      <DataReveal fallback={<CfbLoading title="Player profile" />}>
+      <Suspense fallback={<CfbLoading title="Player profile" />}>
         <Content {...props} />
-      </DataReveal>
+      </Suspense>
     </div>
   );
 }

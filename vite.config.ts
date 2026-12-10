@@ -35,9 +35,6 @@ function colorLeaguesOnly(): Plugin {
   };
 }
 
-/** The files whose functions are marked `"use cache"`. */
-const USE_CACHE_FILE = /"src\/lib\/[a-z-]+-server\.ts"/;
-
 /** Generated code and build output: neither formatted nor linted. */
 const generated = [
   "convex/_generated/**",
@@ -53,8 +50,8 @@ const generated = [
 export default defineConfig({
   plugins: [
     colorLeaguesOnly(),
-    // No cache adapter: `"use cache"` results live in the Worker's memory, and
-    // the backend stays the only store.
+    // No cache adapter: cached reads live in the Worker's memory, and the
+    // backend stays the only store.
     vinext(),
     cloudflare({
       viteEnvironment: {
@@ -63,17 +60,10 @@ export default defineConfig({
       },
     }),
   ],
-  build: {
-    rolldownOptions: {
-      // Each `"use cache"` function is registered by an assignment that the RSC
-      // plugin marks pure, a mark Rolldown says it cannot read there. Nothing
-      // in those files is wrong, and thirty repeats bury the warnings that are.
-      onLog(level, log, handler) {
-        if (log.code === "INVALID_ANNOTATION" && USE_CACHE_FILE.test(log.message)) return;
-        handler(level, log);
-      },
-    },
-  },
+  // The Cloudflare plugin writes server source maps whenever the Worker has
+  // observability on. Two RSC plugin steps edit code without a map, which
+  // Rolldown reports for every environment as a map that is likely wrong.
+  build: { sourcemap: false },
   fmt: { ignorePatterns: generated },
   lint: {
     plugins: ["eslint", "typescript", "unicorn", "oxc", "react", "nextjs", "jsx-a11y"],

@@ -58,7 +58,6 @@ export function ScoreTiles({
           <li key={game.id}>
             <Link
               href={gameHref(game.id)}
-              transitionTypes={["nav-forward"]}
               aria-label={
                 game.completed
                   ? `Final: ${label}`

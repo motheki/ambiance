@@ -74,10 +74,7 @@ test("agents can choose filters, page results and navigate seasons", async () =>
   expect(location.search).toContain("position=QB");
   expect(push).not.toHaveBeenCalled();
   await change("Season", "setValue", ["2025"]);
-  expect(push).toHaveBeenCalledWith(
-    "/nfl/players?season=2025&position=QB&team=991",
-    expect.anything(),
-  );
+  expect(push).toHaveBeenCalledWith("/nfl/players?season=2025&position=QB&team=991");
 });
 
 test("agents can ask questions and explore any statistic from the leaders page", async () => {

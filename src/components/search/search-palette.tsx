@@ -111,9 +111,7 @@ export function SearchPalette() {
   function runSearch() {
     if (query.trim().length < SUGGEST_MIN_LENGTH) return;
     close();
-    router.push(searchPageHref(query, scope), {
-      transitionTypes: ["nav-forward"],
-    });
+    router.push(searchPageHref(query, scope));
   }
 
   return (
@@ -216,7 +214,7 @@ export function SearchPalette() {
                   key={suggestionValue(suggestion)}
                   value={suggestionValue(suggestion)}
                   label={suggestion.name}
-                  render={<Link href={suggestion.href} transitionTypes={["nav-forward"]} />}
+                  render={<Link href={suggestion.href} />}
                   className="search-option"
                 >
                   <SuggestionRow suggestion={suggestion} showLeague={scope === "all"} />

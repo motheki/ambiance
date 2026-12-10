@@ -308,7 +308,6 @@ body {
   /* The corners that face the page are rounded like its cards; the ones on
      the screen edge stay square. */
   border-radius: 0 0 var(--radius-xl) var(--radius-xl);
-  view-transition-name: site-header;
   /* Flat at the top of the page, lifted once content scrolls under it. */
   box-shadow: inset 0 1px 0 var(--edge-highlight);
   transition: box-shadow 160ms ease-out;
@@ -371,13 +370,6 @@ body {
   min-width: 0;
   height: 2.5rem;
   margin-inline: -0.25rem;
-}
-/* The tab row is its own transition snapshot. WebKit captures a named element
-   that contains a scrolled box short by the scroll offset, so on a phone, with
-   the row scrolled to a later tab, the header's snapshot lost its right edge
-   (search and the last tab) for the whole route transition. */
-.league-tabs > ul {
-  view-transition-name: site-tabs;
 }
 :root:has([data-league-root="nfl"]:not([style*="display: none"]))
   .league-tabs[data-league-tabs="nfl"],
@@ -507,7 +499,6 @@ body {
   }
 }
 .site-footer {
-  view-transition-name: site-footer;
   border-top: 1px dotted var(--dotted-line);
   border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   background: var(--background);
@@ -967,114 +958,8 @@ body {
   display: none;
 }
 
-/* ---------- Motion ----------
-   One system. Route changes: the old page fades out completely, then the new
-   one fades in (forward and back add a 12px drift that names the direction,
-   lateral only fades), so two pages' text is never drawn together. Data
-   reveals cross-fade a text-free skeleton into content. Header and footer
-   are separate, static layers painted above the page. */
 :root {
-  --motion-out: 90ms;
-  --motion-in: 180ms;
   --motion-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-::view-transition {
-  pointer-events: none;
-}
-::view-transition-old(root) {
-  display: none;
-}
-::view-transition-new(root) {
-  animation: none;
-}
-::view-transition-group(site-header),
-::view-transition-group(site-tabs),
-::view-transition-group(site-footer) {
-  animation: none;
-}
-::view-transition-group(site-header) {
-  z-index: 3;
-}
-::view-transition-group(site-tabs) {
-  z-index: 4;
-}
-::view-transition-group(site-footer) {
-  z-index: 2;
-}
-::view-transition-old(site-header),
-::view-transition-old(site-tabs),
-::view-transition-old(site-footer) {
-  display: none;
-}
-::view-transition-new(site-header),
-::view-transition-new(site-tabs) {
-  animation: none;
-}
-/* The footer moves with page length: it is held back while the old page fades
-   out and appears, without motion, with the new one. */
-::view-transition-new(site-footer) {
-  animation: none;
-}
-:root:active-view-transition-type(
-    nav-forward, nav-back, nav-lateral
-  )::view-transition-new(site-footer) {
-  animation: 1ms linear var(--motion-out) both vt-fade-in;
-}
-::view-transition-group(.nav-forward),
-::view-transition-group(.nav-back),
-::view-transition-group(.nav-lateral) {
-  animation: none;
-  z-index: 1;
-}
-::view-transition-old(.nav-forward),
-::view-transition-old(.nav-back),
-::view-transition-old(.nav-lateral) {
-  animation: var(--motion-out) ease-in both vt-fade-out;
-}
-::view-transition-new(.nav-forward),
-::view-transition-new(.nav-back),
-::view-transition-new(.nav-lateral) {
-  animation: var(--motion-in) var(--motion-ease) var(--motion-out) both vt-fade-in;
-}
-::view-transition-new(.nav-forward) {
-  --vt-drift: 12px;
-  animation:
-    var(--motion-in) var(--motion-ease) var(--motion-out) both vt-fade-in,
-    calc(var(--motion-in) + 60ms) var(--motion-ease) var(--motion-out) both vt-drift;
-}
-::view-transition-new(.nav-back) {
-  --vt-drift: -12px;
-  animation:
-    var(--motion-in) var(--motion-ease) var(--motion-out) both vt-fade-in,
-    calc(var(--motion-in) + 60ms) var(--motion-ease) var(--motion-out) both vt-drift;
-}
-::view-transition-old(.data-reveal) {
-  animation: 120ms ease-in both vt-fade-out;
-}
-::view-transition-new(.data-reveal) {
-  animation: 160ms var(--motion-ease) both vt-fade-in;
-}
-@keyframes vt-fade-in {
-  from {
-    opacity: 0;
-  }
-}
-@keyframes vt-fade-out {
-  to {
-    opacity: 0;
-  }
-}
-@keyframes vt-drift {
-  from {
-    translate: var(--vt-drift) 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  ::view-transition-group(*),
-  ::view-transition-old(*),
-  ::view-transition-new(*) {
-    animation: none !important;
-  }
 }
 
 @layer base {

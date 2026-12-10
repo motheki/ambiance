@@ -79,7 +79,6 @@ export function CfbTeamMark({
   return linked ? (
     <Link
       href={cfbTeamHref(team.teamId, season)}
-      transitionTypes={["nav-forward"]}
       className={cn(classes, "min-h-8 hover:underline")}
     >
       {body}

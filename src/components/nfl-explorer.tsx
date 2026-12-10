@@ -166,11 +166,7 @@ export function NflExplorer({
           label="Season"
           value={String(season ?? "")}
           onChange={(value) =>
-            startTransition(() =>
-              router.push(href({ season: value, position, team }), {
-                transitionTypes: ["nav-lateral"],
-              }),
-            )
+            startTransition(() => router.push(href({ season: value, position, team })))
           }
         >
           {[...new Set([...(season ? [season] : []), ...seasons])]

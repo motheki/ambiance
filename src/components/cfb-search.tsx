@@ -79,7 +79,6 @@ export function CfbPlayersTable({
           {page > 1 ? (
             <Link
               href={pageHref(page - 1)}
-              transitionTypes={["nav-lateral"]}
               scroll={false}
               aria-label="Previous page"
               className={pagerButton}
@@ -94,7 +93,6 @@ export function CfbPlayersTable({
           {hasMore ? (
             <Link
               href={pageHref(page + 1)}
-              transitionTypes={["nav-lateral"]}
               scroll={false}
               aria-label="Next page"
               className={pagerButton}
@@ -126,7 +124,6 @@ export function CfbPlayersTable({
                   </span>
                   <Link
                     href={cfbPlayerHref(row.player.playerId, season)}
-                    transitionTypes={["nav-forward"]}
                     className="inline-flex min-h-8 min-w-0 items-center gap-2 hover:underline"
                   >
                     <EntityImage
@@ -188,7 +185,6 @@ export function CfbSearchResults({ result, query }: { result: CfbSearch; query: 
       <div className="flex flex-wrap items-center gap-2">
         <Link
           href={cfbSectionHref("players", season)}
-          transitionTypes={["nav-lateral"]}
           className="inline-flex h-8 items-center gap-1.5 rounded-full border dotted-edge bg-secondary px-3 text-xs font-medium hover:bg-accent"
           aria-label={`Clear search “${query}”`}
         >
@@ -231,7 +227,6 @@ export function CfbSearchResults({ result, query }: { result: CfbSearch; query: 
                   >
                     <Link
                       href={cfbPlayerHref(player.playerId, season)}
-                      transitionTypes={["nav-forward"]}
                       className="flex min-h-10 min-w-0 items-center gap-2 font-medium hover:underline"
                     >
                       <EntityImage

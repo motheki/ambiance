@@ -20,12 +20,7 @@ export function SiteHeader() {
         Skip to content
       </a>
       <div className="site-header-inner">
-        <Link
-          href="/"
-          transitionTypes={["nav-back"]}
-          className="brand-link"
-          aria-label="Counter Culture home"
-        >
+        <Link href="/" className="brand-link" aria-label="Counter Culture home">
           <span className="relative block size-8 shrink-0 overflow-hidden rounded-full">
             <Image
               src="/brand/counter-culture-mark.svg"

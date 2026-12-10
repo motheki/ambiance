@@ -165,7 +165,6 @@ export function ConferenceGrid({
             {hidden > 0 && moreHref && (
               <Link
                 href={`${moreHref}#${id}`}
-                transitionTypes={["nav-lateral"]}
                 className="inline-flex min-h-9 items-center text-xs font-medium text-muted-foreground hover:text-foreground hover:underline"
               >
                 {hidden} more

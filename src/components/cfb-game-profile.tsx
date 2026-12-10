@@ -131,7 +131,6 @@ function TeamBox({ name, side, season }: { name: string; side: CfbBoxSide; seaso
                           {row.player.linked ? (
                             <Link
                               href={cfbPlayerHref(row.player.playerId, season)}
-                              transitionTypes={["nav-forward"]}
                               className="inline-flex min-h-8 min-w-0 items-center hover:underline"
                             >
                               <span className="truncate font-medium">{row.player.name}</span>
@@ -376,7 +375,6 @@ export function CfbGameProfile({
               <Link
                 key={side.teamId}
                 href={cfbTeamHref(side.teamId, season)}
-                transitionTypes={["nav-forward"]}
                 className={cn(classes, "hover:underline")}
               >
                 {body}

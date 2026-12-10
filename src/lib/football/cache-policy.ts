@@ -27,6 +27,10 @@ export function footballCachePolicy(season?: number, now = new Date()) {
 export function footballCacheTags(season?: number) {
   return [FOOTBALL_TAG, season === undefined ? LATEST_TAG : seasonTag(season)];
 }
+/** Lifetime and tags of a stored read of one season, or of the latest. */
+export function footballCacheEntry(season?: number) {
+  return { life: footballCachePolicy(season), tags: footballCacheTags(season) };
+}
 export function footballCacheControl(season?: number) {
   const policy = footballCachePolicy(season);
   return `public, max-age=${policy.stale}, s-maxage=${policy.revalidate}, stale-while-revalidate=${policy.expire - policy.revalidate}`;

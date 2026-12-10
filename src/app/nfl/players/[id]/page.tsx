@@ -1,4 +1,4 @@
-import { DataReveal } from "@/components/page-transition";
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { getPlayerProfile, getFootballToday, getPositionPeers } from "@/lib/nfl-server";
 import { getNflTeams } from "@/lib/nfl-teams-server";
@@ -53,9 +53,9 @@ async function PlayerContent({ params, searchParams }: Props) {
 export default function PlayerPage(props: Props) {
   return (
     <div data-testid="player-shell">
-      <DataReveal fallback={<NflLoading title="Player profile" />}>
+      <Suspense fallback={<NflLoading title="Player profile" />}>
         <PlayerContent {...props} />
-      </DataReveal>
+      </Suspense>
     </div>
   );
 }

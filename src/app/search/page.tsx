@@ -1,8 +1,8 @@
+import { Suspense } from "react";
 import { IntentLink as Link } from "@/components/intent-link";
 import { PageHeader } from "@/components/layout/page-header";
 import { Section } from "@/components/layout/section";
 import { PageSkeleton } from "@/components/layout/page-skeleton";
-import { DataReveal } from "@/components/page-transition";
 import { SuggestionRow } from "@/components/search/suggestion-row";
 import { searchPageHref, type Suggestion } from "@/components/search/suggest";
 import { getSuggestions } from "@/lib/search-server";
@@ -68,7 +68,6 @@ async function Results({ searchParams }: Props) {
                     <li key={`${s.kind}:${s.id}`}>
                       <Link
                         href={s.href}
-                        transitionTypes={["nav-forward"]}
                         className="flex min-h-12 items-center gap-3 px-3 py-2 hover:bg-accent"
                       >
                         <SuggestionRow suggestion={s} showLeague={false} />
@@ -89,8 +88,8 @@ async function Results({ searchParams }: Props) {
 
 export default function SearchPage(props: Props) {
   return (
-    <DataReveal fallback={<PageSkeleton />}>
+    <Suspense fallback={<PageSkeleton />}>
       <Results {...props} />
-    </DataReveal>
+    </Suspense>
   );
 }

@@ -16,7 +16,6 @@ export function Breadcrumbs({ items, className }: { items: Crumb[]; className?: 
               {item.href && !last ? (
                 <Link
                   href={item.href}
-                  transitionTypes={["nav-back"]}
                   className="-mx-1 inline-flex min-h-8 items-center rounded-md px-1 hover:text-foreground hover:underline"
                 >
                   {item.label}

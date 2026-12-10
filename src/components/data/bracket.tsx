@@ -121,7 +121,6 @@ function GameCard({ game, round }: { game: BracketGame; round: BracketRound | un
   return (
     <Link
       href={game.href}
-      transitionTypes={["nav-forward"]}
       aria-label={gameLabel(game, round)}
       className={cn(CARD, "dotted-edge bg-card transition-colors hover:bg-accent/50")}
     >

@@ -40,10 +40,7 @@ export function CfbWeekPicker({
   const index = weeks.findIndex((week) => week.value === selected);
   const go = (week: string) =>
     startTransition(() =>
-      router.push(cfbSectionHref("games", season, { ...keep, [param]: week }), {
-        transitionTypes: ["nav-lateral"],
-        scroll: false,
-      }),
+      router.push(cfbSectionHref("games", season, { ...keep, [param]: week }), { scroll: false }),
     );
   return (
     <div aria-busy={pending} className="flex items-center gap-1">
@@ -106,7 +103,7 @@ export function CfbDivisionSwitch({
                 ...keep,
                 division: value === "fcs" ? "fcs" : undefined,
               }),
-              { transitionTypes: ["nav-lateral"], scroll: false },
+              { scroll: false },
             ),
           )
         }

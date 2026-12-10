@@ -6,7 +6,8 @@ const query = mock<Call>(async () => ({ final: false, stored }));
 const mutation = mock<Call>(async () => null);
 const action = mock<Call>(async () => null);
 mock.module("server-only", () => ({}));
-mock.module("next/cache", () => ({ cacheLife() {}, cacheTag() {} }));
+// The data cache is left out: every call reads.
+mock.module("next/cache", () => ({ unstable_cache: (read: Call) => read }));
 mock.module("convex/browser", () => ({
   ConvexHttpClient: class {
     query = query;

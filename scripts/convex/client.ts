@@ -78,9 +78,14 @@ export async function adminClient(
       });
     if (!response.ok || response.redirected)
       throw new Error(`Convex authorization failed (${response.status})`);
-    const config = await response.json().catch(() => {
+    const config = (await response.json().catch(() => {
       throw new Error("Invalid deployment authorization");
-    });
+    })) as {
+      deploymentName?: unknown;
+      url?: unknown;
+      adminKey?: unknown;
+      deploymentType?: unknown;
+    } | null;
     if (!config || config.deploymentName !== deployment || config.url !== url)
       throw new Error("Deployment mismatch");
     if (

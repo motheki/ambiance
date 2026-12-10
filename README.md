@@ -10,7 +10,7 @@ Use Node.js 22.13 or newer and Bun. `cf` and `vp` (Vite+) are installed with the
 bun install --frozen-lockfile
 bun run dev          # cf dev: the site in the Workers runtime
 bun run build        # cf build: the Worker and its static files
-bun run start        # serve that build locally
+bunx vp preview      # serve that build locally
 bun run format       # vp fmt, at 100 columns
 bun run check        # formatting, lint, types and the offline test suites
 bun run deploy       # cf deploy by hand

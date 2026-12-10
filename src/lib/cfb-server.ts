@@ -1,13 +1,13 @@
 /** Next.js server adapter for college football. All reads live in Convex. */
 import "server-only";
 import { cache } from "react";
-import { cacheLife, cacheTag } from "next/cache";
 import { ConvexHttpClient } from "convex/browser";
 import type { FunctionArgs, FunctionReference, FunctionReturnType } from "convex/server";
 import { api } from "../../convex/_generated/api";
 import { NflError } from "./nflread";
 import { CURRENT_CACHE, HISTORICAL_CACHE } from "./football/cache-policy";
 import { missingAs, requireFootballResult } from "./football/cache-result";
+import { cached, cachedBySettled } from "./football/data-cache";
 import { currentCfbSeason, isCfbSeason } from "./cfb/season";
 import { CFB_GROUPS } from "./cfb/metrics";
 import { getFootballToday } from "./nfl-server";
@@ -19,16 +19,16 @@ const seasonTag = (season: number) => `cfb:season:${season}`;
 const policy = (season?: number) =>
   season !== undefined && season < currentCfbSeason() ? HISTORICAL_CACHE : CURRENT_CACHE;
 
-let cached: { url: string; client: ConvexHttpClient } | undefined;
+let convex: { url: string; client: ConvexHttpClient } | undefined;
 async function read<Q extends FunctionReference<"query", "public">>(
   reference: Q,
   args: FunctionArgs<Q>,
 ): Promise<FunctionReturnType<Q>> {
   const url = process.env.NEXT_PUBLIC_CONVEX_URL;
   if (!url) throw new NflError("NOT_CONFIGURED");
-  if (!cached || cached.url !== url) cached = { url, client: new ConvexHttpClient(url) };
+  if (!convex || convex.url !== url) convex = { url, client: new ConvexHttpClient(url) };
   try {
-    return await cached.client.query(reference, args);
+    return await convex.client.query(reference, args);
   } catch {
     // Never forward Convex stack traces.
     console.error("[convex] College football query failed");
@@ -36,7 +36,7 @@ async function read<Q extends FunctionReference<"query", "public">>(
   }
 }
 const seasonArg = (season?: number) => (season === undefined ? {} : { season });
-// The clock is read through the cached UTC date so prerendering stays stable.
+// The clock is read through the cached UTC date, which every request shares.
 async function validSeason(season?: number) {
   if (season !== undefined && !isCfbSeason(season, new Date(await getFootballToday())))
     throw new NflError("INVALID_SEASON", 400);
@@ -46,82 +46,67 @@ function validId(id: string) {
   if (!/^\d{1,12}$/.test(id)) throw new NflError("INVALID_ID", 400);
   return id;
 }
-function tag(requested: number | undefined, resolved: number) {
-  cacheTag(
-    CFB_TAG,
-    requested === undefined ? LATEST_TAG : seasonTag(requested),
-    seasonTag(resolved),
-  );
-}
+/** A read of one season, or of the latest when none is named. */
+const bySeason = (season?: number) => ({
+  life: policy(season),
+  tags: [CFB_TAG, season === undefined ? LATEST_TAG : seasonTag(season)],
+});
+const latest = () => ({ life: CURRENT_CACHE, tags: [CFB_TAG, LATEST_TAG] });
 
-// Validate BEFORE cache scopes; throw for missing results inside them so a
+// Validate BEFORE cached reads; throw for missing results inside them so a
 // missing season is never stored as a successful null entry.
-async function seasons() {
-  "use cache";
-  cacheLife(CURRENT_CACHE);
-  cacheTag(CFB_TAG, LATEST_TAG);
+const seasons = cached("cfb:seasons", latest, async () => {
   const result = await read(api.cfb.seasons, {});
   return requireFootballResult(result.length ? result : null);
-}
+});
 export async function getCfbSeasons() {
   return missingAs(seasons(), []);
 }
 
-async function overview(season?: number) {
-  "use cache";
-  const result = requireFootballResult(await read(api.cfb.overview, seasonArg(season)));
-  cacheLife(policy(result.season));
-  tag(season, result.season);
-  return result;
-}
+const overview = cached("cfb:overview", bySeason, async (season?: number) =>
+  requireFootballResult(await read(api.cfb.overview, seasonArg(season))),
+);
 const requestOverview = cache(overview);
 export async function getCfbOverview(season?: number) {
   return missingAs(requestOverview(await validSeason(season)), null);
 }
 
-async function leaders(season?: number) {
-  "use cache";
-  const result = requireFootballResult(await read(api.cfb.leaders, seasonArg(season)));
-  cacheLife(policy(result.season));
-  tag(season, result.season);
-  return result;
-}
+const leaders = cached("cfb:leaders", bySeason, async (season?: number) =>
+  requireFootballResult(await read(api.cfb.leaders, seasonArg(season))),
+);
 const requestLeaders = cache(leaders);
 export async function getCfbLeaders(season?: number) {
   return missingAs(requestLeaders(await validSeason(season)), null);
 }
 
-async function team(id: string, season?: number) {
-  "use cache";
-  const result = requireFootballResult(await read(api.cfb.team, { id, ...seasonArg(season) }));
-  cacheLife(policy(result.season));
-  tag(season, result.season);
-  return result;
-}
+const team = cached(
+  "cfb:team",
+  (_id: string, season?: number) => bySeason(season),
+  async (id: string, season?: number) =>
+    requireFootballResult(await read(api.cfb.team, { id, ...seasonArg(season) })),
+);
 const requestTeam = cache(team);
 export async function getCfbTeam(id: string, season?: number) {
   return missingAs(requestTeam(validId(id), await validSeason(season)), null);
 }
 
-async function player(id: string, season?: number) {
-  "use cache";
-  const result = requireFootballResult(await read(api.cfb.player, { id, ...seasonArg(season) }));
-  cacheLife(policy(result.season));
-  tag(season, result.season);
-  return result;
-}
+const player = cached(
+  "cfb:player",
+  (_id: string, season?: number) => bySeason(season),
+  async (id: string, season?: number) =>
+    requireFootballResult(await read(api.cfb.player, { id, ...seasonArg(season) })),
+);
 const requestPlayer = cache(player);
 export async function getCfbPlayer(id: string, season?: number) {
   return missingAs(requestPlayer(validId(id), await validSeason(season)), null);
 }
 
-async function search(query: string, season?: number) {
-  "use cache";
-  const result = requireFootballResult(await read(api.cfb.search, { query, ...seasonArg(season) }));
-  cacheLife(policy(result.season));
-  tag(season, result.season);
-  return result;
-}
+const search = cached(
+  "cfb:search",
+  (_query: string, season?: number) => bySeason(season),
+  async (query: string, season?: number) =>
+    requireFootballResult(await read(api.cfb.search, { query, ...seasonArg(season) })),
+);
 /** Case and surrounding whitespace do not change the result or the cache key. */
 export function normalizeCfbQuery(value: string) {
   return value.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase().slice(0, 64);
@@ -130,13 +115,9 @@ export async function searchCfb(query: string, season?: number) {
   return missingAs(search(normalizeCfbQuery(query), await validSeason(season)), null);
 }
 
-async function weeks(season?: number) {
-  "use cache";
-  const result = requireFootballResult(await read(api.cfb.weeks, seasonArg(season)));
-  cacheLife(policy(result.season));
-  tag(season, result.season);
-  return result;
-}
+const weeks = cached("cfb:weeks", bySeason, async (season?: number) =>
+  requireFootballResult(await read(api.cfb.weeks, seasonArg(season))),
+);
 const requestWeeks = cache(weeks);
 /** Scoreboard weeks of a season and the current one (latest with a result). */
 export async function getCfbWeeks(season?: number) {
@@ -149,13 +130,11 @@ export type CfbScoreboardInput = {
   week?: number;
   subdivision?: "fbs" | "fcs";
 };
-async function scoreboard(input: CfbScoreboardInput) {
-  "use cache";
-  const result = requireFootballResult(await read(api.cfb.scoreboard, input));
-  cacheLife(policy(result.season));
-  tag(input.season, result.season);
-  return result;
-}
+const scoreboard = cached(
+  "cfb:scoreboard",
+  (input: CfbScoreboardInput) => bySeason(input.season),
+  async (input: CfbScoreboardInput) => requireFootballResult(await read(api.cfb.scoreboard, input)),
+);
 const requestScoreboard = cache(scoreboard);
 /** One week's games; without `week`, the current week (of `seasonType`). */
 export async function getCfbScoreboard(input: CfbScoreboardInput = {}) {
@@ -179,25 +158,26 @@ export async function getCfbScoreboard(input: CfbScoreboardInput = {}) {
   );
 }
 
-async function game(id: string) {
-  "use cache";
-  const result = requireFootballResult(await read(api.cfb.game, { id }));
-  cacheLife(policy(result.season));
-  cacheTag(CFB_TAG, seasonTag(result.season));
-  return result;
-}
+// Only the game itself tells its season, so its lifetime follows the result.
+const game = cachedBySettled(
+  "cfb:game",
+  () => [CFB_TAG],
+  { settled: HISTORICAL_CACHE, open: CURRENT_CACHE },
+  (result) => policy(result.season) === HISTORICAL_CACHE,
+  async (id: string) => requireFootballResult(await read(api.cfb.game, { id })),
+);
 const requestGame = cache(game);
 /** A game with its box score; null when no published season has it. */
 export async function getCfbGame(id: string) {
   return missingAs(requestGame(validId(id)), null);
 }
 
-async function playerGames(id: string, season: number) {
-  "use cache";
-  cacheLife(policy(season));
-  cacheTag(CFB_TAG, seasonTag(season));
-  return requireFootballResult(await read(api.cfb.playerGames, { id, season }));
-}
+const playerGames = cached(
+  "cfb:player-games",
+  (_id: string, season: number) => bySeason(season),
+  async (id: string, season: number) =>
+    requireFootballResult(await read(api.cfb.playerGames, { id, season })),
+);
 const requestPlayerGames = cache(playerGames);
 /** A player's line in each completed game of their team's season; null when
  * the season does not hold the player. */
@@ -205,13 +185,9 @@ export async function getCfbPlayerGames(id: string, season: number) {
   return missingAs(requestPlayerGames(validId(id), (await validSeason(season))!), null);
 }
 
-async function teams(season?: number) {
-  "use cache";
-  const result = requireFootballResult(await read(api.cfb.teams, seasonArg(season)));
-  cacheLife(policy(result.season));
-  tag(season, result.season);
-  return result;
-}
+const teams = cached("cfb:teams", bySeason, async (season?: number) =>
+  requireFootballResult(await read(api.cfb.teams, seasonArg(season))),
+);
 const requestTeams = cache(teams);
 /** Division I teams by subdivision and conference, in standings order. */
 export async function getCfbTeams(season?: number) {
@@ -225,13 +201,11 @@ export type CfbPlayersInput = {
   cursor?: string;
   limit?: number;
 };
-async function players(input: CfbPlayersInput) {
-  "use cache";
-  const result = requireFootballResult(await read(api.cfb.players, input));
-  cacheLife(policy(result.season));
-  tag(input.season, result.season);
-  return result;
-}
+const players = cached(
+  "cfb:players",
+  (input: CfbPlayersInput) => bySeason(input.season),
+  async (input: CfbPlayersInput) => requireFootballResult(await read(api.cfb.players, input)),
+);
 const requestPlayers = cache(players);
 /** FBS players by production, highest first; page with `cursor`. */
 export async function getCfbPlayers(input: CfbPlayersInput = {}) {
@@ -259,27 +233,21 @@ export async function getCfbPlayers(input: CfbPlayersInput = {}) {
   );
 }
 
-async function snapshot() {
-  "use cache";
-  cacheLife(CURRENT_CACHE);
-  const result = requireFootballResult(await read(api.cfb.snapshot, {}));
-  tag(undefined, result.season);
-  return result;
-}
+const snapshot = cached("cfb:snapshot", latest, async () =>
+  requireFootballResult(await read(api.cfb.snapshot, {})),
+);
 /** Home-hub glance: latest week's FBS results, AP top five, top three leaders. */
 export async function getCfbSnapshot() {
   return missingAs(snapshot(), null);
 }
 
 const RECRUITING_CACHE = { stale: 300, revalidate: 3600, expire: 86400 };
-async function recruiting(year?: number) {
-  "use cache";
-  cacheLife(RECRUITING_CACHE);
-  cacheTag(CFB_TAG, "cfb:recruiting");
-  return requireFootballResult(
-    await read(api.cfb.recruitingClass, year === undefined ? {} : { year }),
-  );
-}
+const recruiting = cached(
+  "cfb:recruiting",
+  () => ({ life: RECRUITING_CACHE, tags: [CFB_TAG, "cfb:recruiting"] }),
+  async (year?: number) =>
+    requireFootballResult(await read(api.cfb.recruitingClass, year === undefined ? {} : { year })),
+);
 const requestRecruiting = cache(recruiting);
 /** One recruiting class (the latest stored without `year`); null when absent. */
 export async function getCfbRecruiting(year?: number) {

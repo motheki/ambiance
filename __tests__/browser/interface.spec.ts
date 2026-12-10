@@ -161,31 +161,19 @@ test("old NFL URLs redirect permanently and keep the query string", async ({ req
   }
 });
 
-test("a route change never draws two pages at once", async ({ page }) => {
+test("a route change swaps the page without a transition", async ({ page }) => {
   await page.goto("/nfl/teams");
   const link = page.locator('main a[href^="/nfl/teams/"]').first();
   await expect(link).toBeVisible({ timeout: 30000 });
   await page.evaluate(() => {
-    const w = window as unknown as { overlaps: number };
-    w.overlaps = 0;
+    const w = window as unknown as { transitions: number };
+    w.transitions = 0;
     const sample = () => {
-      // Opacity of the outgoing and incoming page snapshots in this frame.
-      let old = 0;
-      let incoming = 0;
+      // An animation on a view-transition pseudo-element means a snapshot is on screen.
       for (const animation of document.getAnimations()) {
         const effect = animation.effect as KeyframeEffect | null;
-        const pseudo = effect?.pseudoElement ?? "";
-        const progress = Number(effect?.getComputedTiming().progress ?? 0);
-        const name = (animation as CSSAnimation).animationName;
-        if (pseudo.includes("view-transition-old(") && name === "vt-fade-out")
-          old = Math.max(old, 1 - progress);
-        // Route changes delay the incoming page; data reveals cross-fade a text-free skeleton.
-        const delayed = Number(effect?.getTiming().delay ?? 0) > 0;
-        const page = !pseudo.includes("site-footer");
-        if (pseudo.includes("view-transition-new(") && name === "vt-fade-in" && delayed && page)
-          incoming = Math.max(incoming, progress);
+        if (effect?.pseudoElement?.includes("view-transition")) w.transitions++;
       }
-      if (old > 0.02 && incoming > 0.02) w.overlaps++;
       requestAnimationFrame(sample);
     };
     requestAnimationFrame(sample);
@@ -194,7 +182,9 @@ test("a route change never draws two pages at once", async ({ page }) => {
   await expect(page.getByTestId("team-content")).toBeVisible({
     timeout: 30000,
   });
-  expect(await page.evaluate(() => (window as unknown as { overlaps: number }).overlaps)).toBe(0);
+  expect(
+    await page.evaluate(() => (window as unknown as { transitions: number }).transitions),
+  ).toBe(0);
 });
 
 test("college has its own six sections, keeps the season and fits a phone", async ({ page }) => {

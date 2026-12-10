@@ -76,7 +76,6 @@ export function CfbGameLog({
                   cell: (row) => (
                     <Link
                       href={cfbGameHref(row.key)}
-                      transitionTypes={["nav-forward"]}
                       className="inline-flex min-h-8 items-center hover:underline"
                     >
                       <CfbWeekLabel
@@ -113,7 +112,6 @@ export function CfbGameLog({
                       {row.entry.game.result ? (
                         <Link
                           href={cfbGameHref(row.key)}
-                          transitionTypes={["nav-forward"]}
                           className="inline-flex min-h-8 items-center gap-1.5 tabular-nums hover:underline"
                         >
                           <OutcomeChip outcome={row.entry.game.result} />
