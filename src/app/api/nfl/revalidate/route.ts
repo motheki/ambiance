@@ -21,7 +21,8 @@ export async function POST(request: Request) {
     );
   try {
     // Scope is explicit in the URL; reject bodies rather than silently ignoring a scope.
-    if (request.body !== null) throw new NflError("INVALID_REVALIDATION", 400);
+    // Read it: a Worker hands a POST without a body an empty stream, not null.
+    if ((await request.text()) !== "") throw new NflError("INVALID_REVALIDATION", 400);
     const tags = revalidationTags(new URL(request.url).searchParams);
     for (const tag of tags) revalidateTag(tag, { expire: 0 });
     return Response.json({ revalidated: true, tags }, { headers: { "Cache-Control": "no-store" } });
