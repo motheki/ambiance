@@ -14,7 +14,8 @@ export default defineConfig({
       notFoundHandling: "none",
       runWorkerFirst: ["/*", "!/_next/static/*", "!/*/_next/static/*"],
     },
-    observability: { enabled: true },
+    // As set in the dashboard: a deploy stops rather than overwrite a difference.
+    observability: { enabled: true, issues: { enabled: true }, traces: { enabled: true } },
     env: {
       ASSETS: bindings.assets(),
       // Guards the operator routes under /api. Set on the Worker, never in a file.
