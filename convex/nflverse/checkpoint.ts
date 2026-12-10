@@ -218,6 +218,11 @@ export const activate = internalMutation({
       await ctx.scheduler.runAfter(0, internal.nflverse.derived.buildSeason, {
         season: run.season,
       });
+    // Profile rows hold scores and schedules too, so every publication
+    // rebuilds them; the build writes only the rows that changed.
+    await ctx.scheduler.runAfter(0, internal.nflverse.profiles.buildSeason, {
+      season: run.season,
+    });
     return null;
   },
 });

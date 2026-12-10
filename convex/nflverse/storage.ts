@@ -72,8 +72,14 @@ export const rebuildCatalog = internalMutation({
   args: {},
   returns: v.number(),
   handler: async (ctx) => {
-    const seasons = await publishedSeasons(ctx);
     const catalog = await ctx.db.query("footballCatalog").first();
+    // A season still on the snapshot the catalog lists keeps its mark that its
+    // profile rows are built; the control documents know nothing of it.
+    const listed = new Map(catalog?.seasons.map((row) => [row.season, row]));
+    const seasons = (await publishedSeasons(ctx)).map((row) => {
+      const known = listed.get(row.season);
+      return known?.active === row.active ? known : row;
+    });
     if (catalog) await ctx.db.patch("footballCatalog", catalog._id, { seasons });
     else await ctx.db.insert("footballCatalog", { seasons });
     return seasons.length;
