@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 const ATTRIBUTION = [
   "NFL data from nflverse",
   "NFL and college football data from ESPN",
+  "NFL career statistics before 1993 from NFL.com",
   "College football data from cfbfastR",
   "College recruiting data from On3",
 ] as const;

@@ -106,7 +106,9 @@ export function NflPlayerProfile({
   const career = metricLookup(profile.careerMetrics ?? []);
   const categories = categoriesFor(p.position, [season, career]);
   const key = keyStats(p.position);
-  const spider = peers ? spiderAxes(p.summaryMetrics ?? [], peers) : [];
+  // A season with no ranked peers (one filled from a career record alone) has
+  // values and nobody to rank them against: no percentile profile.
+  const spider = peers?.players ? spiderAxes(p.summaryMetrics ?? [], peers) : [];
   const showSpider = spider.some((axis) => axis.display !== "—");
   const advanced = advancedMetrics(profile.metrics, p.position);
   const entry = contextMetrics(profile.metrics);

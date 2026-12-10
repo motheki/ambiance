@@ -127,6 +127,8 @@ export interface PlayerProfile {
   /** Additive observed REG totals, not a claim of a complete career. */
   careerMetrics: FootballMetric[];
   careerCoverage: "partial";
+  /** Server-side only: a season awaits the player's published career record. */
+  careerRecord?: "unread";
   metrics: FootballMetric[];
   games: NflGame[];
   coverage: Coverage[];

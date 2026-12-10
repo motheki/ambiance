@@ -26,6 +26,8 @@ import { footballId, footballTeamId } from "../src/lib/football/ids";
 import { validateNflSeason } from "../src/lib/nflread";
 import { relevantMetrics } from "../src/lib/football/position-metrics";
 import { sumMetrics } from "./nflverse/model_metrics";
+import { CAREER_SOURCE, careerTarget, fillable, filledSeason } from "./careers/model";
+import { storedCareer } from "./careers/store";
 import { searchOrder } from "./nflverse/compact_projection";
 import { SPIDER_GROUPS, spiderPeers, type SpiderGroup } from "../src/lib/football/spider";
 import {
@@ -241,12 +243,25 @@ export const playerProfile = query({
     const chosen = rows.find((r) => r.season === args.season) ?? rows[0];
     if (!chosen) return null;
     const [appearances, reader] = await Promise.all([chosen.games(), chosen.reader()]);
+    // Seasons with a roster entry and no box scores take the player's line
+    // from their published career record, once it has been read (careers/).
+    const wanted = careerTarget(rows);
+    const record = wanted ? await storedCareer(ctx, id) : null;
+    const lines = new Map(record?.lines.map((line) => [line.season, line]));
+    const filled = new Map(
+      rows.flatMap((r) => {
+        const line = fillable(r.season, r.player.games) ? lines.get(r.season) : undefined;
+        return line ? [[r.season, filledSeason(c.unpackPlayer(r.player), line)] as const] : [];
+      }),
+    );
+    const seasonPlayer = (r: (typeof rows)[number]) =>
+      filled.get(r.season)?.player ?? c.unpackPlayer(r.player);
     return {
-      player: c.unpackPlayer(chosen.player),
+      player: seasonPlayer(chosen),
       ...seasonFallback(args.season, chosen.season),
       seasons: rows.map((r) => r.season),
-      seasonStats: rows.map((r) => c.unpackPlayer(r.player)),
-      metrics: c.expand(facts(chosen.metrics)),
+      seasonStats: rows.map(seasonPlayer),
+      metrics: filled.get(chosen.season)?.metrics ?? c.expand(facts(chosen.metrics)),
       gameStats: appearances.flatMap(({ game, stats }) =>
         stats.map((line) => ({
           gameId: game.id,
@@ -257,12 +272,29 @@ export const playerProfile = query({
       ),
       games: appearances.map(({ game }) => game),
       careerMetrics: relevantMetrics(
-        sumMetrics(rows.flatMap((r) => (r.career ? [c.expand(facts(r.career))] : []))),
+        sumMetrics(
+          rows.flatMap((r) => {
+            const season = filled.get(r.season);
+            return season ? [season.totals] : r.career ? [c.expand(facts(r.career))] : [];
+          }),
+        ),
         chosen.player.position,
       ),
       careerCoverage: "partial" as const,
+      ...(wanted && !record ? { careerRecord: "unread" as const } : {}),
       coverage: reader.ref.metadata.coverage,
-      sources: reader.ref.metadata.sources,
+      sources: [
+        ...reader.ref.metadata.sources,
+        ...(record && filled.size
+          ? [
+              {
+                ...CAREER_SOURCE,
+                retrievedAt: new Date(record.fetchedAt).toISOString(),
+                rows: record.lines.length,
+              },
+            ]
+          : []),
+      ],
     };
   },
 });

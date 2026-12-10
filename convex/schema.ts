@@ -6,6 +6,7 @@ import { inertReceipt, maintenance } from "./nflverse/bootstrap_proof";
 import { cfbTables } from "./cfb/schema";
 import { searchTables } from "./search/schema";
 import { insightTables } from "./insights/schema";
+import { careerTables } from "./careers/schema";
 import { profileKind } from "./nflverse/profile_rows";
 import {
   sourceCheckpoint,
@@ -19,6 +20,7 @@ export default defineSchema({
   ...cfbTables,
   ...searchTables,
   ...insightTables,
+  ...careerTables,
   // One document: every published season and its active snapshot, newest
   // first. Readers that need the latest season or the season list read this
   // instead of every season's control document (nflverse/storage keeps it).

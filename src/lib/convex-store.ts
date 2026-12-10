@@ -39,8 +39,20 @@ async function read<Q extends FunctionReference<"query", "public">>(
   }
 }
 const seasonArg = (season?: number) => (season === undefined ? {} : { season });
+/** Ask for a player's published career record to be read and stored. False
+ * when nothing was stored, for any reason: a profile never waits on it twice. */
+async function readPlayerCareer(id: string) {
+  if (!cached) return false;
+  try {
+    return await cached.client.action(api.careers.fetch.player, { id });
+  } catch {
+    console.error("[convex] Career record unavailable");
+    return false;
+  }
+}
 export function createConvexNflStore() {
   return {
+    readPlayerCareer,
     getAvailableSeasons: () => read(api.football.seasons, {}),
     getDataSources: () => read(api.football.sources, {}),
     getDataset: (season?: number) => read(api.football.dataset, seasonArg(season)),

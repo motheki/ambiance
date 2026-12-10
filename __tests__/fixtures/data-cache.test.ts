@@ -77,6 +77,25 @@ test("a settled result is kept for the long lifetime alone", async () => {
   expect(entry(["game"], ["2"])).toBeUndefined();
 });
 
+test("lifetimes may depend on the call's arguments", async () => {
+  const season = cachedBySettled(
+    "season",
+    () => [],
+    (year: number) => ({
+      settled: { revalidate: year < 2026 ? 86400 : 300 },
+      open: { revalidate: 60 },
+    }),
+    (result) => result.settled,
+    async (year: number) => ({ year, settled: year !== 1999 }),
+  );
+  await season(1966);
+  await season(2026);
+  await season(1999);
+  expect(entry(["season", "settled"], [1966])?.revalidate).toBe(86400);
+  expect(entry(["season", "settled"], [2026])?.revalidate).toBe(300);
+  expect(entry(["season"], [1999])?.revalidate).toBe(60);
+});
+
 test("a read that throws stores nothing", async () => {
   const read = mock(async (_id: string): Promise<{ final: boolean }> => {
     throw new Error("missing");

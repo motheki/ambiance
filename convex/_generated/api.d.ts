@@ -9,6 +9,9 @@
  */
 
 import type * as cadence from "../cadence.js";
+import type * as careers_fetch from "../careers/fetch.js";
+import type * as careers_model from "../careers/model.js";
+import type * as careers_store from "../careers/store.js";
 import type * as cfb from "../cfb.js";
 import type * as cfb_acquire from "../cfb/acquire.js";
 import type * as cfb_ingest from "../cfb/ingest.js";
@@ -64,6 +67,9 @@ import type { ApiFromModules, FilterApi, FunctionReference } from "convex/server
 
 declare const fullApi: ApiFromModules<{
   cadence: typeof cadence;
+  "careers/fetch": typeof careers_fetch;
+  "careers/model": typeof careers_model;
+  "careers/store": typeof careers_store;
   cfb: typeof cfb;
   "cfb/acquire": typeof cfb_acquire;
   "cfb/ingest": typeof cfb_ingest;

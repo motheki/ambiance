@@ -25,16 +25,19 @@ export function cached<A extends unknown[], R>(
  * As `cached`, for a read whose lifetime depends on what it returns: a result
  * that `settled` accepts is kept for `lives.settled`, any other for
  * `lives.open`. A lifetime is fixed before a read runs, so there is one entry
- * for each. The first also records that a result is not settled yet.
+ * for each. The first also records that a result is not settled yet. `lives`
+ * may depend on the call's arguments.
  */
+type Lives = { settled: CacheLife; open: CacheLife };
 export function cachedBySettled<A extends unknown[], R>(
   name: string,
   tags: (...args: NoInfer<A>) => string[],
-  lives: { settled: CacheLife; open: CacheLife },
+  callLives: Lives | ((...args: NoInfer<A>) => Lives),
   settled: (result: NoInfer<R>) => boolean,
   read: (...args: A) => Promise<R>,
 ) {
   return async (...args: A): Promise<R> => {
+    const lives = typeof callLives === "function" ? callLives(...args) : callLives;
     // Both entries miss on a first call. They share its one read.
     let reading: Promise<R> | undefined;
     const once = () => (reading ??= read(...args));
