@@ -113,6 +113,9 @@ export const playerProfile = v.object({
   gameStats: v.array(gameStats),
   careerMetrics: v.array(metric),
   careerCoverage: v.literal("partial"),
+  // Set while a season without statistics awaits the player's published career
+  // record (careers/fetch): the caller asks for it once and reads again.
+  careerRecord: v.optional(v.literal("unread")),
   metrics: v.array(metric),
   games: v.array(game),
   coverage: v.array(coverage),

@@ -237,6 +237,44 @@ describe("relevant, complete football exploration", () => {
     expect(html).not.toContain("Source notes");
   });
 
+  test("a season with nobody to rank against shows its statistics without a percentile profile", () => {
+    const router = {
+      bfcacheId: "test",
+      back() {},
+      forward() {},
+      refresh() {},
+      push() {},
+      replace() {},
+      prefetch() {},
+    };
+    const passer = {
+      ...player,
+      position: "QB",
+      summaryMetrics: [
+        { ...metric("passingYards", 2666, "passing"), label: "Passing yards" },
+        { ...metric("passingAttempts", 348, "passing"), label: "Passing attempts" },
+      ],
+    };
+    const render = (players: number, distributions: Record<string, number[]>) =>
+      renderToStaticMarkup(
+        h(
+          AppRouterContext!.Provider,
+          { value: router },
+          h(NflPlayerProfile, {
+            profile: { ...playerProfile, player: passer, metrics: passer.summaryMetrics },
+            teams: [home, away],
+            peers: { group: "QB", season: passer.season, players, distributions },
+          }),
+        ),
+      );
+    // A season filled from a career record alone has no ranked peers.
+    const alone = render(0, {});
+    expect(alone).toContain("2,666");
+    expect(alone).not.toContain("Percentile");
+    const ranked = render(3, { passingYards: [1000, 2000, 3000] });
+    expect(ranked).toContain("Percentile vs 3 quarterbacks");
+  });
+
   test("game details include non-scoring plays and every player's box score without a browser fetch", () => {
     const html = renderToStaticMarkup(
       h(NflGameProfile, {

@@ -70,9 +70,10 @@ export function publicSources<T>(value: T): T {
   for (const [key, field] of Object.entries(record)) {
     if (key === "sources" && Array.isArray(field)) {
       const names = new Set(
-        field.map((source) =>
-          /espn/i.test(String((source as { name?: unknown })?.name)) ? "ESPN" : "nflverse",
-        ),
+        field.map((source) => {
+          const name = String((source as { name?: unknown })?.name);
+          return /espn/i.test(name) ? "ESPN" : /^nfl\.com$/i.test(name) ? "NFL.com" : "nflverse";
+        }),
       );
       out[key] = [...names].map((name) => ({ name }));
     } else if (field && typeof field === "object" && !Array.isArray(field)) {

@@ -10,6 +10,7 @@ const store = {
     hasMore: false,
   })),
   getPlayerProfile: mock<(id: string, season?: number) => Promise<unknown>>(async () => null),
+  readPlayerCareer: mock<(id: string) => Promise<boolean>>(async () => false),
   getTeamProfile: mock<(id: string, season?: number) => Promise<unknown>>(async () => null),
   getGameProfile: mock<(id: string) => Promise<unknown>>(async () => null),
   getGamePlays: mock<(input: unknown) => Promise<unknown>>(async () => ({
@@ -189,6 +190,47 @@ for (const [name, handler, read] of [
     await safeFailure(await handler(request(`/api/nfl/${name}/123`), params("123")), 503);
   });
 }
+test("a career awaiting its published record is asked for once, then read again", async () => {
+  const roster = {
+    player: { id: "roster-aaaaaaaaaaaaaaaaaaaa", season: 1966, games: null },
+    sources: [{ name: "nflverse", url: "https://example.org/1966.parquet" }],
+  };
+  const filled = {
+    player: { ...roster.player, games: 14 },
+    sources: [...roster.sources, { name: "NFL.com", url: "https://example.org/players/" }],
+  };
+  const path = "/api/nfl/players/roster-aaaaaaaaaaaaaaaaaaaa?season=1966";
+  const id = params("roster-aaaaaaaaaaaaaaaaaaaa");
+  const kept = (keys: string[]) =>
+    stored.mock.calls.filter(([stored]) => JSON.stringify(stored) === JSON.stringify(keys));
+  const day = { revalidate: footballCachePolicy(1966).revalidate };
+  const minutes = { revalidate: footballCachePolicy().revalidate };
+
+  store.getPlayerProfile
+    .mockResolvedValueOnce({ ...roster, careerRecord: "unread" })
+    .mockResolvedValueOnce(filled);
+  store.readPlayerCareer.mockResolvedValueOnce(true);
+  const read = await player(request(path), id);
+  // The publisher is credited by name alone, and the marker never leaves the server.
+  expect(await read.json()).toEqual({
+    player: filled.player,
+    sources: [{ name: "nflverse" }, { name: "NFL.com" }],
+  });
+  expect(store.readPlayerCareer).toHaveBeenCalledWith("roster-aaaaaaaaaaaaaaaaaaaa");
+  expect(store.getPlayerProfile).toHaveBeenCalledTimes(2);
+  expect(kept(["nfl:player", "settled"])[0]?.[1]).toMatchObject(day);
+  expect(kept(["nfl:player"])).toEqual([]);
+
+  // Nothing could be read: the roster entry is shown and kept only briefly.
+  stored.mockClear();
+  store.getPlayerProfile.mockClear();
+  store.getPlayerProfile.mockResolvedValueOnce({ ...roster, careerRecord: "unread" });
+  const waiting = await player(request(path), id);
+  expect(waiting.status).toBe(200);
+  expect(await waiting.json()).toEqual({ player: roster.player, sources: [{ name: "nflverse" }] });
+  expect(store.getPlayerProfile).toHaveBeenCalledTimes(1);
+  expect(kept(["nfl:player"])[0]?.[1]).toMatchObject(minutes);
+});
 test("profiles reject unknown and repeated query arguments before storage", async () => {
   for (const handler of [player, team]) {
     await safeFailure(

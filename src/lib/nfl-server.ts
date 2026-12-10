@@ -9,12 +9,13 @@ import { isGamePlaysPage } from "./nfl-contracts";
 import {
   CATALOG_TAG,
   CROSS_SEASON_TAG,
+  CURRENT_CACHE,
   FOOTBALL_TAG,
   footballCacheEntry,
   footballCachePolicy,
 } from "./football/cache-policy";
 import { missingAs, requireFootballResult } from "./football/cache-result";
-import { cached } from "./football/data-cache";
+import { cached, cachedBySettled } from "./football/data-cache";
 import type { GamePlaysInput, PlayerSearchInput, PlayerSearchResult } from "./nfl-types";
 import { spiderGroup, type SpiderGroup, type SpiderPeers } from "./football/spider";
 export type {
@@ -75,15 +76,30 @@ const seasons = cached(
 export async function getAvailableSeasons() {
   return missingAs(seasons(), []);
 }
-const player = cached(
+/** Seasons that hold a roster entry and no box scores are filled from the
+ * player's published career record, which the backend reads once per player:
+ * on the first visit this asks for it and reads the profile again. A profile
+ * still waiting afterwards (the read failed or was held back) is kept only
+ * briefly, so a later visit tries again. */
+const player = cachedBySettled(
   "nfl:player",
-  (_id: string, season?: number) => acrossSeasons(season),
-  async (id: string, season?: number) =>
-    requireFootballResult(await store.getPlayerProfile(id, season)),
+  (_id: string, season?: number) => acrossSeasons(season).tags,
+  (_id: string, season?: number) => ({ settled: acrossSeasons(season).life, open: CURRENT_CACHE }),
+  (profile) => profile.careerRecord !== "unread",
+  async (id: string, season?: number) => {
+    const profile = requireFootballResult(await store.getPlayerProfile(id, season));
+    if (profile.careerRecord !== "unread" || !(await store.readPlayerCareer(profile.player.id)))
+      return profile;
+    return requireFootballResult(await store.getPlayerProfile(id, season));
+  },
 );
 const requestPlayer = cache(player);
 export async function getPlayerProfile(id: string, season?: number) {
-  return missingAs(requestPlayer(footballId(id), await seasonArg(season)), null);
+  const profile = await missingAs(requestPlayer(footballId(id), await seasonArg(season)), null);
+  if (!profile) return null;
+  // How the record is filled is the server's business, not part of a profile.
+  const { careerRecord: _careerRecord, ...shown } = profile;
+  return shown;
 }
 const positionPeers = cached(
   "nfl:position-peers",
