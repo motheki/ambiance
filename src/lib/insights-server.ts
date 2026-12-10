@@ -48,8 +48,13 @@ async function insights(league: InsightLeague, id: string): Promise<GameInsights
       // A finished game's record is settled; anything else is re-read in minutes.
       cacheLife(doc.final && doc.data ? HISTORICAL_CACHE : CURRENT_CACHE);
     } else {
-      // Show what is stored now; a background read replaces it.
-      await client.mutation(api.insights.read.refresh, { league, id }).catch(() => undefined);
+      // Show what is stored now; a background read replaces it. The client is
+      // shared by every request and sends its mutations one at a time, each
+      // from whichever request began the line. A Worker ends a request that is
+      // left waiting on another's work, so this one is sent on its own.
+      await client
+        .mutation(api.insights.read.refresh, { league, id }, { skipQueue: true })
+        .catch(() => undefined);
       cacheLife(CURRENT_CACHE);
     }
     return { final: known.final, data: doc.data };
