@@ -13,6 +13,7 @@ import {
   player as playerDoc,
   playerStats,
   record,
+  scheduleGame,
   subdivision,
   team as teamDoc,
   week,
@@ -535,6 +536,81 @@ export const game = query({
       };
     }
     return null;
+  },
+});
+
+/** Far above a team's games in one season, bowls and playoffs included. */
+const MAX_TEAM_GAMES = 32;
+/** A player's line in every completed game of their team's season, from the
+ * game box scores: the whole game log in one read. `stats` is null when the box
+ * score has no line for the player; `boxScore` is false when the game has no
+ * published box score, or one that lists neither side as the player's team.
+ * That is "unknown", never "did not play". */
+export const playerGames = query({
+  args: { id: v.string(), season: v.number() },
+  returns: v.union(
+    v.object({
+      season: v.number(),
+      teamId: v.string(),
+      entries: v.array(
+        v.object({
+          game: scheduleGame,
+          stats: v.union(playerStats, v.null()),
+          boxScore: v.boolean(),
+        }),
+      ),
+    }),
+    v.null(),
+  ),
+  handler: async (ctx, args) => {
+    if (!isId(args.id)) return null;
+    const current = await ctx.db
+      .query("cfbSeasons")
+      .withIndex("by_season", (q) => q.eq("season", args.season))
+      .unique();
+    const generation = current?.active;
+    if (!generation) return null;
+    const player = await ctx.db
+      .query("cfbPlayers")
+      .withIndex("by_generation_and_player", (q) =>
+        q.eq("generation", generation).eq("playerId", args.id),
+      )
+      .unique();
+    if (!player) return null;
+    const { teamId } = player;
+    const club = await ctx.db
+      .query("cfbTeams")
+      .withIndex("by_generation_and_team", (q) =>
+        q.eq("generation", generation).eq("teamId", teamId),
+      )
+      .unique();
+    if (!club) return null;
+    const games = club.schedule.filter((game) => game.completed).slice(0, MAX_TEAM_GAMES);
+    const boxes = await Promise.all(
+      games.map((game) =>
+        ctx.db
+          .query("cfbGameBoxes")
+          .withIndex("by_generation_and_game", (q) =>
+            q.eq("generation", generation).eq("gameId", game.gameId),
+          )
+          .unique(),
+      ),
+    );
+    return {
+      season: args.season,
+      teamId,
+      entries: games.map((game, index) => {
+        const stored = boxes[index];
+        const box = stored && unpackJson<CfbBoxSides>(stored.packed);
+        const side =
+          box?.home.teamId === teamId ? box.home : box?.away.teamId === teamId ? box.away : null;
+        return {
+          game,
+          stats: side?.players.find((line) => line.playerId === args.id)?.stats ?? null,
+          boxScore: side !== null,
+        };
+      }),
+    };
   },
 });
 
