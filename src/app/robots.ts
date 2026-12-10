@@ -1,31 +1,10 @@
 import type { MetadataRoute } from "next";
 
-/** Crawlers that index the site for search-marketing tools, not for readers.
- * Each walks every player and game page, and every one of those pages is a
- * database read nobody looks at. Search engines are not listed here. */
-const MARKETING_CRAWLERS = [
-  "SemrushBot",
-  "SemrushBot-SA",
-  "SemrushBot-BA",
-  "SiteAuditBot",
-  "AhrefsBot",
-  "AhrefsSiteAudit",
-  "MJ12bot",
-  "DotBot",
-  "BLEXBot",
-  "DataForSeoBot",
-  "serpstatbot",
-  "SeekportBot",
-  "Barkrowler",
-  "MegaIndex",
-  "ZoominfoBot",
-];
-
+/** No crawling. Nearly every request to the site came from crawlers walking
+ * player and game pages one unique URL at a time; no cache answers those, so
+ * each was a page render and a database read nobody looked at. This also
+ * takes the site out of search results: allow a crawler by name here to bring
+ * it back. Clients that ignore this file are stopped at the firewall. */
 export default function robots(): MetadataRoute.Robots {
-  return {
-    rules: [
-      { userAgent: "*", allow: "/" },
-      { userAgent: MARKETING_CRAWLERS, disallow: "/" },
-    ],
-  };
+  return { rules: [{ userAgent: "*", disallow: "/" }] };
 }
