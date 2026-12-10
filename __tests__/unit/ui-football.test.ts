@@ -175,6 +175,20 @@ test("the NFL overview draws the playoff bracket above everything but its header
   // Shown only when there is one: the overview carries no "not yet" note.
   expect(page).toContain("{bracket && (");
 });
+test("a saved link to the site is named Counter Culture and nothing more", async () => {
+  const layout = file("src/app/layout.tsx");
+  expect(layout).toContain('const NAME = "Counter Culture";');
+  // The title a bookmark takes, and the names a home screen or dock asks for.
+  expect(layout).toContain("title: { default: NAME, template: `%s · ${NAME}` }");
+  expect(layout).toContain("applicationName: NAME");
+  expect(layout).toContain("appleWebApp: { capable: false, title: NAME }");
+  const { default: manifest } = await import("../../src/app/manifest");
+  expect(manifest()).toMatchObject({
+    name: "Counter Culture",
+    short_name: "Counter Culture",
+    display: "browser",
+  });
+});
 test("every data route retains a Suspense shell", () => {
   for (const path of [
     "page.tsx",

@@ -10,11 +10,14 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
   variable: "--font-geist-mono",
 });
+/** What a bookmark, a home screen or a dock calls the site: its name alone. */
+const NAME = "Counter Culture";
 export const metadata: Metadata = {
-  title: {
-    default: "Counter Culture · NFL and college football statistics",
-    template: "%s · Counter Culture",
-  },
+  title: { default: NAME, template: `%s · ${NAME}` },
+  applicationName: NAME,
+  // Saved to a home screen, the site keeps this name on every page and still
+  // opens in the browser.
+  appleWebApp: { capable: false, title: NAME },
   description:
     "NFL and college football players, teams, games and stat leaders, from published public records.",
 };
