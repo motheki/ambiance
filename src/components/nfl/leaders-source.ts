@@ -101,18 +101,18 @@ const ALL_KEYS = [
   ]),
 ];
 
+/** Every board the pages show, as stored. One cached read per season serves every reader. */
+export async function getNflLeaderCategories(season: number) {
+  const leaders = await getNflLeaders({ season, keys: ALL_KEYS, limit: 10 });
+  return leaders?.season === season ? leaders.categories : [];
+}
+
 /** A failed read gives empty boards for this request only; failures are never cached. */
 async function readBoards(
   definitions: BoardDefinition[],
   season: number,
 ): Promise<NflLeaderBoard[]> {
-  let categories: NonNullable<Awaited<ReturnType<typeof getNflLeaders>>>["categories"] = [];
-  try {
-    const leaders = await getNflLeaders({ season, keys: ALL_KEYS, limit: 10 });
-    categories = leaders?.season === season ? leaders.categories : [];
-  } catch {
-    categories = [];
-  }
+  const categories = await getNflLeaderCategories(season).catch(() => []);
   const byKey = new Map(categories.map((category) => [category.key, category]));
   return definitions.map((definition) => ({
     ...definition,

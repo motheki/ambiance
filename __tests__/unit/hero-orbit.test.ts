@@ -1,9 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import {
-  buildDecks,
-  leaderItems,
+  chapterItems,
+  chartItems,
+  deal,
+  dealer,
+  draw,
+  gameItems,
+  playerItems,
   shortName,
+  teamItems,
   type LeaderInput,
+  type OrbitItem,
 } from "../../src/components/hero/deck";
 import {
   BALL_HALF_LENGTH,
@@ -171,18 +178,41 @@ describe("cards", () => {
     logo: (teamId) => (teamId ? `https://a.espncdn.com/i/teamlogos/nfl/500/${teamId}.png` : null),
     headshots: new Map([["p1", "https://a.espncdn.com/i/headshots/nfl/players/full/1.png"]]),
   };
-  test("each statistic with rows gives a player card and a chart, alternating", () => {
-    const items = leaderItems(input);
-    expect(items.map((item) => item.kind)).toEqual(["player", "chart", "player", "chart"]);
+  test("each statistic gives its best player without a card yet, then a second, nobody twice", () => {
+    const boards: LeaderInput = {
+      ...input,
+      categories: [
+        {
+          key: "passingYards",
+          label: "Passing yards",
+          format: "int",
+          rows: [row("p1", "Synthetic One", 4000), row("p2", "Synthetic Two", 3000)],
+        },
+        {
+          key: "passingTds",
+          label: "Passing touchdowns",
+          format: "int",
+          rows: [
+            row("p1", "Synthetic One", 30),
+            row("p4", "Synthetic Four", 28),
+            row("p2", "Synthetic Two", 20),
+          ],
+        },
+        { key: "empty", label: "Empty", format: "int", rows: [] },
+      ],
+    };
+    const items = playerItems(boards);
     expect(items.map((item) => item.key)).toEqual([
-      "nfl:player:passingYards",
-      "nfl:chart:sacks",
-      "nfl:player:sacks",
-      "nfl:chart:passingYards",
+      "nfl:player:p1",
+      "nfl:player:p4",
+      "nfl:player:p2",
     ]);
+    // The leader of both boards has one card; the second board's goes to its runner-up.
+    expect(items[1]).toMatchObject({ stat: "Passing touchdowns", value: "28" });
+    expect(items[2]).toMatchObject({ stat: "Passing yards", value: "3,000" });
   });
   test("a player card shows a portrait when there is one, else the team's logo, else nothing", () => {
-    const [first, , third] = leaderItems(input);
+    const [first, , third] = playerItems(input);
     expect(first).toMatchObject({
       kind: "player",
       href: "/nfl/players/p1",
@@ -191,14 +221,16 @@ describe("cards", () => {
       stat: "Passing yards",
       value: "4,000",
     });
-    expect(third).toMatchObject({ imageKind: "logo", image: null, value: "11.5" });
-    const [plain] = leaderItems({ ...input, headshots: undefined });
+    expect(third).toMatchObject({ imageKind: "logo", stat: "Passing yards", value: "3,000" });
+    expect(playerItems(input)[1]).toMatchObject({ imageKind: "logo", image: null, value: "11.5" });
+    const [plain] = playerItems({ ...input, headshots: undefined });
     expect(plain).toMatchObject({ imageKind: "logo" });
     expect((plain as { image: string }).image).toContain("/teamlogos/nfl/500/t1.png");
   });
   test("a chart's bars are shares of its leader, named by surname", () => {
-    const chart = leaderItems(input).find((item) => item.key === "nfl:chart:passingYards");
-    expect(chart).toMatchObject({
+    const charts = chartItems(input);
+    expect(charts.map((item) => item.key)).toEqual(["nfl:chart:passingYards", "nfl:chart:sacks"]);
+    expect(charts[0]).toMatchObject({
       href: "/nfl/leaders",
       title: "Passing yards",
       bars: [
@@ -209,20 +241,144 @@ describe("cards", () => {
     expect(shortName("Mononym")).toBe("Mononym");
     expect(shortName("  Amon-Ra St. Brown ")).toBe("St. Brown");
   });
-  test("the opening interleaves the leagues, and a league without data borrows the mix", () => {
-    const nfl = leaderItems(input);
-    const college = leaderItems({ ...input, league: "college" }).slice(0, 2);
-    const decks = buildDecks(nfl, college);
-    expect(decks.all.map((item) => item.league)).toEqual([
-      "nfl",
-      "college",
-      "nfl",
-      "college",
-      "nfl",
-      "nfl",
-    ]);
-    expect(decks.nfl).toBe(nfl);
-    expect(buildDecks(nfl, []).college).toEqual(nfl);
-    expect(buildDecks([], []).all).toEqual([]);
+  test("a result card needs a score on both sides, and marks the winner", () => {
+    const team = (name: string, score: number | null, rank?: number) => ({
+      name,
+      image: null,
+      score,
+      rank,
+    });
+    const items = gameItems({
+      league: "college",
+      caption: "Week 14 · Final",
+      games: [
+        { id: "g1", href: "/college/games/g1", away: team("Away", 17, 3), home: team("Home", 34) },
+        { id: "g2", href: "/college/games/g2", away: team("Level", 20), home: team("Peg", 20) },
+        { id: "g3", href: "/college/games/g3", away: team("Unplayed", null), home: team("X", 0) },
+      ],
+    });
+    expect(items.map((item) => item.key)).toEqual(["college:game:g1", "college:game:g2"]);
+    expect(items[0]).toMatchObject({
+      kind: "game",
+      href: "/college/games/g1",
+      caption: "Week 14 · Final",
+      sides: [
+        { name: "Away", rank: 3, score: "17", won: false },
+        { name: "Home", rank: null, score: "34", won: true },
+      ],
+    });
+    expect(items[1]).toMatchObject({ sides: [{ won: false }, { won: false }] });
+  });
+  test("a ranked team's card gives its record and its place", () => {
+    const [team] = teamItems({
+      league: "college",
+      stat: "AP Top 25",
+      teams: [
+        {
+          id: "61",
+          href: "/college/teams/61",
+          name: "Synthetic U",
+          image: null,
+          record: "12-1",
+          rank: 1,
+        },
+      ],
+    });
+    expect(team).toEqual({
+      kind: "team",
+      key: "college:team:61",
+      league: "college",
+      href: "/college/teams/61",
+      name: "Synthetic U",
+      image: null,
+      imageKind: "logo",
+      detail: "12-1",
+      stat: "AP Top 25",
+      value: "No. 1",
+    });
+  });
+  test("the opening holds both leagues, and a league without data borrows the mix", () => {
+    const nfl = playerItems(input);
+    const college = chartItems({ ...input, league: "college" });
+    const leagues = { nfl, college };
+    expect(chapterItems(leagues, "all")).toEqual([...nfl, ...college]);
+    expect(chapterItems(leagues, "nfl")).toBe(nfl);
+    expect(chapterItems({ nfl, college: [] }, "college")).toEqual(nfl);
+    expect(chapterItems({ nfl: [], college: [] }, "all")).toEqual([]);
+  });
+});
+
+describe("dealing", () => {
+  const card = (kind: OrbitItem["kind"], index: number) =>
+    ({ kind, key: `${kind}:${index}` }) as OrbitItem;
+  const pile = (kind: OrbitItem["kind"], count: number) =>
+    Array.from({ length: count }, (_, index) => card(kind, index));
+  /** A repeatable stand-in for `Math.random`. */
+  const seeded = (seed: number) => () => {
+    seed = (seed * 1664525 + 1013904223) % 2 ** 32;
+    return seed / 2 ** 32;
+  };
+  const items = [...pile("player", 9), ...pile("chart", 7), ...pile("game", 5), ...pile("team", 2)];
+
+  test("the kinds take turns, so the ring opens on a mix with no card twice", () => {
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const { shown } = deal(dealer(items, seeded(seed)), 6);
+      const kinds = shown.map((item) => item!.kind);
+      expect(new Set(shown.map((item) => item!.key)).size).toBe(6);
+      for (const kind of ["player", "game", "chart"] as const) expect(kinds).toContain(kind);
+      kinds.forEach((kind, index) => expect(kind).not.toBe(kinds[(index + 1) % 6]));
+    }
+  });
+  test("a different shuffle opens on different cards", () => {
+    const opening = (seed: number) =>
+      deal(dealer(items, seeded(seed)), 6)
+        .shown.map((item) => item!.key)
+        .join();
+    expect(new Set([1, 2, 3, 4, 5, 6].map(opening)).size).toBeGreaterThan(3);
+  });
+  test("a card dealt later is never one already on the ring, and every card comes round", () => {
+    let { shown, dealer: current } = deal(dealer(items, seeded(7)), 6);
+    const seen = new Set(shown.map((item) => item!.key));
+    for (let turn = 0; turn < 120; turn += 1) {
+      const onRing = new Set(shown.map((item) => item!.key));
+      const next = draw(current, onRing);
+      expect(next.item).not.toBeNull();
+      expect(onRing.has(next.item!.key)).toBe(false);
+      shown = shown.map((item, seat) => (seat === turn % 6 ? next.item : item));
+      current = next.dealer;
+      seen.add(next.item!.key);
+    }
+    expect(seen.size).toBe(items.length);
+  });
+  test("a small pile comes round again, and the few ranked teams less often than the rest", () => {
+    let current = dealer(items, seeded(11));
+    const kinds: string[] = [];
+    for (let turn = 0; turn < 70; turn += 1) {
+      const next = draw(current, new Set());
+      kinds.push(next.item!.kind);
+      current = next.dealer;
+    }
+    // Seven turns a round: two for each of the large kinds, one for the teams.
+    for (const kind of ["player", "chart", "game"])
+      expect(kinds.filter((each) => each === kind)).toHaveLength(20);
+    expect(kinds.filter((each) => each === "team")).toHaveLength(10);
+  });
+  test("a kind with no cards has no turn", () => {
+    let current = dealer([...pile("player", 4), ...pile("chart", 4)], seeded(5));
+    const kinds: string[] = [];
+    for (let turn = 0; turn < 8; turn += 1) {
+      const next = draw(current, new Set());
+      kinds.push(next.item!.kind);
+      current = next.dealer;
+    }
+    kinds.forEach((kind, index) => index && expect(kind).not.toBe(kinds[index - 1]));
+  });
+  test("a deck no larger than the ring leaves seats empty and has nothing more to deal", () => {
+    const few = [...pile("player", 2), card("chart", 0)];
+    const { shown, dealer: after } = deal(dealer(few, seeded(3)), 6);
+    expect(shown.filter(Boolean)).toHaveLength(3);
+    expect(shown.slice(3)).toEqual([null, null, null]);
+    expect(draw(after, new Set(few.map((item) => item.key))).item).toBeNull();
+    expect(deal(dealer([], seeded(3)), 6).shown).toEqual(Array(6).fill(null));
   });
 });
