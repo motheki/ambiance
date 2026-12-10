@@ -11,6 +11,8 @@ import { nflHref } from "@/components/nfl-ui";
 import { getNflHeadlineBoards } from "@/components/nfl/leaders-source";
 import { BOARD_GRID, LeaderBoardCard, teamsByAbbreviation } from "@/components/nfl/leader-board";
 import { DivisionGrid } from "@/components/nfl/division-grid";
+import { NFL_ROUNDS, nflBracket } from "@/components/nfl/playoffs";
+import { PlayoffSection } from "@/components/data/playoff-section";
 
 export const metadata = { title: "NFL" };
 
@@ -47,6 +49,9 @@ async function Overview({ searchParams }: NflPageProps) {
   const upcoming = nextGames(directory.games, today);
   const shown = results.games.length ? results : upcoming;
   const teams = teamsByAbbreviation(directory.teams);
+  // Only the newest season can still be waiting for its playoff games.
+  const current = directory.season === Math.max(...directory.seasons);
+  const bracket = nflBracket(directory.games, directory.teams, current);
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
@@ -56,6 +61,14 @@ async function Overview({ searchParams }: NflPageProps) {
           <SeasonPicker pathname="/nfl" selected={directory.season} seasons={directory.seasons} />
         }
       />
+      {bracket && (
+        <PlayoffSection
+          bracket={bracket}
+          rounds={NFL_ROUNDS.map(({ key, label }) => ({ key, label }))}
+          label={`${directory.season} NFL playoff bracket`}
+          empty={null}
+        />
+      )}
       <Section
         id="results"
         title={results.games.length ? "Latest results" : "Up next"}

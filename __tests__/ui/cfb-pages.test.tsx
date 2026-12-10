@@ -17,6 +17,7 @@ import { PollTable } from "../../src/components/college/poll-table";
 import { CfbScoreTiles, featuredOrder } from "../../src/components/college/score-tiles";
 import { CfbPlayerFilters } from "../../src/components/college/player-filters";
 import { CfbDivisionSwitch, CfbWeekPicker } from "../../src/components/college/week-picker";
+import { cfbRounds } from "../../src/components/college/playoffs";
 import { PlayoffSection } from "../../src/components/data/playoff-section";
 import { buildBracket } from "../../src/lib/football/bracket";
 import { modelPoll, modelSeason } from "../../convex/cfb/model";
@@ -122,6 +123,38 @@ const term = (label: string) =>
   screen.getAllByText(label).find((element) => element.tagName === "DT")!.parentElement!
     .textContent;
 const noteText = () => screen.getByTestId("cfb-note").textContent ?? "";
+
+test("overview: the playoff bracket leads the page once the field is set", () => {
+  const field = Array.from({ length: 12 }, (_, index) => ({
+    id: `t${index + 1}`,
+    name: `Synthetic ${index + 1}`,
+    short: `S${index + 1}`,
+    logo: null,
+    seed: index + 1,
+    score: null,
+  }));
+  const bracket = buildBracket({
+    rounds: cfbRounds("fbs"),
+    games: [],
+    expected: [4, 4, 2, 1],
+    field,
+  })!;
+  const headings = () =>
+    screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
+  const view = render(
+    <CfbLanding overview={overview} scoreboard={scoreboard} leaders={leaders} bracket={bracket} />,
+  );
+  expect(headings().slice(0, 2)).toEqual(["Playoffs", "Latest results"]);
+  const drawn = within(
+    screen.getByRole("group", { name: `${overview.season} College Football Playoff bracket` }),
+  );
+  // The top seed is in its quarterfinal before a game of the bracket is played.
+  expect(drawn.getByText("S1")).toBeTruthy();
+  view.unmount();
+  // No field yet: the page opens on its games, with no placeholder above them.
+  render(<CfbLanding overview={overview} scoreboard={scoreboard} leaders={leaders} />);
+  expect(headings()).not.toContain("Playoffs");
+});
 
 test("overview: featured games, the poll, leaders and condensed standings", () => {
   render(<CfbLanding overview={overview} scoreboard={scoreboard} leaders={leaders} />);

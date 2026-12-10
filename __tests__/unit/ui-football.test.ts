@@ -167,6 +167,14 @@ describe("standings and results", () => {
     expect(seasonWeeks(rows).map((week) => week.key)).toEqual(["PRE-1", "REG-1", "POST-1"]);
   });
 });
+test("the NFL overview draws the playoff bracket above everything but its header", () => {
+  const page = file("src/app/nfl/page.tsx");
+  const bracket = page.indexOf("<PlayoffSection");
+  expect(bracket).toBeGreaterThan(page.lastIndexOf("<PageHeader"));
+  expect(bracket).toBeLessThan(page.indexOf('id="results"'));
+  // Shown only when there is one: the overview carries no "not yet" note.
+  expect(page).toContain("{bracket && (");
+});
 test("every data route retains a Suspense shell", () => {
   for (const path of [
     "page.tsx",

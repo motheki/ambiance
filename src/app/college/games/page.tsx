@@ -23,9 +23,9 @@ import {
   CfbWeekPicker,
   type GamesQuery,
 } from "@/components/college/week-picker";
-import { cfbBracket, cfbRounds, FIRST_CFP_SEASON } from "@/components/college/playoffs";
+import { getCfbBracket } from "@/components/college/playoff-source";
+import { cfbRounds, FIRST_CFP_SEASON } from "@/components/college/playoffs";
 import {
-  cfbBracketWeeks,
   cfbGamesPlan,
   isUpcomingGame,
   sameWeek,
@@ -156,21 +156,9 @@ async function Content({ searchParams }: CfbPageProps) {
   } catch {
     return <CfbUnavailable title={title} />;
   }
-  // The bracket is an addition: without it the page still shows its games.
-  const late = await Promise.all(
-    cfbBracketWeeks(schedule.weeks, division, season).map(board),
-  ).catch(() => null);
+  const bracket = await getCfbBracket(schedule, division);
   // Only the newest season can still be waiting for its playoff games.
   const current = season === Math.max(...schedule.seasons);
-  const bracket =
-    late &&
-    cfbBracket(
-      late.flatMap((week) => week?.games ?? []),
-      division,
-      season,
-      current,
-      schedule.seeds,
-    );
   const awaited = current && (division === "fcs" || season >= FIRST_CFP_SEASON);
   const earlier = schedule.seasons.includes(season - 1) ? season - 1 : null;
   // A week the address names stays named; a default week is left to follow the season.

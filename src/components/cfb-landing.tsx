@@ -10,6 +10,9 @@ import { CfbScoreTiles, featuredOrder } from "@/components/college/score-tiles";
 import { PollTable } from "@/components/college/poll-table";
 import { ConferenceGrid } from "@/components/college/conference-grid";
 import { CfbLeaderBoard } from "@/components/college/leader-board";
+import { cfbRounds } from "@/components/college/playoffs";
+import { PlayoffSection } from "@/components/data/playoff-section";
+import type { Bracket } from "@/lib/football/bracket";
 import type { CfbLeaders, CfbOverview, CfbScoreboard } from "@/lib/cfb-types";
 
 const HEADLINES = ["passYds", "rushYds", "recYds", "tackles", "sacks", "defInt"];
@@ -32,11 +35,14 @@ export function CfbLanding({
   overview,
   scoreboard,
   leaders,
+  bracket,
   unavailable = { scoreboard: false, leaders: false },
 }: {
   overview: CfbOverview;
   scoreboard?: CfbScoreboard | null;
   leaders?: CfbLeaders | null;
+  /** The season's playoff, which leads the page once its field is set. */
+  bracket?: Bracket | null;
   /** Sections whose query failed: shown as unavailable, never as empty. */
   unavailable?: { scoreboard: boolean; leaders: boolean };
 }) {
@@ -54,6 +60,14 @@ export function CfbLanding({
         meta={<span>{season} season · FBS</span>}
         actions={<SeasonPicker pathname="/college" selected={season} seasons={overview.seasons} />}
       />
+      {bracket && (
+        <PlayoffSection
+          bracket={bracket}
+          rounds={cfbRounds("fbs")}
+          label={`${season} College Football Playoff bracket`}
+          empty={null}
+        />
+      )}
       <Section
         id="results"
         title={finals ? "Latest results" : "Up next"}

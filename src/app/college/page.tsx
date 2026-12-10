@@ -8,7 +8,14 @@ import {
   readCfbSeason,
   type CfbPageProps,
 } from "@/components/cfb-shared";
-import { getCfbLeaders, getCfbOverview, getCfbScoreboard, getCfbSeasons } from "@/lib/cfb-server";
+import { getCfbBracket } from "@/components/college/playoff-source";
+import {
+  getCfbLeaders,
+  getCfbOverview,
+  getCfbScoreboard,
+  getCfbSeasons,
+  getCfbWeeks,
+} from "@/lib/cfb-server";
 
 export const metadata = {
   title: "College football",
@@ -22,11 +29,12 @@ async function Content({ searchParams }: CfbPageProps) {
   let overview;
   let scoreboard;
   let leaders;
+  let bracket;
   let seasons: number[] = [];
   // A failed section is "unavailable", never shown as an empty week or season.
   const failed = { scoreboard: false, leaders: false };
   try {
-    [overview, scoreboard, leaders] = await Promise.all([
+    [overview, scoreboard, leaders, bracket] = await Promise.all([
       getCfbOverview(season),
       getCfbScoreboard({ season, subdivision: "fbs" }).catch(() => {
         failed.scoreboard = true;
@@ -36,6 +44,10 @@ async function Content({ searchParams }: CfbPageProps) {
         failed.leaders = true;
         return null;
       }),
+      // The bracket is an addition: without it the page still shows its season.
+      getCfbWeeks(season)
+        .then((schedule) => schedule && getCfbBracket(schedule, "fbs"))
+        .catch(() => null),
     ]);
     if (!overview) seasons = await getCfbSeasons();
   } catch {
@@ -49,6 +61,7 @@ async function Content({ searchParams }: CfbPageProps) {
         overview={overview}
         scoreboard={scoreboard}
         leaders={leaders}
+        bracket={bracket}
         unavailable={failed}
       />
     </div>
