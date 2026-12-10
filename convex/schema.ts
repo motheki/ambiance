@@ -6,6 +6,7 @@ import { inertReceipt, maintenance } from "./nflverse/bootstrap_proof";
 import { cfbTables } from "./cfb/schema";
 import { searchTables } from "./search/schema";
 import { insightTables } from "./insights/schema";
+import { profileKind } from "./nflverse/profile_rows";
 import {
   sourceCheckpoint,
   sourceRevision,
@@ -22,7 +23,15 @@ export default defineSchema({
   // first. Readers that need the latest season or the season list read this
   // instead of every season's control document (nflverse/storage keeps it).
   footballCatalog: defineTable({
-    seasons: v.array(v.object({ season: v.number(), active: v.id("footballGenerations") })),
+    seasons: v.array(
+      v.object({
+        season: v.number(),
+        active: v.id("footballGenerations"),
+        // The profile-row format built for `active` (nflverse/profiles). Absent
+        // until the build finishes, and again after the next publication.
+        profiles: v.optional(v.number()),
+      }),
+    ),
   }),
   footballSeasons: defineTable({
     season: v.number(),
@@ -124,6 +133,14 @@ export default defineSchema({
     // whole, as nflverse/leaders' LeaderMetric[].
     packed: v.bytes(),
   }).index("by_season_and_type", ["season", "seasonType"]),
+  // Rebuildable profile rows of an active snapshot: what a player or team page
+  // shows of one season, as deflated JSON (see nflverse/profile_rows).
+  footballProfiles: defineTable({
+    kind: profileKind,
+    entityId: v.string(),
+    season: v.number(),
+    packed: v.bytes(),
+  }).index("by_entity", ["kind", "entityId", "season"]),
   // Rebuildable percentile peer distributions of an active snapshot.
   footballPeers: defineTable({
     season: v.number(),

@@ -9,13 +9,16 @@ import { deflateSync, inflateSync } from "fflate/browser";
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
 
-export function packJson(value: unknown): ArrayBuffer {
-  const packed = deflateSync(encoder.encode(JSON.stringify(value)), {
+/** Pack JSON text the caller already holds (it may have digested it first). */
+export function packText(json: string): ArrayBuffer {
+  const packed = deflateSync(encoder.encode(json), {
     level: 6,
   });
   // A standalone buffer of exactly the packed length, not a view into a pool.
   return packed.slice().buffer as ArrayBuffer;
 }
+
+export const packJson = (value: unknown): ArrayBuffer => packText(JSON.stringify(value));
 
 export function unpackJson<T>(packed: ArrayBuffer): T {
   return JSON.parse(decoder.decode(inflateSync(new Uint8Array(packed)))) as T;

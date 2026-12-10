@@ -48,9 +48,12 @@ export class ReadBudget {
     return rows;
   }
 }
-type SeasonPointer = {
+export type SeasonPointer = {
   season: number;
   active: Id<"footballGenerations">;
+  /** Profile-row format built for `active` (nflverse/profiles); absent when
+   * the rows have not been built for this snapshot. */
+  profiles?: number;
 };
 /** Every published season and its active snapshot, newest first, from the
  * season control documents. One document per season, each with its refresh
@@ -96,7 +99,7 @@ export async function publishedGeneration(
     .unique();
   return pointer?.active ?? null;
 }
-async function loadSeason(ctx: QueryCtx, pointer: SeasonPointer): Promise<ActiveSeason> {
+export async function loadSeason(ctx: QueryCtx, pointer: SeasonPointer): Promise<ActiveSeason> {
   const run = await ctx.db.get(pointer.active);
   if (!run || run.state !== "active" || !run.metadata || !run.root || run.season !== pointer.season)
     throw new Error("UNSUPPORTED_ACTIVE_SNAPSHOT");
@@ -188,6 +191,27 @@ export class Snapshot {
     if (page.kind !== "index") throw new Error("BROKEN_MANIFEST");
     const entry = page.entries.find((e) => e.key === key);
     return entry ? this.hash(entry.hash) : null;
+  }
+  /** The projection version of this snapshot's manifest. */
+  async projection(): Promise<number> {
+    return (await this.manifest()).version;
+  }
+  /** Every player detail of one detail shard (projection 3): a build reads
+   * whole shards instead of looking players up one by one. */
+  async details(shard: number) {
+    const items: Extract<c.Content, { kind: "player" }>[] = [];
+    const walk = async (page: c.Content | null, depth: number): Promise<void> => {
+      if (!page) return;
+      if (page.kind === "details") {
+        items.push(...page.items);
+        return;
+      }
+      if (page.kind !== "detailIndex" || depth >= c.MAX_DETAIL_DEPTH || page.pages.length !== 2)
+        throw new Error("INVALID_DETAIL_INDEX");
+      for (const child of page.pages) if (child) await walk(await this.hash(child), depth + 1);
+    };
+    await walk(await this.get(`details/${shard}`), 0);
+    return items;
   }
   async pages(key: string): Promise<c.Content[]> {
     const list = await this.get(key);
