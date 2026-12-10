@@ -249,3 +249,16 @@ test("college profiles have a breadcrumb and a sticky section bar", async ({ pag
     timeout: 30000,
   });
 });
+
+test("a client that names itself as a script is refused, and can still read robots.txt", async ({
+  playwright,
+  baseURL,
+}) => {
+  const script = await playwright.request.newContext({ baseURL, userAgent: "curl/8.7.1" });
+  expect((await script.get("/nfl/players")).status()).toBe(403);
+  expect((await script.get("/api/nfl")).status()).toBe(403);
+  const robots = await script.get("/robots.txt");
+  expect(robots.status()).toBe(200);
+  expect(await robots.text()).toContain("Disallow: /");
+  await script.dispose();
+});
