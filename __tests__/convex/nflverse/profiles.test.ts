@@ -8,6 +8,7 @@ import { nflSeason, DEFAULT_PLAYERS } from "../../fixtures/nfl-season";
 import { packJson } from "../../../convex/pack";
 import { seasonCatalog } from "../../../convex/read";
 import { playerSeasons } from "../../../convex/nflverse/profile_read";
+import { identities } from "../../../convex/nflverse/model_identity";
 import {
   PROFILE_VERSION,
   unpackRow,
@@ -264,4 +265,23 @@ describe("profile rows", () => {
       [2024, PROFILE_VERSION],
     ]);
   });
+});
+
+test("no alias has the shape of a native player id", () => {
+  // playerProfile answers "no such player" for a native id without scanning
+  // every season's aliases; that holds only while no alias can look like one.
+  const { aliases } = identities([
+    {
+      gsis_id: "00-0000001",
+      espn_id: "123",
+      pfr_id: "TestQu00",
+      gsis_it_id: "45678",
+      esb_id: "TES123456",
+    },
+    { gsis_id: "TES654321", pfr_id: "OthePl00", espn_id: "124" },
+    { pfr_id: "ThirPl00", gsis_it_id: "45679" },
+  ] as never);
+  expect(aliases.length).toBeGreaterThan(5);
+  for (const { alias } of aliases)
+    expect(alias).not.toMatch(/^(?:(?:00|0s)-\d{7}|roster-[a-f0-9]{20})$/);
 });
