@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
+import { AppRouterContext } from "vinext/shims/internal/app-router-context";
 import {
   advancedMetrics,
   orderMetrics,
@@ -209,7 +209,7 @@ describe("relevant, complete football exploration", () => {
     };
     const html = renderToStaticMarkup(
       h(
-        AppRouterContext.Provider,
+        AppRouterContext!.Provider,
         {
           value: {
             bfcacheId: "test",
@@ -297,7 +297,7 @@ describe("relevant, complete football exploration", () => {
   test("the game log marks preseason and playoff games; totals stay regular season", () => {
     const html = renderToStaticMarkup(
       h(
-        AppRouterContext.Provider,
+        AppRouterContext!.Provider,
         {
           value: {
             bfcacheId: "test",

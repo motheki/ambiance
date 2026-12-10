@@ -1,18 +1,22 @@
 # Ambiance
 
-An NFL and college football statistics explorer built with Next.js, React and Convex.
+An NFL and college football statistics explorer built with React and Convex, served from a Cloudflare Worker by vinext.
 
 ## Development
 
-Use Node.js 22.13 or newer, Bun and the Vercel CLI. Settings live in the Vercel project's environment variables, never in a file.
+Use Node.js 22.13 or newer and Bun. The Cloudflare CLI (`cf`) and Vite+ (`vp`) are installed with the dependencies.
 
 ```sh
 bun install --frozen-lockfile
-vercel link --repo   # once per checkout
-bun run dev          # Next.js with the project's Development settings
-bun run format       # oxfmt, at 100 columns
+bun run dev          # cf dev: the site in the Workers runtime
+bun run build        # cf build: the Worker and its static files
+bun run start        # serve that build locally
+bun run format       # vp fmt, at 100 columns
 bun run check        # formatting, lint, types and the offline test suites
+bun run deploy       # cf deploy, after cf auth login
 ```
+
+`cloudflare.config.ts` is the whole deployment, and no tracked file holds a setting. `CRON_SECRET` is a Worker secret (`.dev.vars` locally). The backend address, `NEXT_PUBLIC_CONVEX_URL`, is compiled in at build time: the shell's value wins, then `.env.production.local`, then `.env.local`.
 
 The test suites use synthetic data and reach no deployment. `package.json` lists the single-suite scripts and the `data:*` operator commands.
 
@@ -20,3 +24,4 @@ The test suites use synthetic data and reach no deployment. `package.json` lists
 
 - A missing statistic is unknown, never zero.
 - Pages and API responses credit a publisher by name and say nothing of how its data is acquired.
+- A deploy built beside a development `.env.local`, without the production address in the shell, ships the development backend.
