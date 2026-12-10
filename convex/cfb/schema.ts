@@ -174,12 +174,17 @@ export const pollEntry = v.object({
   firstPlaceVotes: num,
   previousRank: num,
 });
+/** One team of the playoff field, as the selection committee seeded it. */
+export const playoffSeed = v.object({ seed: v.number(), teamId: text, name: v.string() });
 export const poll = v.object({
   name: v.string(),
   /** "Final Rankings", "Week 13", … as published by ESPN. */
   label: v.string(),
   final: v.boolean(),
   ranks: v.array(pollEntry),
+  /** The College Football Playoff seedings, published beside the poll once the
+   * field is chosen. Absent before that and in generations modeled without it. */
+  seeds: v.optional(v.array(playoffSeed)),
 });
 
 export const standingsTeam = v.object({

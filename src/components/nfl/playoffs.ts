@@ -1,6 +1,7 @@
 import type { NflGame, NflTeam } from "@/lib/nfl-types";
 import { buildBracket, type Bracket, type BracketGame } from "@/lib/football/bracket";
 import { gameHref } from "@/components/nfl-ui";
+import { played, standings, winPct } from "@/components/nfl/standings";
 
 export const NFL_ROUNDS = [
   { key: "wildcard", label: "Wild Card", short: "WC" },
@@ -35,9 +36,49 @@ export function nflPlayoffRounds(games: readonly NflGame[]): Map<number, NflRoun
 /** Games in each round since the playoffs grew to fourteen teams in 2020. */
 const expectedGames = (season: number) => (season >= 2020 ? [6, 4, 2, 1] : [4, 4, 2, 1]);
 
+/** Eight divisions, each champion in the playoffs and at home in the wild card round. */
+const FIRST_EIGHT_DIVISION_SEASON = 2002;
+
+/**
+ * The teams sitting out the wild card round. Wild card games are played at
+ * division champions' grounds, so a division with no team at home that round
+ * has its champion resting: its best regular-season record among the teams not
+ * playing. Empty unless the whole round is published and every such division
+ * has one best record, so a tie the league's tiebreakers settle is not guessed.
+ */
+export function nflByes(games: readonly NflGame[], teams: readonly NflTeam[]): NflTeam[] {
+  const rounds = nflPlayoffRounds(games);
+  const season = games[0]?.season ?? 0;
+  if (!rounds?.size || season < FIRST_EIGHT_DIVISION_SEASON) return [];
+  const [first, second] = expectedGames(season);
+  const wild = games.filter(
+    (game) => game.seasonType === "POST" && rounds.get(game.week) === NFL_ROUNDS[0],
+  );
+  if (wild.length !== first) return [];
+  const byId = new Map(teams.map((team) => [team.id, team]));
+  const playing = new Set(wild.flatMap((game) => [game.awayTeam, game.homeTeam]));
+  const hosting = new Set(wild.map((game) => byId.get(game.homeTeam)?.division));
+  const table = standings([...teams], [...games]);
+  const resting: NflTeam[] = [];
+  for (const division of new Set(teams.map((team) => team.division))) {
+    if (!division || hosting.has(division)) continue;
+    const [best, next] = teams
+      .filter((team) => team.division === division && !playing.has(team.id))
+      .map((team) => table.get(team.id)!)
+      .sort((a, b) => winPct(b.overall) - winPct(a.overall));
+    if (!best || !played(best.overall) || !best.team.conference) return [];
+    if (next && winPct(next.overall) === winPct(best.overall)) return [];
+    resting.push(best.team);
+  }
+  // Every divisional place not won in the wild card round is a bye.
+  return resting.length === second * 2 - first ? resting : [];
+}
+
 /**
  * The season's bracket from its playoff games; null when none is published or
- * the rounds are not the modern four. `live` adds the rounds still to be set.
+ * the rounds are not the modern four. `live` adds the rounds still to be set,
+ * with each resting team in a divisional game: who it plays is not known until
+ * the wild card round is over, because the league pairs the winners by seed.
  */
 export function nflBracket(
   games: readonly NflGame[],
@@ -82,5 +123,13 @@ export function nflBracket(
     rounds: NFL_ROUNDS.map(({ key, label }) => ({ key, label })),
     games: entries,
     expected: live && !final.length ? expectedGames(playoff[0].season) : undefined,
+    byes: live
+      ? nflByes(games, teams).map((team) => ({
+          round: 1,
+          side: side(team.id, null),
+          label: team.conference,
+          group: team.conference,
+        }))
+      : undefined,
   });
 }

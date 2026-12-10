@@ -21,6 +21,8 @@ export type CfbScheduleGame = CfbTeamProfile["team"]["schedule"][number];
 export type CfbRosterPlayer = CfbTeamProfile["roster"][number];
 export type CfbLeaderCategory = CfbLeaders["categories"][number];
 export type CfbWeek = CfbWeeks["weeks"][number];
+/** One team of the playoff field, as the committee seeded it. */
+export type CfbSeed = CfbWeeks["seeds"][number];
 export type CfbGame = CfbScoreboard["games"][number];
 export type CfbGameSide = CfbGame["home"];
 export type CfbBoxSide = NonNullable<CfbGameProfile["box"]>["home"];

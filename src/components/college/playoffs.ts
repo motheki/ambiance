@@ -1,9 +1,10 @@
-import type { CfbGame } from "@/lib/cfb-types";
+import type { CfbGame, CfbSeed } from "@/lib/cfb-types";
 import {
   buildBracket,
   type Bracket,
   type BracketGame,
   type BracketRound,
+  type BracketSide,
 } from "@/lib/football/bracket";
 import { cfbGameHref, cfbLogo } from "@/components/cfb-ui";
 
@@ -74,14 +75,22 @@ const expectedGames = (division: CfbDivision, season: number) =>
  * game is published, or when the published games do not reach one title game
  * and the bracket is not `live` (still being played): half a past bracket
  * would read as the whole of it.
+ *
+ * `seeds` is the playoff committee's seeding of the FBS field. While that
+ * bracket is live it is drawn whole from them: a seed with a bye waits in the
+ * quarterfinal its first-round game leads to.
  */
 export function cfbBracket(
   games: readonly CfbGame[],
   division: CfbDivision,
   season: number,
   live = false,
+  seeds: readonly CfbSeed[] = [],
 ): Bracket | null {
   if (division === "fbs" && season < FIRST_CFP_SEASON) return null;
+  const seedOf = new Map(
+    division === "fbs" ? seeds.map((entry) => [entry.teamId, entry.seed]) : [],
+  );
   const rounds = cfbRounds(division);
   const index = (key: RoundKey) => rounds.findIndex((round) => round.key === key);
   const pool = [...new Map(games.map((game) => [game.gameId, game])).values()].filter(
@@ -121,9 +130,20 @@ export function cfbBracket(
     name: team.name,
     short: team.abbreviation || team.name,
     logo: team.logo ?? cfbLogo(team.teamId),
-    seed: division === "fbs" ? team.rank : null,
+    // The committee's seed when it is published; a ranking is the nearest thing before.
+    seed: division === "fbs" ? (seedOf.get(team.teamId) ?? team.rank) : null,
     score: team.points,
   });
+  const field: BracketSide[] = [...seeds]
+    .sort((a, b) => a.seed - b.seed)
+    .map((entry) => ({
+      id: entry.teamId,
+      name: entry.name,
+      short: entry.abbreviation || entry.name,
+      logo: entry.logo ?? cfbLogo(entry.teamId),
+      seed: entry.seed,
+      score: null,
+    }));
   const entries: BracketGame[] = pool
     .filter((game) => round.has(game.gameId))
     .map((game) => ({
@@ -140,5 +160,6 @@ export function cfbBracket(
     rounds,
     games: entries,
     expected: live && !finals.length ? expectedGames(division, season) : undefined,
+    field: division === "fbs" && field.length ? field : undefined,
   });
 }

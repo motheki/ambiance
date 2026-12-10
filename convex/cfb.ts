@@ -400,7 +400,17 @@ function currentWeek(
   return played ? { seasonType: played.seasonType, week: played.week } : null;
 }
 
-/** Scoreboard weeks of a season, regular season first, and the current one. */
+/** One team of the playoff field, with what a bracket draws it with. */
+const seedEntry = v.object({
+  seed: v.number(),
+  teamId: v.string(),
+  name: v.string(),
+  abbreviation: text,
+  logo: text,
+});
+
+/** Scoreboard weeks of a season, regular season first, the current one, and
+ * the playoff field in seed order once it is published. */
 export const weeks = query({
   args: { season },
   returns: v.union(
@@ -408,6 +418,7 @@ export const weeks = query({
       ...provenance,
       weeks: v.array(week),
       current: v.union(weekRef, v.null()),
+      seeds: v.array(seedEntry),
     }),
     v.null(),
   ),
@@ -418,12 +429,31 @@ export const weeks = query({
     const doc = await overviewDoc(ctx, selected.generation);
     if (!doc) return null;
     const list = doc.weeks ?? [];
+    // The standings in the same document name every Division I team.
+    const listed = new Map(
+      [...doc.fbs, ...doc.fcs].flatMap((conference) =>
+        conference.teams.map((team) => [team.teamId, team] as const),
+      ),
+    );
     return {
       season: selected.season,
       seasons: all.map((s) => s.season),
       retrievedAt: selected.checkedAt,
       weeks: list,
       current: currentWeek(list),
+      seeds: (doc.poll?.seeds ?? []).flatMap(({ seed, teamId, name }) =>
+        teamId
+          ? [
+              {
+                seed,
+                teamId,
+                name: listed.get(teamId)?.name ?? name,
+                abbreviation: listed.get(teamId)?.abbreviation ?? null,
+                logo: listed.get(teamId)?.logo ?? null,
+              },
+            ]
+          : [],
+      ),
     };
   },
 });

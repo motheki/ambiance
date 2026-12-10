@@ -685,6 +685,73 @@ test("the playoff section draws the bracket, or says when it will appear", () =>
   expect(screen.queryByRole("group", { name: "Synthetic bracket" })).toBeNull();
 });
 
+test("a game still to be set shows the team waiting in it and who it will play", () => {
+  const rounds = [
+    { key: "first", label: "First round" },
+    { key: "semifinal", label: "Semifinals" },
+    { key: "final", label: "Championship" },
+  ];
+  const side = (seed: number) => ({
+    id: `t${seed}`,
+    name: `Synthetic ${seed}`,
+    short: `S${seed}`,
+    logo: null,
+    seed,
+    score: null,
+  });
+  const game = (id: string, away: number, home: number) => ({
+    id,
+    round: 0,
+    date: "2026-12-19T20:00:00Z",
+    completed: false,
+    href: `/college/games/${id}`,
+    label: null,
+    group: null,
+    sides: [side(away), side(home)] as [ReturnType<typeof side>, ReturnType<typeof side>],
+  });
+  // Six teams: seeds 1 and 2 have a bye, in a bracket whose pairings are fixed.
+  const seeded = buildBracket({
+    rounds,
+    games: [game("g1", 5, 4), game("g2", 6, 3)],
+    expected: [2, 2, 1],
+    field: [1, 2, 3, 4, 5, 6].map(side),
+  })!;
+  const view = render(
+    <PlayoffSection bracket={seeded} rounds={rounds} label="Synthetic bracket" empty="Not yet" />,
+  );
+  const bracket = within(screen.getByRole("group", { name: "Synthetic bracket" }));
+  const waiting = bracket.getByRole("group", {
+    name: "Semifinals: Synthetic 2 against the winner of Synthetic 6 and Synthetic 3, not yet scheduled",
+  });
+  expect(within(waiting).getByText("S2")).toBeTruthy();
+  expect(within(waiting).getByText("S6/S3")).toBeTruthy();
+  expect(waiting.querySelector("a")).toBeNull();
+  expect(
+    bracket.getByRole("group", {
+      name: "Semifinals: Synthetic 1 against the winner of Synthetic 5 and Synthetic 4, not yet scheduled",
+    }),
+  ).toBeTruthy();
+  // Only the title game has nobody in it yet.
+  expect(bracket.getAllByText("To be decided").length).toBe(1);
+  expect(bracket.getAllByRole("link").length).toBe(2);
+  view.unmount();
+  // Pairings set by seed after the round: the resting team waits for whoever it draws.
+  const drawn = buildBracket({
+    rounds,
+    games: [game("g1", 5, 4), game("g2", 6, 3)],
+    expected: [2, 2, 1],
+    byes: [{ round: 1, side: side(1), label: "Test Conference", group: "Test Conference" }],
+  })!;
+  render(
+    <PlayoffSection bracket={drawn} rounds={rounds} label="Synthetic bracket" empty="Not yet" />,
+  );
+  const resting = screen.getByRole("group", {
+    name: "Semifinals, Test Conference: a team to be decided against Synthetic 1, not yet scheduled",
+  });
+  expect(within(resting).getByText("S1")).toBeTruthy();
+  expect(screen.getAllByText("To be decided").length).toBe(2);
+});
+
 test("search lists matching teams and players, and asks for two letters first", () => {
   const result = {
     ...provenance,

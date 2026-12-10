@@ -6,7 +6,7 @@ import {
   type BracketGame,
   type BracketNode,
 } from "../../src/lib/football/bracket";
-import { nflBracket, nflPlayoffRounds } from "../../src/components/nfl/playoffs";
+import { nflBracket, nflByes, nflPlayoffRounds } from "../../src/components/nfl/playoffs";
 import { weekName } from "../../src/components/nfl/weeks";
 import {
   bowlName,
@@ -139,7 +139,7 @@ describe("a bracket from published games", () => {
       ],
       expected: [4, 2, 1],
     })!;
-    expect(bracket.roots.map((root) => root.node.game.sides[0].seed)).toEqual([1, 4, 2, 3]);
+    expect(bracket.roots.map((root) => root.node.game.sides[0]?.seed)).toEqual([1, 4, 2, 3]);
   });
 
   test("regions stay together and in one order", () => {
@@ -159,6 +159,153 @@ describe("a bracket from published games", () => {
       "West",
       "West",
     ]);
+  });
+
+  /** Seeds 1 to `size`, in order, as a field. */
+  const field = (size: number) =>
+    Array.from({ length: size }, (_, index) => ({
+      id: `s${index + 1}`,
+      name: `Team s${index + 1}`,
+      short: `S${index + 1}`,
+      logo: null,
+      seed: index + 1,
+      score: null,
+    }));
+  const shorts = (game: BracketGame) => game.sides.map((side) => side?.short ?? null);
+
+  test("a seeded field is drawn whole: a bye waits where its first-round game leads", () => {
+    // Six teams in a bracket of eight: seeds 1 and 2 sit the first round out.
+    const games = [
+      tie("g1", 0, "s5", "s4", { seeds: [5, 4], scores: null }),
+      tie("g2", 0, "s6", "s3", { seeds: [6, 3], scores: null }),
+    ];
+    const bracket = buildBracket({ rounds: ROUNDS, games, expected: [2, 2, 1], field: field(6) })!;
+    expect(bracket.open).toEqual([]);
+    expect(bracket.rounds).toEqual(ROUNDS);
+    expect(bracket.roots.length).toBe(1);
+    const final = bracket.roots[0].node;
+    expect(final.game).toMatchObject({ round: 2, href: null, sides: [null, null] });
+    expect(final.game.awaiting).toEqual([null, null]);
+    const [top, bottom] = final.feeders;
+    // Seed 1 plays the winner of 4 and 5; seed 2 the winner of 3 and 6.
+    expect(shorts(top.game)).toEqual(["S1", null]);
+    expect(top.game.awaiting?.[1]?.map((side) => side.short)).toEqual(["S5", "S4"]);
+    expect(ids(top.feeders)).toEqual(["g1"]);
+    expect(shorts(bottom.game)).toEqual(["S2", null]);
+    expect(bottom.game.awaiting?.[1]?.map((side) => side.short)).toEqual(["S6", "S3"]);
+    expect(ids(bottom.feeders)).toEqual(["g2"]);
+    expect(bracket.champion).toBeNull();
+  });
+
+  test("a seeded bracket moves a winner on, and keeps the games that are published", () => {
+    const played = buildBracket({
+      rounds: ROUNDS,
+      games: [
+        tie("g1", 0, "s5", "s4", { seeds: [5, 4], scores: [30, 3] }),
+        tie("g2", 0, "s6", "s3", { seeds: [6, 3], scores: null }),
+      ],
+      expected: [2, 2, 1],
+      field: field(6),
+    })!;
+    const [top] = played.roots[0].node.feeders;
+    // The winner goes on without the score it won by.
+    expect(top.game.sides).toMatchObject([{ short: "S1" }, { short: "S5", score: null }]);
+    expect(top.game.awaiting).toEqual([null, null]);
+    const set = buildBracket({
+      rounds: ROUNDS,
+      games: [
+        tie("g1", 0, "s5", "s4", { seeds: [5, 4], scores: [30, 3] }),
+        tie("g2", 0, "s6", "s3", { seeds: [6, 3] }),
+        tie("g3", 1, "s5", "s1", { seeds: [5, 1], scores: null }),
+      ],
+      expected: [2, 2, 1],
+      field: field(6),
+    })!;
+    const [semifinal, other] = set.roots[0].node.feeders;
+    expect(semifinal.game.id).toBe("g3");
+    expect(ids(semifinal.feeders)).toEqual(["g1"]);
+    expect(shorts(other.game)).toEqual(["S2", "S6"]);
+  });
+
+  test("a seeded field with no game published yet is still a bracket", () => {
+    const bracket = buildBracket({
+      rounds: ROUNDS,
+      games: [],
+      expected: [2, 2, 1],
+      field: field(6),
+    })!;
+    const [top] = bracket.roots[0].node.feeders;
+    // The lower seed is listed first, as the visiting team is on a score card.
+    expect(shorts(top.feeders[0].game)).toEqual(["S5", "S4"]);
+    expect(top.feeders[0].game.href).toBeNull();
+  });
+
+  test("a field that does not fit the bracket leaves the published games as they are", () => {
+    const games = [tie("g1", 0, "s5", "s4", { seeds: [5, 4], scores: null })];
+    const open = [
+      { round: ROUNDS[1], slots: 2 },
+      { round: ROUNDS[2], slots: 1 },
+    ];
+    for (const entrants of [
+      field(4), // No first round to play: every team would have a bye.
+      field(9), // More teams than the bracket holds.
+      field(6).map((side) => ({ ...side, seed: side.seed + 1 })), // Not seeds 1 to 6.
+    ])
+      expect(
+        buildBracket({ rounds: ROUNDS, games, expected: [2, 2, 1], field: entrants })!.open,
+      ).toEqual(open);
+    // Two published games claim the same place.
+    const twice = [...games, tie("g2", 0, "s4", "s5", { seeds: [4, 5], scores: null })];
+    expect(
+      buildBracket({ rounds: ROUNDS, games: twice, expected: [2, 2, 1], field: field(6) })!.open,
+    ).toEqual(open);
+    // A finished bracket is drawn from its games alone.
+    expect(buildBracket({ rounds: ROUNDS, games, field: field(6) })!.open).toEqual([]);
+  });
+
+  test("a bye whose opponent is not fixed waits in its round, beside its own group", () => {
+    const bye = (id: string, group: string) => ({
+      round: 1,
+      side: field(1).map((side) => ({ ...side, id, short: id.toUpperCase(), seed: null }))[0],
+      label: group,
+      group,
+    });
+    const games = [
+      tie("g1", 0, "a", "b", { group: "East", scores: null }),
+      tie("g2", 0, "c", "d", { group: "West", scores: null }),
+    ];
+    const bracket = buildBracket({
+      rounds: ROUNDS,
+      games,
+      expected: [2, 4, 1],
+      byes: [bye("w", "West"), bye("e", "East")],
+    })!;
+    const [next, last] = bracket.open;
+    expect(next.slots).toBe(4);
+    expect(next.games!.map((game) => game && [game.label, shorts(game)])).toEqual([
+      ["East", [null, "E"]],
+      null,
+      ["West", [null, "W"]],
+      null,
+    ]);
+    expect(next.games![0]).toMatchObject({ href: null, completed: false, round: 1 });
+    expect(last).toEqual({ round: ROUNDS[2], slots: 1 });
+    // More byes than the round has games is not a layout: the slots stay empty.
+    const crowded = buildBracket({
+      rounds: ROUNDS,
+      games,
+      expected: [2, 1, 1],
+      byes: [bye("w", "West"), bye("e", "East")],
+    })!;
+    expect(crowded.open[0]).toEqual({ round: ROUNDS[1], slots: 1 });
+    // A bye into a round that is already published changes nothing.
+    const later = buildBracket({
+      rounds: ROUNDS,
+      games: [...games, tie("g3", 1, "a", "e", { scores: null })],
+      expected: [2, 4, 1],
+      byes: [bye("e", "East")],
+    })!;
+    expect(later.open).toEqual([{ round: ROUNDS[2], slots: 1 }]);
   });
 
   test("no games is no bracket, and a game outside the rounds is ignored", () => {
@@ -248,13 +395,13 @@ describe("NFL playoffs", () => {
     expect(bracket.champion?.name).toBe("TEST Club 1");
     const [{ node: final }] = bracket.roots;
     expect(final.game.label).toBeNull();
-    expect(final.game.sides.map((side) => side.short)).toEqual(["T1", "T5"]);
+    expect(final.game.sides.map((side) => side?.short)).toEqual(["T1", "T5"]);
     expect(final.feeders.map((node) => node.game.label)).toEqual(["Test A", "Test B"]);
     // Club 4 reached the conference game without an earlier one; club 1 won two.
     const [divisional] = final.feeders[0].feeders;
     expect(final.feeders[0].feeders.length).toBe(1);
-    expect(divisional.game.sides.map((side) => side.short)).toEqual(["T2", "T1"]);
-    expect(divisional.feeders[0].game.sides.map((side) => side.short)).toEqual(["T3", "T2"]);
+    expect(divisional.game.sides.map((side) => side?.short)).toEqual(["T2", "T1"]);
+    expect(divisional.feeders[0].game.sides.map((side) => side?.short)).toEqual(["T3", "T2"]);
   });
 
   test("the season being played shows the rounds still to be set", () => {
@@ -265,6 +412,72 @@ describe("NFL playoffs", () => {
       ["Super Bowl", 1],
     ]);
     expect(nflBracket([regular, ...wildCard], clubs)!.open).toEqual([]);
+  });
+
+  describe("a team resting through the wild card round", () => {
+    // Two conferences of four divisions; each division's clubs are 1 and 2.
+    const league: NflTeam[] = ["A", "B"].flatMap((conference) =>
+      ["East", "North", "South", "West"].flatMap((division) =>
+        ["1", "2"].map((n) => ({
+          id: `${conference}${division[0]}${n}`,
+          name: `TEST ${conference} ${division} ${n}`,
+          abbreviation: `${conference}${division[0]}${n}`,
+          conference: `Test ${conference}`,
+          division: `Test ${conference} ${division}`,
+          logo: null,
+        })),
+      ),
+    );
+    /** `winner` beat `loser` `times` times in the regular season. */
+    const wins = (winner: string, loser: string, times: number) =>
+      Array.from({ length: times }, () =>
+        game(18, loser, winner, { seasonType: "REG", season: 2026 }),
+      );
+    // Every division's first club beat its second; East's won the most.
+    const regularSeason = ["A", "B"].flatMap((c) => [
+      ...wins(`${c}E1`, `${c}E2`, 4),
+      ...wins(`${c}N1`, `${c}N2`, 3),
+      ...wins(`${c}S1`, `${c}S2`, 2),
+      ...wins(`${c}W1`, `${c}W2`, 1),
+      ...wins(`${c}E2`, `${c}N2`, 1),
+    ]);
+    // Three division champions host; East's champion plays nobody.
+    const wild = ["A", "B"].flatMap((c) => [
+      game(19, `${c}E2`, `${c}N1`, { completed: false, awayScore: null, homeScore: null }),
+      game(19, `${c}N2`, `${c}S1`, { completed: false, awayScore: null, homeScore: null }),
+      game(19, `${c}S2`, `${c}W1`, { completed: false, awayScore: null, homeScore: null }),
+    ]);
+
+    test("the champion of the division with no home game waits in a divisional game", () => {
+      expect(nflByes([...regularSeason, ...wild], league).map((team) => team.id)).toEqual([
+        "AE1",
+        "BE1",
+      ]);
+      const live = nflBracket([...regularSeason, ...wild], league, true)!;
+      const [divisional, conference] = live.open;
+      expect(divisional.slots).toBe(4);
+      expect(
+        divisional.games!.map((slot) => slot && [slot.label, slot.sides.map((s) => s?.short)]),
+      ).toEqual([["Test A", [undefined, "AE1"]], null, ["Test B", [undefined, "BE1"]], null]);
+      expect(conference).toEqual({ round: expect.anything(), slots: 2 });
+      // A finished season is drawn from its games: nobody is waiting.
+      expect(nflBracket([...regularSeason, ...wild], league)!.open).toEqual([]);
+    });
+
+    test("nothing is guessed: an unfinished field, a tie at the top, an older format", () => {
+      expect(nflByes([...regularSeason, ...wild.slice(1)], league)).toEqual([]);
+      // East's second club matches its champion's record and is not playing.
+      const tied = [
+        ...regularSeason.filter((entry) => entry.homeTeam !== "AE1"),
+        ...wins("AE1", "AW2", 2),
+        ...wins("AE2", "AW2", 1),
+        ...wild.map((entry) => (entry.awayTeam === "AE2" ? { ...entry, awayTeam: "AW2" } : entry)),
+      ];
+      expect(nflByes(tied, league)).toEqual([]);
+      const older = [...regularSeason, ...wild].map((entry) => ({ ...entry, season: 2001 }));
+      expect(nflByes(older, league)).toEqual([]);
+      expect(nflByes([...regularSeason], league)).toEqual([]);
+    });
   });
 
   test("two games in the last round are not one bracket", () => {
@@ -381,13 +594,57 @@ describe("college playoffs", () => {
     expect(final.feeders.length).toBe(2);
     const quarterfinal = final.feeders
       .flatMap((semifinal) => semifinal.feeders)
-      .find((node) => node.game.sides.some((entry) => entry.seed === 1))!;
+      .find((node) => node.game.sides.some((entry) => entry?.seed === 1))!;
     expect(quarterfinal.game.label).toBe("Example Bowl");
     // The top seed had a bye: only its opponent came from a first-round game.
     expect(quarterfinal.feeders.length).toBe(1);
-    expect(quarterfinal.feeders[0].game.sides.map((entry) => entry.seed)).toEqual([9, 8]);
+    expect(quarterfinal.feeders[0].game.sides.map((entry) => entry?.seed)).toEqual([9, 8]);
     // Rounds index the list the bracket was built with.
     expect(cfbRounds("fbs")[quarterfinal.game.round].key).toBe("quarterfinal");
+  });
+
+  test("the playoff being played: every seed with a bye waits for its first-round winner", () => {
+    const first = "College Football Playoff First Round Game";
+    const seeds = Array.from({ length: 12 }, (_, index) => ({
+      seed: index + 1,
+      teamId: `t${index + 1}`,
+      name: `Synthetic t${index + 1}`,
+      abbreviation: `ST${index + 1}`,
+      logo: null,
+    }));
+    // Published without rankings, as the first round is when the field is set.
+    const games = [
+      [12, 5],
+      [11, 6],
+      [10, 7],
+      [9, 8],
+    ].map(([away, home]) => game(first, side(`t${away}`, null), side(`t${home}`, null)));
+    const bracket = cfbBracket(games, "fbs", 2026, true, seeds)!;
+    expect(bracket.open).toEqual([]);
+    expect(bracket.rounds.length).toBe(4);
+    const [{ node: final }] = bracket.roots;
+    const quarterfinals = final.feeders.flatMap((semifinal) => semifinal.feeders);
+    expect(
+      quarterfinals.map(({ game: quarterfinal, feeders }) => [
+        quarterfinal.sides.map((entry) => entry?.seed ?? null),
+        quarterfinal.awaiting?.[1]?.map((entry) => entry.seed),
+        feeders.map((feeder) => feeder.game.sides.map((entry) => entry?.seed)),
+      ]),
+    ).toEqual([
+      [[1, null], [9, 8], [[9, 8]]],
+      [[4, null], [12, 5], [[12, 5]]],
+      [[2, null], [10, 7], [[10, 7]]],
+      [[3, null], [11, 6], [[11, 6]]],
+    ]);
+    // The waiting team is drawn with its own name and logo.
+    expect(quarterfinals[2].game.sides[0]).toMatchObject({ name: "Synthetic t2", short: "ST2" });
+    expect(quarterfinals[2].feeders[0].game.href).toContain("synthetic-");
+    // Without the seedings the first round stands alone, as before.
+    const unseeded = cfbBracket(games, "fbs", 2026, true)!;
+    expect(unseeded.roots.length).toBe(4);
+    expect(unseeded.open.map(({ slots }) => slots)).toEqual([4, 2, 1]);
+    // The seedings are the FBS playoff's: the FCS bracket never reads them.
+    expect(cfbBracket(games, "fcs", 2026, true, seeds)).toBeNull();
   });
 
   test("when only the title game is labelled, each finalist's bowl before it is its semifinal", () => {
@@ -437,7 +694,7 @@ describe("college playoffs", () => {
     ];
     const bracket = cfbBracket(games, "fcs", 2026, true)!;
     expect(bracket.roots.length).toBe(2);
-    expect(bracket.roots[0].node.game.sides[0].seed).toBeNull();
+    expect(bracket.roots[0].node.game.sides[0]?.seed).toBeNull();
     expect(bracket.open.map(({ round, slots }) => [round.label, slots])).toEqual([
       ["Second round", 8],
       ["Quarterfinals", 4],

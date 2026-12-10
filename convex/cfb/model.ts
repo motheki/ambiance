@@ -146,7 +146,32 @@ const bump = (counts: Map<string, number>, key: string | null) => {
 
 // ── Poll ────────────────────────────────────────────────────────────────────
 
-/** Normalize the ESPN rankings page payload (`content.data`) to the AP Top 25. */
+const teamIdOf = (entry: Row) =>
+  /\/teamlogos\/ncaa\/\d+\/(\d+)\.png/.exec(toText(entry.team_logo) ?? "")?.[1] ??
+  /\/id\/(\d+)(?:\/|$)/.exec(toText(entry.team_url) ?? "")?.[1] ??
+  null;
+
+/** The playoff field from the same page: the committee's seedings, 1 to the
+ * size of the field. Empty until they are published, or if they are not whole. */
+function modelSeeds(rankings: Row[]): NonNullable<CfbPoll["seeds"]> {
+  const seedings = rankings.find(
+    (entry) =>
+      entry && (toNumber(entry.id) === 22 || entry.name === "College Football Playoff Seedings"),
+  );
+  if (!seedings || !Array.isArray(seedings.ranks)) return [];
+  const seeds = (seedings.ranks as Row[])
+    .map((entry) => {
+      const seed = toNumber(entry.rank);
+      const name = toText(entry.team_display_name);
+      return seed === null || !name ? null : { seed, teamId: teamIdOf(entry), name };
+    })
+    .filter((entry) => entry !== null)
+    .sort((a, b) => a.seed - b.seed);
+  return seeds.every((entry, index) => entry.seed === index + 1) ? seeds : [];
+}
+
+/** Normalize the ESPN rankings page payload (`content.data`) to the AP Top 25,
+ * with the playoff seedings when the page carries them. */
 export function modelPoll(data: unknown): CfbPoll | null {
   if (!data || typeof data !== "object") return null;
   const { rankings, weekFilters } = data as {
@@ -171,10 +196,7 @@ export function modelPoll(data: unknown): CfbPoll | null {
       const previous = toNumber(entry.previous_rank);
       return {
         rank,
-        teamId:
-          /\/teamlogos\/ncaa\/\d+\/(\d+)\.png/.exec(toText(entry.team_logo) ?? "")?.[1] ??
-          /\/id\/(\d+)(?:\/|$)/.exec(toText(entry.team_url) ?? "")?.[1] ??
-          null,
+        teamId: teamIdOf(entry),
         name,
         record: toText(entry.formatted_record),
         // ESPN publishes 0 points for polls whose vote totals it does not hold.
@@ -186,7 +208,14 @@ export function modelPoll(data: unknown): CfbPoll | null {
     .filter((entry) => entry !== null)
     .sort((a, b) => a.rank - b.rank);
   if (!ranks.length) return null;
-  return { name: "AP Top 25", label, final: /final/i.test(label), ranks };
+  const seeds = modelSeeds(rankings as Row[]);
+  return {
+    name: "AP Top 25",
+    label,
+    final: /final/i.test(label),
+    ranks,
+    ...(seeds.length ? { seeds } : {}),
+  };
 }
 
 // ── Records ─────────────────────────────────────────────────────────────────

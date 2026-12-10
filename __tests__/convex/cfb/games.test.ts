@@ -118,6 +118,34 @@ describe("model", () => {
 });
 
 describe("public queries", () => {
+  test("the playoff field is served in seed order, drawn as the standings draw each team", async () => {
+    const t = makeTest();
+    const poll = modelPoll(rankingsPage)!;
+    await publish(
+      t,
+      season({
+        schedule: weekly,
+        poll: {
+          ...poll,
+          seeds: [
+            { seed: 1, teamId: "2", name: "Beta as published" },
+            { seed: 2, teamId: "1", name: "Alpha as published" },
+            { seed: 3, teamId: null, name: "Nobody the page links" },
+            { seed: 4, teamId: "987654", name: "A team outside Division I" },
+          ],
+        },
+      }),
+    );
+    const { seeds } = (await t.query(api.cfb.weeks, {}))!;
+    expect(seeds.map(({ seed, teamId, name }) => [seed, teamId, name])).toEqual([
+      [1, "2", "Beta"],
+      [2, "1", "Alpha"],
+      [4, "987654", "A team outside Division I"],
+    ]);
+    expect(seeds[1].abbreviation).toBe("ALP");
+    expect(seeds[2]).toMatchObject({ abbreviation: null, logo: null });
+  });
+
   test("weeks and the scoreboard default to the latest week with a result", async () => {
     const t = makeTest();
     await publish(t);
@@ -128,6 +156,8 @@ describe("public queries", () => {
       games: 1,
     });
     expect(weeks.current).toEqual({ seasonType: "postseason", week: 1 });
+    // No playoff field is published with this poll.
+    expect(weeks.seeds).toEqual([]);
     const board = (await t.query(api.cfb.scoreboard, {}))!;
     expect(board).toMatchObject({
       season: 2025,

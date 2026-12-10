@@ -17,38 +17,62 @@ const SIZES = "[--bracket-card:10rem] [--bracket-gap:1.5rem] sm:[--bracket-card:
 const span = (columns: number) =>
   `calc(${columns} * var(--bracket-card) + ${Math.max(0, columns - 1)} * var(--bracket-gap))`;
 
+/** The two teams one of which takes an open side: "TTU/MIA", or "Texas Tech or Miami". */
+const awaited = (game: BracketGame, index: number) => game.awaiting?.[index] ?? null;
+
 function gameLabel(game: BracketGame, round: BracketRound | undefined) {
-  const [a, b] = game.sides;
   const where = [round?.label, game.label].filter(Boolean).join(", ");
-  const scored = game.completed || a.score !== null || b.score !== null;
+  const names = game.sides.map((side, index) => {
+    if (side) return side.name;
+    const from = awaited(game, index);
+    return from ? `the winner of ${from[0].name} and ${from[1].name}` : "a team to be decided";
+  });
+  const [a, b] = game.sides;
+  const scored = game.completed || a?.score != null || b?.score != null;
   const matchup = scored
-    ? `${a.name} ${a.score ?? "unavailable"}, ${b.name} ${b.score ?? "unavailable"}`
-    : `${a.name} against ${b.name}`;
+    ? `${names[0]} ${a?.score ?? "unavailable"}, ${names[1]} ${b?.score ?? "unavailable"}`
+    : `${names[0]} against ${names[1]}`;
   const state = game.completed
     ? "final"
     : scored
       ? "in progress"
       : game.date
         ? `scheduled ${shortDate(game.date, true)}`
-        : "date unavailable";
+        : game.href
+          ? "date unavailable"
+          : "not yet scheduled";
   return `${where ? `${where}: ` : ""}${matchup}, ${state}`;
 }
 
+const CARD = "flex w-(--bracket-card) shrink-0 flex-col gap-1 rounded-lg border px-2.5 py-1.5";
+
+/**
+ * One game. A published game links to its page; a game still to be set is the
+ * same box with a dashed edge, holding whoever is already known to be in it.
+ */
 function GameCard({ game, round }: { game: BracketGame; round: BracketRound | undefined }) {
   const winner = bracketWinner(game);
-  const scored = game.completed || game.sides.some((side) => side.score !== null);
-  return (
-    <Link
-      href={game.href}
-      transitionTypes={["nav-forward"]}
-      aria-label={gameLabel(game, round)}
-      className="flex w-(--bracket-card) shrink-0 flex-col gap-1 rounded-lg border dotted-edge bg-card px-2.5 py-1.5 transition-colors hover:bg-accent/50"
-    >
+  const scored = game.completed || game.sides.some((side) => side?.score != null);
+  const known = game.sides.some((side) => side !== null);
+  const rows = (
+    <>
       <span className="flex items-baseline justify-between gap-2 text-[0.6875rem] leading-4 text-muted-foreground">
-        <span className="truncate">{game.label}</span>
-        <span className="shrink-0 tabular-nums">{game.date ? shortDate(game.date) : MISSING}</span>
+        <span className="truncate">{game.label ?? (known ? "" : "To be decided")}</span>
+        {(game.href || game.date) && (
+          <span className="shrink-0 tabular-nums">
+            {game.date ? shortDate(game.date) : MISSING}
+          </span>
+        )}
       </span>
       {game.sides.map((side, index) => {
+        if (!side) {
+          const from = awaited(game, index);
+          return (
+            <span key={index} className="truncate text-sm text-muted-foreground">
+              {from ? `${from[0].short}/${from[1].short}` : MISSING}
+            </span>
+          );
+        }
         const won = winner === index;
         const lost = winner !== null && !won;
         return (
@@ -80,20 +104,43 @@ function GameCard({ game, round }: { game: BracketGame; round: BracketRound | un
           </span>
         );
       })}
+    </>
+  );
+  if (!game.href)
+    return known ? (
+      <div
+        role="group"
+        aria-label={gameLabel(game, round)}
+        className={cn(CARD, "border-dashed border-input")}
+      >
+        {rows}
+      </div>
+    ) : (
+      <div className={cn(CARD, "border-dashed border-input")}>{rows}</div>
+    );
+  return (
+    <Link
+      href={game.href}
+      transitionTypes={["nav-forward"]}
+      aria-label={gameLabel(game, round)}
+      className={cn(CARD, "dotted-edge bg-card transition-colors hover:bg-accent/50")}
+    >
+      {rows}
     </Link>
   );
 }
 
 /** A game of a round nobody has scheduled yet: the same box, with no teams. */
-function OpenSlot() {
-  return (
-    <div className="flex w-(--bracket-card) shrink-0 flex-col gap-1 rounded-lg border border-dashed border-input px-2.5 py-1.5 text-muted-foreground">
-      <span className="text-[0.6875rem] leading-4">To be decided</span>
-      <span className="text-sm">{MISSING}</span>
-      <span className="text-sm">{MISSING}</span>
-    </div>
-  );
-}
+const OPEN: BracketGame = {
+  id: "open",
+  round: -1,
+  date: null,
+  completed: false,
+  href: null,
+  label: null,
+  group: null,
+  sides: [null, null],
+};
 
 /** A game with the games its teams came from to its left, joined by lines. */
 function Tree({ node, rounds }: { node: BracketNode; rounds: BracketRound[] }) {
@@ -132,7 +179,8 @@ function Tree({ node, rounds }: { node: BracketNode; rounds: BracketRound[] }) {
 /**
  * A playoff bracket read left to right, one column a round. Each game sits
  * beside the games its teams won to reach it; a team that had a bye has none.
- * It scrolls sideways on a narrow screen rather than shrinking the cards.
+ * A game still to be set shows the team waiting in it and, where the bracket
+ * is fixed, the two teams playing for the other side. It scrolls sideways on a narrow screen rather than shrinking the cards.
  * `rounds` is the list the bracket was built with, which game rounds index.
  */
 export function BracketView({
@@ -178,10 +226,10 @@ export function BracketView({
               ))}
             </div>
           )}
-          {bracket.open.map(({ round, slots }) => (
+          {bracket.open.map(({ round, slots, games }) => (
             <div key={round.key} className="flex flex-col justify-around gap-3 py-1.5">
               {Array.from({ length: slots }, (_, index) => (
-                <OpenSlot key={index} />
+                <GameCard key={index} game={games?.[index] ?? OPEN} round={round} />
               ))}
             </div>
           ))}

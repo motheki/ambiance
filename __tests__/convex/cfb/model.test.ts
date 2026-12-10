@@ -497,6 +497,31 @@ describe("poll", () => {
       ],
     });
   });
+  test("the playoff seedings come with the poll once the page carries all of them", () => {
+    const seedings = (ranks: Record<string, unknown>[]) => ({
+      ...rankingsPage,
+      rankings: [
+        ...rankingsPage.rankings,
+        { id: 22, name: "College Football Playoff Seedings", ranks },
+      ],
+    });
+    const logo = (id: number) => `https://a.espncdn.com/i/teamlogos/ncaa/500/${id}.png`;
+    const page = seedings([
+      { rank: 2, team_display_name: "Beta", team_logo: logo(2) },
+      { rank: 1, team_display_name: "Alpha", team_logo: logo(1) },
+      { rank: 3, team_display_name: "Unlisted" },
+    ]);
+    expect(modelPoll(page)!.seeds).toEqual([
+      { seed: 1, teamId: "1", name: "Alpha" },
+      { seed: 2, teamId: "2", name: "Beta" },
+      { seed: 3, teamId: null, name: "Unlisted" },
+    ]);
+    // Before the field is chosen the poll is what it was, and so is its digest.
+    expect("seeds" in modelPoll(rankingsPage)!).toBe(false);
+    // Half a field is not a field.
+    expect("seeds" in modelPoll(seedings([{ rank: 2, team_display_name: "Beta" }]))!).toBe(false);
+    expect("seeds" in modelPoll(seedings([]))!).toBe(false);
+  });
   test("a page without an AP poll yields no poll", () => {
     for (const page of [
       null,

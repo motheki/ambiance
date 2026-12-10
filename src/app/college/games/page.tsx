@@ -169,6 +169,7 @@ async function Content({ searchParams }: CfbPageProps) {
       division,
       season,
       current,
+      schedule.seeds,
     );
   const awaited = current && (division === "fcs" || season >= FIRST_CFP_SEASON);
   const earlier = schedule.seasons.includes(season - 1) ? season - 1 : null;
