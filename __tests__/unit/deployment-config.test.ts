@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 
 const path = (name: string) => new URL(`../../${name}`, import.meta.url);
 const read = (name: string) => readFileSync(path(name), "utf8");
@@ -40,4 +40,26 @@ test("the operator secret is a Worker secret, and no script loads an env file", 
   expect(Object.values<string>(scripts).filter((script) => /dotenv|\.env/.test(script))).toEqual(
     [],
   );
+});
+
+test("the Worker carries team data for the leagues the charts color, and no others", () => {
+  const config = read("vite.config.ts");
+  const quoted = (text = "") => [...text.matchAll(/"([a-z_]+)"/g)].map((match) => match[1]).sort();
+  const kept = quoted(/COLOR_LEAGUES = new Set\(\[([^\]]*)\]\)/.exec(config)?.[1]);
+  const drawn = quoted(
+    /type ColorLeague = ([^;]+);/.exec(read("src/lib/football/team-colors.ts"))?.[1],
+  );
+  expect(kept).toEqual(["cfb", "nfl"]);
+  // A league the charts ask for and the build leaves out would lose its colors
+  // without an error: the caller falls back to neutral ones.
+  expect(kept).toEqual(drawn);
+  expect(config).toMatch(/plugins: \[\s*colorLeaguesOnly\(\)/);
+
+  // The build tells a league's files by their names. Were the package to name
+  // them another way, every league would be uploaded again.
+  const files = readdirSync(path("node_modules/@sportsdataverse/sdvplot/dist"));
+  const leagueFile = /^([a-z0-9_]+)-[A-Z0-9]{8}\.js$/;
+  const leagues = files.flatMap((file) => leagueFile.exec(file)?.[1] ?? []);
+  for (const league of kept) expect(leagues.filter((name) => name === league)).toHaveLength(3);
+  expect(new Set(leagues).size).toBeGreaterThan(20);
 });
