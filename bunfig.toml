@@ -6,3 +6,9 @@ preload = ["./__tests__/setup.ts"]
 # DOM preload of `bun run test:ui`) and the Playwright specs (`bun run test:browser`).
 pathIgnorePatterns = ["**/fixtures/**", "**/ui/**", "**/browser/**"]
 coverageSkipTestFiles = true
+
+[lint]
+typeAware = true
+
+[run]
+bun = true
