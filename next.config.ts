@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
+  // Cached data lives in the Worker's memory, which is 128 MB in all.
+  cacheMaxMemorySize: 32 * 1024 * 1024,
   // NFL pages moved under /nfl. Permanent (308) redirects keep the query string.
   async redirects() {
     return [

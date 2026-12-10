@@ -123,7 +123,7 @@ export const gameProfile: GameProfile = {
     {
       player: {
         ...player,
-        headshot: "https://static.www.nfl.com/image/upload/ambiance-test-only/headshot.png",
+        headshot: "https://static.www.nfl.com/image/upload/counter-culture-test-only/headshot.png",
       },
       metrics: [metric("yards", 300), metric("tds", 0)],
     },

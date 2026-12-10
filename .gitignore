@@ -4,7 +4,7 @@
 /.convex/
 /.tooling-verification/
 /coverage/
-/ambiance-logo.png
+/counter-culture-logo.png
 .env*
 .direnv/
 *.pem

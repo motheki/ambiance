@@ -72,7 +72,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       timeout: 30000,
     });
     await page.screenshot({
-      path: `.tmp/ambiance-${colorScheme}-desktop.png`,
+      path: `.tmp/counter-culture-${colorScheme}-desktop.png`,
       fullPage: true,
     });
     await page.setViewportSize({ width: 390, height: 844 });
@@ -94,7 +94,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     expect(box!.x + box!.width).toBeLessThanOrEqual(390);
     await page.keyboard.press("Escape");
     await page.screenshot({
-      path: `.tmp/ambiance-${colorScheme}-mobile.png`,
+      path: `.tmp/counter-culture-${colorScheme}-mobile.png`,
       fullPage: true,
     });
     expect(errors).toEqual([]);

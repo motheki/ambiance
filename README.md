@@ -1,4 +1,4 @@
-# Ambiance
+# Counter Culture
 
 An NFL and college football statistics explorer built with React and Convex, served from a Cloudflare Worker by vinext.
 
@@ -16,7 +16,7 @@ bun run check        # formatting, lint, types and the offline test suites
 bun run deploy       # cf deploy, after cf auth login
 ```
 
-`cloudflare.config.ts` is the whole deployment, and no tracked file holds a setting. `CRON_SECRET` is a Worker secret (`.dev.vars` locally). The backend address, `NEXT_PUBLIC_CONVEX_URL`, is compiled in at build time: the shell's value wins, then `.env.production.local`, then `.env.local`.
+`cloudflare.config.ts` is the whole deployment, at counter-culture.cc, and no tracked file holds a setting. Cached data lives in the Worker's memory; the backend is the only store. `CRON_SECRET` is a Worker secret (`.dev.vars` locally). The backend address, `NEXT_PUBLIC_CONVEX_URL`, is compiled in at build time: the shell's value wins, then `.env.production.local`, then `.env.local`.
 
 The test suites use synthetic data and reach no deployment. `package.json` lists the single-suite scripts and the `data:*` operator commands.
 
