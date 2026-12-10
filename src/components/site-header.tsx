@@ -30,14 +30,14 @@ export function SiteHeader() {
             preload
             unoptimized
           />
-          <span className="hidden text-lg font-semibold tracking-tight min-[480px]:inline">
+          <span className="hidden text-lg font-semibold tracking-tight min-[560px]:inline">
             Counter Culture<span className="text-primary">.</span>
           </span>
         </Link>
         <Suspense fallback={<HeaderNavView pathname={null} season={null} />}>
           <HeaderNav />
         </Suspense>
-        <div className="ml-auto flex items-center">
+        <div className="header-search">
           <SearchPalette />
         </div>
       </div>
