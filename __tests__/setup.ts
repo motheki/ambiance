@@ -1,4 +1,5 @@
 import "./next-shims";
+
 /** Default tests are offline and cannot opt into live writes via inherited env. */
 for (const key of ["NFL_LIVE_TEST", "ALLOW_DATABASE_WRITES"]) {
   if (["1", "true"].includes(process.env[key] ?? "")) {

@@ -27,6 +27,13 @@ test("a browser, and a client that names nothing, are not", () => {
   expect(declaredBot(null)).toBe(false);
 });
 
+test("a handset whose brand contains the word is a browser; a crawler on one is not", () => {
+  const handset =
+    "Mozilla/5.0 (Linux; Android 13; CUBOT KINGKONG 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+  expect(declaredBot(handset)).toBe(false);
+  expect(declaredBot(`${handset} (compatible; SemrushBot/7~bl)`)).toBe(true);
+});
+
 test("a declared bot is refused and a browser passes through", async () => {
   const refused = proxy(from("curl/8.7.1"));
   expect(refused?.status).toBe(403);
