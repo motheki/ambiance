@@ -192,6 +192,19 @@ export async function getCfbGame(id: string) {
   return missingAs(requestGame(validId(id)), null);
 }
 
+async function playerGames(id: string, season: number) {
+  "use cache";
+  cacheLife(policy(season));
+  cacheTag(CFB_TAG, seasonTag(season));
+  return requireFootballResult(await read(api.cfb.playerGames, { id, season }));
+}
+const requestPlayerGames = cache(playerGames);
+/** A player's line in each completed game of their team's season; null when
+ * the season does not hold the player. */
+export async function getCfbPlayerGames(id: string, season: number) {
+  return missingAs(requestPlayerGames(validId(id), (await validSeason(season))!), null);
+}
+
 async function teams(season?: number) {
   "use cache";
   const result = requireFootballResult(await read(api.cfb.teams, seasonArg(season)));

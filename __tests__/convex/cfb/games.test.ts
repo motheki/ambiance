@@ -177,6 +177,31 @@ describe("public queries", () => {
     expect((await t.query(api.cfb.game, { id: "1009" }))!.game.home.points).toBe(31);
   });
 
+  test("a player's game log is one read and matches the game box scores", async () => {
+    const t = makeTest();
+    await publish(t);
+    const log = (await t.query(api.cfb.playerGames, { id: "101", season: 2025 }))!;
+    expect(log).toMatchObject({ season: 2025, teamId: "1" });
+    const team = (await t.query(api.cfb.team, { id: "1", season: 2025 }))!;
+    const completed = team.team.schedule.filter((game) => game.completed);
+    expect(log.entries.map((entry) => entry.game)).toEqual(completed);
+    expect(log.entries.length).toBeGreaterThan(1);
+    // Every entry equals what the game's own box score says of the player.
+    for (const entry of log.entries) {
+      const box = (await t.query(api.cfb.game, { id: entry.game.gameId }))?.box;
+      const side = box?.home.teamId === "1" ? box.home : box?.away.teamId === "1" ? box.away : null;
+      expect(entry.boxScore).toBe(side !== null);
+      expect(entry.stats).toEqual(side?.players.find((p) => p.playerId === "101")?.stats ?? null);
+    }
+    const opener = log.entries.find((entry) => entry.game.gameId === "1001")!;
+    expect(opener.stats!.passing).toMatchObject({ cmp: 20, att: 30, yds: 250 });
+    // A game without a published box score is unknown, not "did not play".
+    expect(log.entries.some((entry) => !entry.boxScore && entry.stats === null)).toBe(true);
+    expect(await t.query(api.cfb.playerGames, { id: "101", season: 1999 })).toBeNull();
+    expect(await t.query(api.cfb.playerGames, { id: "424242", season: 2025 })).toBeNull();
+    expect(await t.query(api.cfb.playerGames, { id: "nope", season: 2025 })).toBeNull();
+  });
+
   test("the teams directory groups Division I by subdivision and conference", async () => {
     const t = makeTest();
     await publish(t);
