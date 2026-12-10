@@ -14,9 +14,14 @@ for (const colorScheme of ["light", "dark"] as const) {
     await expect(position).toBeVisible({ timeout: 30000 });
     await page.keyboard.press("Tab");
     await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
-    await position.focus();
-    await page.keyboard.press("Enter");
-    await expect(page.getByRole("option", { name: "QB", exact: true })).toBeVisible();
+    // The page is readable before its scripts run; a key pressed then does nothing.
+    await expect(async () => {
+      await position.focus();
+      await page.keyboard.press("Enter");
+      await expect(page.getByRole("option", { name: "QB", exact: true })).toBeVisible({
+        timeout: 1000,
+      });
+    }).toPass();
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");
     await expect(position).toBeFocused();
@@ -135,7 +140,7 @@ test("profile intent prefetch includes content and profile sections work on mobi
   await expect(page).toHaveURL(/#roster$/);
   const game = page.locator('#games a[href^="/nfl/games/"]').first();
   await game.click();
-  await expect(page.getByRole("heading", { name: "Player box score" })).toBeVisible({
+  await expect(page.getByRole("heading", { name: "Box score" })).toBeVisible({
     timeout: 30000,
   });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

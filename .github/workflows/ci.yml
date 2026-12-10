@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   check:
-    # Lint, types and the offline suites. They read no secret and reach no
+    # Format, lint, types and the offline suites. They read no secret and reach no
     # deployment, so a pull request from a fork runs them too.
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -42,4 +42,3 @@ jobs:
         run: bun run build
         env:
           NEXT_PUBLIC_CONVEX_URL: https://synthetic-offline.invalid
-          NEXT_TELEMETRY_DISABLED: 1

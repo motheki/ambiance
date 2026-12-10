@@ -1,15 +1,7 @@
 import type { NextConfig } from "next";
 
-const buildDir = process.env.NEXT_BUILD_DIR ?? ".next";
-if (!/^\.next(?:-[a-zA-Z0-9_-]+)?$/.test(buildDir)) {
-  throw new Error("NEXT_BUILD_DIR must be .next or a dedicated .next-* directory.");
-}
 const nextConfig: NextConfig = {
-  agentRules: false,
-  // Isolate parent production builds without disturbing the running dev cache.
-  distDir: buildDir,
   cacheComponents: true,
-  partialPrefetching: true,
   // NFL pages moved under /nfl. Permanent (308) redirects keep the query string.
   async redirects() {
     return [

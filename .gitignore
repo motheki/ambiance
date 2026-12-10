@@ -23,3 +23,7 @@
 
 /devenv.local.nix
 /devenv.local.yaml
+/dist/
+.vinext/
+.cloudflare/
+.dev.vars*

@@ -14,23 +14,10 @@
     "jsx": "react-jsx",
     "types": ["bun"],
     "incremental": true,
-    "plugins": [
-      {
-        "name": "next"
-      }
-    ],
     "paths": {
       "@/*": ["./src/*"]
     }
   },
-  "include": [
-    "next-env.d.ts",
-    "**/*.ts",
-    "**/*.tsx",
-    ".next/types/**/*.ts",
-    ".next/dev/types/**/*.ts",
-    ".next-verify/types/**/*.ts",
-    ".next-verify/dev/types/**/*.ts"
-  ],
-  "exclude": ["node_modules", "data", ".tooling-verification", "coverage", ".devenv"]
+  "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts"],
+  "exclude": ["node_modules", "data", "dist", ".tooling-verification", "coverage", ".devenv"]
 }
