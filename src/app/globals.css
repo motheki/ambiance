@@ -724,6 +724,20 @@ body {
 .hero-bar:nth-child(3) .hero-bar-fill {
   background: var(--chart-4);
 }
+/* A result: the winner at full strength, the loser stepped back. */
+.hero-side {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.75rem;
+  line-height: 1.2;
+  color: var(--muted-foreground);
+}
+.hero-side[data-won] {
+  color: var(--foreground);
+  font-weight: 600;
+}
 .hero-pause {
   position: absolute;
   right: var(--stage-gutter);
