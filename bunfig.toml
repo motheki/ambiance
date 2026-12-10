@@ -9,6 +9,3 @@ coverageSkipTestFiles = true
 
 [lint]
 typeAware = true
-
-[run]
-bun = true
