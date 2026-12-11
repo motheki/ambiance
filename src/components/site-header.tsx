@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import Link from "next/link";
+import { IntentLink as Link } from "@/components/intent-link";
 import Image from "next/image";
 import { HeaderNav, HeaderNavView } from "@/components/layout/header-nav";
 import { SearchPalette } from "@/components/search/search-palette";

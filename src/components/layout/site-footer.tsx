@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { IntentLink as Link } from "@/components/intent-link";
 import { GLOBAL_LINKS, LEAGUES } from "@/components/layout/nav-config";
 
 type FooterColumn = {

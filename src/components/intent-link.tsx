@@ -3,7 +3,12 @@
 import Link from "next/link";
 import { useState, type ComponentProps } from "react";
 
-// Partial prefetching needs true to include URL-specific data, not just the shell.
+/**
+ * A link that fetches its page only once the visitor reaches for it: on hover,
+ * focus or touch. A link that prefetches as it scrolls into view costs a
+ * request to the server for every link on a page, read or not, and the server
+ * renders a page for each.
+ */
 export function IntentLink({
   onMouseEnter,
   onFocus,
@@ -14,7 +19,7 @@ export function IntentLink({
   return (
     <Link
       {...props}
-      prefetch={intent ? true : "auto"}
+      prefetch={intent}
       onMouseEnter={(event) => {
         setIntent(true);
         onMouseEnter?.(event);
