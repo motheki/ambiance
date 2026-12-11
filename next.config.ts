@@ -4,6 +4,10 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   // Cached data lives in the Worker's memory, which is 128 MB in all.
   cacheMaxMemorySize: 32 * 1024 * 1024,
+  // Seconds the browser keeps a page it has fetched. A page that reads its
+  // query string is kept for `dynamic`, which is 0 unless set: every link to
+  // such a page then fetched it again, and every page here reads `season`.
+  experimental: { staleTimes: { dynamic: 300, static: 300 } },
   // NFL pages moved under /nfl. Permanent (308) redirects keep the query string.
   async redirects() {
     return [

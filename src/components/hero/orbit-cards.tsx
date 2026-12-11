@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { IntentLink as Link } from "@/components/intent-link";
+import Link from "next/link";
 import { EntityImage } from "@/components/data/entity-image";
 import { useHeroStage } from "@/components/hero/hero-stage";
 import {
@@ -38,6 +38,10 @@ type View = {
  *
  * The ring is decoration for assistive technology: the panels below list the
  * same leaders and results and link to the same pages, and they hold still.
+ *
+ * No card prefetches its page. A seat takes a new card every few seconds for as
+ * long as the page is open, and a prefetch for each was a request to the server
+ * every few seconds from a tab nobody was looking at.
  */
 export function OrbitCards({
   leagues,
@@ -105,7 +109,13 @@ export function OrbitCards({
 
 function OrbitCard({ item }: { item: OrbitItem }) {
   return (
-    <Link href={item.href} tabIndex={-1} data-kind={item.kind} className="hero-card dotted-card">
+    <Link
+      href={item.href}
+      prefetch={false}
+      tabIndex={-1}
+      data-kind={item.kind}
+      className="hero-card dotted-card"
+    >
       {item.kind === "chart" ? (
         <>
           <CardCaption title={item.title} league={item.league} />

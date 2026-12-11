@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useId, useState, useTransition } from "react";
-import Link from "next/link";
+import { IntentLink as Link } from "@/components/intent-link";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import type { NflTeam, PlayerSearchResult } from "@/lib/nfl-types";

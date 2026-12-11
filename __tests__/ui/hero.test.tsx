@@ -76,7 +76,11 @@ test("the ring is decoration: hidden from assistive technology and out of the ta
   // Nothing is dealt while rendering: the server and the browser would shuffle differently.
   expect(names()).toEqual(Array(ORBIT_SEATS.length).fill(null));
   act(() => api().chapter("all", true));
-  for (const link of ring.querySelectorAll("a")) expect(link.getAttribute("tabindex")).toBe("-1");
+  for (const link of ring.querySelectorAll("a")) {
+    expect(link.getAttribute("tabindex")).toBe("-1");
+    // A seat is dealt a new card every few seconds: none may fetch its page unasked.
+    expect(link.getAttribute("data-prefetch")).toBe("false");
+  }
   expect(ring.querySelectorAll("a")).toHaveLength(ORBIT_SEATS.length);
 });
 

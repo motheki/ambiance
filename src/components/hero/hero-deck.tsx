@@ -37,7 +37,7 @@ async function portraits(
   );
 }
 
-/** The leaders page as the panel below links to it, so the ring adds no page to prefetch. */
+/** The leaders page as the panel below links to it. */
 const leadersHref = (league: LeagueId) =>
   leagueById(league).sections.find((section) => section.id === "leaders")?.href ??
   leagueById(league).href;
