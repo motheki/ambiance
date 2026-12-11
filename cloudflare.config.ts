@@ -1,5 +1,7 @@
 import { bindings, defineConfig, defineWorker } from "cf/config";
 
+const SAMPLED = 0.1;
+
 export default defineConfig({
   worker: defineWorker({
     name: "counter-culture",
@@ -15,7 +17,15 @@ export default defineConfig({
       runWorkerFirst: ["/*", "!/_next/static/*", "!/*/_next/static/*"],
     },
     // As set in the dashboard: a deploy stops rather than overwrite a difference.
-    observability: { enabled: true, issues: { enabled: true }, traces: { enabled: true } },
+    // One request in ten is logged and traced: every Worker on the account draws
+    // on one daily Observability allowance, and a request left out costs nothing.
+    observability: {
+      enabled: true,
+      headSamplingRate: SAMPLED,
+      issues: { enabled: true },
+      logs: { enabled: true, headSamplingRate: SAMPLED },
+      traces: { enabled: true, headSamplingRate: SAMPLED },
+    },
     env: {
       ASSETS: bindings.assets(),
       // Guards the operator routes under /api. Set on the Worker, never in a file.
