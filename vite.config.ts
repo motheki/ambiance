@@ -1,6 +1,7 @@
 import { cloudflare } from "@cloudflare/vite-plugin";
 import vinext from "vinext";
 import { defineConfig, type Plugin } from "vite-plus";
+import { slimLeagueData } from "./scripts/build/slim-league-data";
 
 /** The leagues `src/lib/football/team-colors.ts` loads. */
 const COLOR_LEAGUES = new Set(["nfl", "cfb"]);
@@ -35,6 +36,25 @@ function colorLeaguesOnly(): Plugin {
   };
 }
 
+/** A league's data file in sdvplot's package, and the league it is for. */
+const LEAGUE_DATA = /\/@sportsdataverse\/sdvplot\/dist\/([a-z0-9_]+)-[A-Z0-9]{8}\.js$/;
+
+/** The leagues that are kept carry only what chart colors are read from. */
+function slimColorLeagues(): Plugin {
+  return {
+    name: "sdvplot-slim-league-data",
+    transform: {
+      filter: { id: LEAGUE_DATA },
+      handler(code, id) {
+        const league = LEAGUE_DATA.exec(id)?.[1];
+        if (!league || !COLOR_LEAGUES.has(league)) return;
+        const slim = slimLeagueData(code);
+        return slim === null ? undefined : { code: slim, map: null };
+      },
+    },
+  };
+}
+
 /** Generated code and build output: neither formatted nor linted. */
 const generated = [
   "convex/_generated/**",
@@ -50,6 +70,7 @@ const generated = [
 export default defineConfig({
   plugins: [
     colorLeaguesOnly(),
+    slimColorLeagues(),
     // No cache adapter: cached reads live in the Worker's memory, and the
     // backend stays the only store.
     vinext(),
