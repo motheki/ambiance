@@ -4,14 +4,14 @@
   "private": false,
   "type": "module",
   "scripts": {
-    "dev": "bunx cf@latest dev",
-    "build": "bunx cf@latest build",
-    "deploy": "bunx cf@latest deploy",
-    "previews": "bunx cf@latest previews deploy",
+    "dev": "cf dev",
+    "build": "cf build",
+    "deploy": "cf deploy",
+    "previews": "cf previews deploy",
     "typegen": "vinext typegen && cf workers types",
-    "check": "bun run typegen && vp check && bun run test",
+    "check": "pnpm run typegen && vp check && pnpm run test",
     "format": "vp fmt",
-    "test": "bun run test:unit && bun run test:convex && bun run test:ui",
+    "test": "pnpm run test:unit && pnpm run test:convex && pnpm run test:ui",
     "test:unit": "bun test ./__tests__/unit ./__tests__/integration",
     "test:convex": "bun test --isolate --timeout 30000 ./__tests__/convex",
     "test:ui": "bun test --isolate --preload ./__tests__/ui/setup.ts --path-ignore-patterns '**/fixtures/**' ./__tests__/ui",
@@ -56,12 +56,13 @@
     "@testing-library/user-event": "^14.6.14",
     "@types/bun": "^1.4.5",
     "@types/jsdom": "^30.0.0",
+    "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^6.3.1",
     "@vitejs/plugin-rsc": "^0.5.41",
-    "cf": "^1.0.0",
+    "cf": "^1.1.0",
     "convex-test": "^0.0.75",
     "hyparquet-writer": "^0.18.2",
     "jsdom": "^31.0.1",
@@ -70,10 +71,15 @@
     "vite": "npm:@voidzero-dev/vite-plus-core@8.4.0",
     "vite-plus": "1.9.0"
   },
-  "overrides": {
-    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.0"
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "24.24.0",
+      "onFail": "download"
+    }
   },
   "engines": {
-    "node": ">=22.13.0"
-  }
+    "node": ">=24.22.0"
+  },
+  "packageManager": "pnpm@12.29.0"
 }

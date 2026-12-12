@@ -6,12 +6,23 @@ const read = (name: string) => readFileSync(path(name), "utf8");
 
 test("the Cloudflare CLI builds, serves and deploys the site, and nothing deploys the backend", () => {
   const { scripts } = JSON.parse(read("package.json"));
-  expect(scripts.dev).toBe("bunx cf@latest dev");
-  expect(scripts.build).toBe("bunx cf@latest build");
-  expect(scripts.deploy).toBe("bunx cf@latest deploy");
+  // The installed `cf`, at the version the lockfile holds: a release that
+  // came out overnight does not reach a deploy unreviewed.
+  expect(scripts.dev).toBe("cf dev");
+  expect(scripts.build).toBe("cf build");
+  expect(scripts.deploy).toBe("cf deploy");
   expect(Object.values<string>(scripts).filter((script) => /convex deploy/.test(script))).toEqual(
     [],
   );
+});
+
+test("pnpm installs the dependencies, from the one lockfile", () => {
+  // Cloudflare's build picks the package manager by the lockfile it finds,
+  // and the pnpm version by this field.
+  expect(JSON.parse(read("package.json")).packageManager).toMatch(/^pnpm@\d+\.\d+\.\d+$/);
+  expect(existsSync(path("pnpm-lock.yaml"))).toBe(true);
+  for (const other of ["bun.lock", "bun.lockb", "package-lock.json", "yarn.lock"])
+    expect(existsSync(path(other))).toBe(false);
 });
 
 test("one Worker config describes the deployment", () => {
