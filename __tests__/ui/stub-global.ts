@@ -1,4 +1,4 @@
-import { afterEach } from "bun:test";
+import { afterEach } from "vite-plus/test";
 
 const stubbed = new Map<string, PropertyDescriptor | undefined>();
 

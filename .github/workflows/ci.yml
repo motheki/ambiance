@@ -21,15 +21,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # The version `packageManager` names in package.json.
+      # The version `packageManager` names in package.json. pnpm installs the
+      # Node.js the scripts run on.
       - name: Set up pnpm
         uses: pnpm/action-setup@v6
-
-      # Runs the test suites only. pnpm installs the Node.js the scripts run on.
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.5
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile

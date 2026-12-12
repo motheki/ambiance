@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test } from "vite-plus/test";
 import { convexTest } from "convex-test";
 import { convexModules } from "../modules";
 import schema from "../../../convex/schema";

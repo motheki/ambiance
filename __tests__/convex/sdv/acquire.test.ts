@@ -1,4 +1,4 @@
-import { expect, spyOn, test } from "bun:test";
+import { expect, test, vi } from "vite-plus/test";
 import { fetchMock } from "../fetch-mock";
 import { parquetWriteBuffer } from "hyparquet-writer";
 import { fetchSeason, probeSources, seasonAssets } from "../../../convex/nflverse/source";
@@ -476,7 +476,7 @@ test("a summary that fails, covers one side or names other teams never fails the
   });
   const input = inProgress();
   const before = input.playerStats.length;
-  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   try {
     await overlayCurrentSeason(input, fetcher);
     expect(warn).toHaveBeenCalledTimes(1);

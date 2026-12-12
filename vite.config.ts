@@ -1,5 +1,8 @@
 import { cloudflare } from "@cloudflare/vite-plugin";
+import { fileURLToPath } from "node:url";
 import vinext from "vinext";
+// @ts-expect-error vinext ships this table without a declaration.
+import shims from "vinext/shims/public-shim-map.json";
 import { defineConfig, type Plugin } from "vite-plus";
 import { slimLeagueData } from "./scripts/build/slim-league-data";
 
@@ -67,20 +70,75 @@ const generated = [
   "coverage/**",
 ];
 
+/** The tests run outside the site's build: `vp test` sets this before it
+ * reads the config. */
+const testing = process.env.VITEST === "true";
+
+/** Tests import the site's components where no plugin maps `next/*` to the
+ * vinext modules that stand in for them. Mapped here from vinext's own table,
+ * tests run the code the site ships. */
+const testAliases = [
+  { find: /^@\//, replacement: fileURLToPath(new URL("./src/", import.meta.url)) },
+  ...Object.entries(shims as Record<string, { shim: string }>).map(([specifier, { shim }]) => ({
+    find: new RegExp(`^${specifier}$`),
+    replacement: `vinext/shims/${shim}`,
+  })),
+];
+
+/** Every suite is offline: the setup file refuses live settings and drops
+ * credentials before a test runs. */
+const offline = ["./__tests__/setup.ts"];
+
 export default defineConfig({
-  plugins: [
-    colorLeaguesOnly(),
-    slimColorLeagues(),
-    // No cache adapter: cached reads live in the Worker's memory, and the
-    // backend stays the only store.
-    vinext(),
-    cloudflare({
-      viteEnvironment: {
-        name: "rsc",
-        childEnvironments: ["ssr"],
+  plugins: testing
+    ? []
+    : [
+        colorLeaguesOnly(),
+        slimColorLeagues(),
+        // No cache adapter: cached reads live in the Worker's memory, and the
+        // backend stays the only store.
+        vinext(),
+        cloudflare({
+          viteEnvironment: {
+            name: "rsc",
+            childEnvironments: ["ssr"],
+          },
+        }),
+      ],
+  resolve: testing ? { alias: testAliases } : undefined,
+  test: {
+    // A mock keeps its calls until a test clears them, as these suites were
+    // written: an assertion that nothing was called then covers the setup too.
+    clearMocks: false,
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "unit",
+          include: ["__tests__/{unit,integration}/**/*.test.ts"],
+          setupFiles: offline,
+        },
       },
-    }),
-  ],
+      {
+        extends: true,
+        test: {
+          name: "convex",
+          include: ["__tests__/convex/**/*.test.ts"],
+          setupFiles: offline,
+          testTimeout: 30_000,
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "ui",
+          include: ["__tests__/ui/**/*.test.tsx"],
+          environment: "jsdom",
+          setupFiles: [...offline, "./__tests__/ui/setup.ts"],
+        },
+      },
+    ],
+  },
   // The Cloudflare plugin writes server source maps whenever the Worker has
   // observability on. Two RSC plugin steps edit code without a map, which
   // Rolldown reports for every environment as a map that is likely wrong.
@@ -111,7 +169,7 @@ export default defineConfig({
     },
     overrides: [
       {
-        // bun:test types `expect(...).rejects`, `mock.module` and spied methods
+        // Vitest types `expect(...).rejects`, module mocks and spied methods
         // in ways these rules misread; tests also mock an element or two bare.
         files: ["__tests__/**"],
         rules: {

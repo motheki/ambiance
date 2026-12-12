@@ -1,12 +1,12 @@
-import { afterEach, expect, mock, test } from "bun:test";
-// Process isolated: test public adapter error translation without a deployed backend.
-const query = mock<(...args: unknown[]) => Promise<unknown>>(async () => ({
+import { afterEach, expect, test, vi } from "vite-plus/test";
+// Test public adapter error translation without a deployed backend.
+const query = vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => ({
   plays: [],
   nextCursor: null,
   available: false,
 }));
-mock.module("server-only", () => ({}));
-mock.module("convex/browser", () => ({
+vi.doMock("server-only", () => ({}));
+vi.doMock("convex/browser", () => ({
   ConvexHttpClient: class {
     query = query;
   },

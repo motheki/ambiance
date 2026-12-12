@@ -1,4 +1,4 @@
-import { expect } from "bun:test";
+import { expect } from "vite-plus/test";
 
 type Step = { ref: string; action: string; args?: unknown[] };
 type StepResult = { ok: boolean; error?: { message: string } };

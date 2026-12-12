@@ -1,4 +1,4 @@
 /** Lazily loaded charts render nothing. Import before any component. */
-import { mock } from "bun:test";
+import { vi } from "vite-plus/test";
 
-mock.module("next/dynamic", () => ({ default: () => () => null }));
+vi.doMock("next/dynamic", () => ({ default: () => () => null }));

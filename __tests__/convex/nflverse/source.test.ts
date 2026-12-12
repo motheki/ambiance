@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test } from "vite-plus/test";
 import { fetchMock } from "../fetch-mock";
 import { parquetWriteBuffer } from "hyparquet-writer";
 import {

@@ -1,4 +1,4 @@
-import { expect, test, vi } from "bun:test";
+import { expect, test, vi } from "vite-plus/test";
 import { convexTest } from "convex-test";
 import { convexModules } from "./modules";
 import type { RegisteredQuery } from "convex/server";

@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test } from "vite-plus/test";
 import { parseNflQuestion } from "../../src/lib/nfl-question-parser";
 import { QUESTION_METRICS } from "../../src/lib/nfl-question-catalog";
 

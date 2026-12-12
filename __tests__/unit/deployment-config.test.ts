@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test } from "vite-plus/test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 
 const path = (name: string) => new URL(`../../${name}`, import.meta.url);
@@ -77,7 +77,7 @@ test("the Worker carries team data for the leagues the charts color, and no othe
   // A league the charts ask for and the build leaves out would lose its colors
   // without an error: the caller falls back to neutral ones.
   expect(kept).toEqual(drawn);
-  expect(config).toMatch(/plugins: \[\s*colorLeaguesOnly\(\)/);
+  expect(config).toMatch(/\[\s*colorLeaguesOnly\(\),/);
 
   // The build tells a league's files by their names. Were the package to name
   // them another way, every league would be uploaded again.

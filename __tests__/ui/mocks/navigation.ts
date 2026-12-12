@@ -1,12 +1,12 @@
-/** Import before any component: Bun applies a module mock only to modules
+/** Import before any component: a module mock applies only to modules
  * evaluated after it is registered. A test that does not read `push` must use
  * a bare `import "./mocks/navigation"`, since an import whose names are all
  * unused is dropped as type-only. */
-import { afterEach, mock } from "bun:test";
+import { afterEach, vi } from "vite-plus/test";
 import { useLayoutEffect, useState, type ReactNode } from "react";
 
-export const push = mock();
-mock.module("next/navigation", () => ({ useRouter: () => ({ push }) }));
+export const push = vi.fn();
+vi.doMock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 afterEach(() => void push.mockReset());
 
 /** A page under the mocked router: rendered from the address's query, and

@@ -1,5 +1,5 @@
 // SYNTHETIC DATA ONLY. Every team, game and label here is made up.
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vite-plus/test";
 import {
   bracketWinner,
   buildBracket,

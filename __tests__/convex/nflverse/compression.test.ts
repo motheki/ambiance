@@ -1,10 +1,10 @@
 import { spawnSync } from "node:child_process";
-import { expect, test } from "bun:test";
+import { expect, test } from "vite-plus/test";
 
 // Fresh-process measurement, public NFLverse GETs only when explicitly enabled.
 // No Convex clients, deployment, database writes or credentials. Compare the SAME
 // logical facts with reconstructed one-player-per-doc routing vs production v3.
-// Reproduce: NFLVERSE_LIVE_COMPRESSION=1 bun test __tests__/convex/nflverse/compression.test.ts
+// Reproduce: NFLVERSE_LIVE_COMPRESSION=1 pnpm exec vp test __tests__/convex/nflverse/compression.test.ts
 const measurement = String.raw`
 import assert from 'node:assert/strict';
 import { fetchSeason } from './convex/nflverse/source.ts';

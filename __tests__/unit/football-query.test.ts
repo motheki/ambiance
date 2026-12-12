@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test } from "vite-plus/test";
 import { normalizePlayerSearch } from "../../src/lib/football/queries";
 
 test("shared search validation normalizes literal text and bounds pagination", () => {

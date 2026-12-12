@@ -1,11 +1,9 @@
-/** Bun has no `import.meta.glob`. This builds the lazy module map that
- * convex-test expects from the files of convex/, keyed from the project root. */
-import { Glob } from "bun";
-import { fileURLToPath } from "node:url";
-
-const root = fileURLToPath(new URL("../../convex/", import.meta.url));
-const paths = [...new Glob("**/*.ts").scanSync({ cwd: root })]
-  .concat([...new Glob("_generated/*.js").scanSync({ cwd: root })])
+/** The lazy module map that convex-test expects, from the files of convex/
+ * and keyed from the project root. */
+const found = import.meta.glob(["../../convex/**/*.ts", "../../convex/_generated/*.js"]);
+const prefix = "../../convex/";
+const paths = Object.keys(found)
+  .map((key) => key.slice(prefix.length))
   .sort();
 
 /** Every backend module, less the convex/-relative paths in `except`. */
@@ -13,7 +11,7 @@ export function convexModules(except: string[] = []): Record<string, () => Promi
   return Object.fromEntries(
     paths
       .filter((path) => !except.includes(path))
-      .map((path) => [`/convex/${path}`, () => import(`${root}${path}`)]),
+      .map((path) => [`/convex/${path}`, found[prefix + path]]),
   );
 }
 

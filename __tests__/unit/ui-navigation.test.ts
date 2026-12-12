@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vite-plus/test";
 import { existsSync } from "node:fs";
 import nextConfig from "../../next.config";
 import {

@@ -3,7 +3,7 @@ import "./mocks/navigation";
 import "./mocks/link";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, test, vi } from "bun:test";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 import { SearchPalette } from "../../src/components/search/search-palette";
 import { SectionBar } from "../../src/components/layout/section-bar";
 

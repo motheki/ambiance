@@ -1,5 +1,5 @@
-import { expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { expect, test } from "vite-plus/test";
+import { existsSync, globSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -25,10 +25,7 @@ test("retired draft components stay removed, and no production module imports te
   expect(existsSync(`${root}src/app/ui-fixture`)).toBe(false);
   const obsolete = new Set(retired.map((file) => file.replace(/\.tsx?$/, "")));
   const violations: string[] = [];
-  for (const path of new Bun.Glob("src/**/*.{ts,tsx}").scanSync({
-    cwd: root,
-    onlyFiles: true,
-  })) {
+  for (const path of globSync("src/**/*.{ts,tsx}", { cwd: root })) {
     for (const [, , target] of readFileSync(root + path, "utf8").matchAll(specifier)) {
       if (
         target.includes("__tests__") ||

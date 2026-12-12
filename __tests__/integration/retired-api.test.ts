@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test } from "vite-plus/test";
 import * as board from "../../src/app/api/board/route";
 import * as draft from "../../src/app/api/draft/route";
 

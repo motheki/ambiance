@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { convexTest } from "convex-test";
 import { convexModules } from "../modules";
 import { fetchMock } from "../fetch-mock";

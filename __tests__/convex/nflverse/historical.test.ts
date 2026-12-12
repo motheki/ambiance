@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vite-plus/test";
 import { parquetWriteBuffer } from "hyparquet-writer";
 import { buildSeason, type SeasonInput, type SourceRow } from "../../../convex/nflverse/model";
 import { weeklyMetrics } from "../../../convex/nflverse/model_metrics";

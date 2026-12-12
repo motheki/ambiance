@@ -2,8 +2,8 @@
  * `crypto.subtle` elsewhere. A module that needs a digest it cannot compute
  * synchronously takes it from the acquisition layer, which can; it does not
  * carry its own SHA implementation. */
-import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { expect, test } from "vite-plus/test";
+import { globSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -13,10 +13,7 @@ const handWritten =
 
 test("no module implements its own SHA", () => {
   const found: string[] = [];
-  for (const path of new Bun.Glob("{convex,src,scripts}/**/*.{ts,tsx}").scanSync({
-    cwd: root,
-    onlyFiles: true,
-  })) {
+  for (const path of globSync("{convex,src,scripts}/**/*.{ts,tsx}", { cwd: root })) {
     if (/sha_?(?:1|224|256|384|512)/i.test(path.split("/").at(-1)!)) found.push(path);
     readFileSync(root + path, "utf8")
       .split("\n")

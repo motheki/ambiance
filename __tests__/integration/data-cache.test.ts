@@ -1,8 +1,8 @@
-import { beforeEach, expect, mock, test } from "bun:test";
-// Process isolated: the data cache is replaced by a map that never expires.
+import { beforeEach, expect, test, vi } from "vite-plus/test";
+// The data cache is replaced by a map that never expires.
 type Read = (...args: unknown[]) => Promise<unknown>;
 const entries = new Map<string, { value: unknown; revalidate: number; tags: string[] }>();
-mock.module("next/cache", () => ({
+vi.doMock("next/cache", () => ({
   unstable_cache:
     (read: Read, keys: string[], options: { revalidate: number; tags: string[] }): Read =>
     async (...args) => {
@@ -19,7 +19,7 @@ const entry = (...keys: unknown[]) => entries.get(JSON.stringify(keys));
 beforeEach(() => entries.clear());
 
 test("a read is stored under its name and arguments, with that call's lifetime and tags", async () => {
-  const read = mock(async (id: string, season?: number) => ({ id, season }));
+  const read = vi.fn(async (id: string, season?: number) => ({ id, season }));
   const team = cached(
     "team",
     (_id: string, season?: number) => ({
@@ -38,7 +38,7 @@ test("a read is stored under its name and arguments, with that call's lifetime a
 
 const lives = { settled: { revalidate: 86400 }, open: { revalidate: 300 } };
 test("a result that is not settled is read once and kept for the short lifetime", async () => {
-  const read = mock(async (id: string) => ({ id, final: false }));
+  const read = vi.fn(async (id: string) => ({ id, final: false }));
   const game = cachedBySettled(
     "game",
     (id) => [`game:${id}`],
@@ -62,7 +62,7 @@ test("a result that is not settled is read once and kept for the short lifetime"
 });
 
 test("a settled result is kept for the long lifetime alone", async () => {
-  const read = mock(async (id: string) => ({ id, final: true }));
+  const read = vi.fn(async (id: string) => ({ id, final: true }));
   const game = cachedBySettled(
     "game",
     (id) => [`game:${id}`],
@@ -97,7 +97,7 @@ test("lifetimes may depend on the call's arguments", async () => {
 });
 
 test("a read that throws stores nothing", async () => {
-  const read = mock(async (_id: string): Promise<{ final: boolean }> => {
+  const read = vi.fn(async (_id: string): Promise<{ final: boolean }> => {
     throw new Error("missing");
   });
   const game = cachedBySettled(

@@ -1,7 +1,8 @@
 /** The README is the only prose the repository keeps, and prose goes stale
  * without failing anything. Whatever it points at must exist, and it stays
  * short: a rule that a test, a type or a lint can hold belongs there instead. */
-import { expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { expect, test } from "vite-plus/test";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -12,13 +13,11 @@ const spans = [...readme.matchAll(/`([^`\n]+)`/g)].map((match) => match[1]);
 const MAX_BYTES = 1500;
 
 test("the README is the only Markdown file, and stays short", () => {
-  const listed = Bun.spawnSync(["git", "ls-files", "-z", "*.md", "*.mdc", "*.mdx"], {
+  const listed = spawnSync("git", ["ls-files", "-z", "*.md", "*.mdc", "*.mdx"], {
     cwd: root,
-    stdout: "pipe",
+    encoding: "utf8",
   });
-  expect(new TextDecoder().decode(listed.stdout).split("\0").filter(Boolean)).toEqual([
-    "README.md",
-  ]);
+  expect(listed.stdout.split("\0").filter(Boolean)).toEqual(["README.md"]);
   // Over the limit: turn the newest rule into a check, then delete its sentence.
   expect(Buffer.byteLength(readme)).toBeLessThanOrEqual(MAX_BYTES);
 });

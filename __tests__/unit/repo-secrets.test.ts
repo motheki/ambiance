@@ -1,17 +1,15 @@
 /** The repository is public. Nothing tracked may name a real deployment, a
  * hosting account or a local machine, and nothing sent to browsers may read the
  * backend's address. Real values live in the host's environment settings. */
-import { expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { expect, test } from "vite-plus/test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
-const listed = Bun.spawnSync(["git", "ls-files", "-z"], {
-  cwd: root,
-  stdout: "pipe",
-});
+const listed = spawnSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8" });
 // Only tracked files are read, so an ignored local environment file is never opened.
-const tracked = new TextDecoder().decode(listed.stdout).split("\0").filter(Boolean);
+const tracked = listed.stdout.split("\0").filter(Boolean);
 // A lockfile holds package names and checksums, and nothing anyone wrote.
 const text = tracked.filter(
   (path) =>
@@ -67,7 +65,7 @@ const rules: Rule[] = [
 ];
 
 test("git is available and lists the repository", () => {
-  expect(listed.exitCode).toBe(0);
+  expect(listed.status).toBe(0);
   expect(tracked).toContain("package.json");
 });
 

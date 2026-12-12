@@ -1,5 +1,5 @@
 import { contentHash, type Content } from "../../convex/compact";
-import { expect, test, vi } from "bun:test";
+import { expect, test, vi } from "vite-plus/test";
 import { Snapshot, ReadBudget, readMany, type ActiveSeason } from "../../convex/read";
 import type { QueryCtx } from "../../convex/_generated/server";
 

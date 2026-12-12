@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test, vi, setSystemTime } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { convexTest } from "convex-test";
 import { convexModules } from "../modules";
 import schema from "../../../convex/schema";
@@ -69,7 +69,7 @@ const scheduled = async (t: Test) =>
 
 beforeEach(() => {
   vi.useFakeTimers();
-  setSystemTime(NOW);
+  vi.setSystemTime(NOW);
 });
 afterEach(() => vi.useRealTimers());
 
@@ -152,7 +152,7 @@ describe("insights read path", () => {
     const doc = await t.run((ctx) => ctx.db.query("gameInsights").unique());
     expect(doc?.refreshRequestedAt).toBeGreaterThanOrEqual(NOW);
 
-    setSystemTime(NOW + REFRESH_PENDING_MS + 1);
+    vi.setSystemTime(NOW + REFRESH_PENDING_MS + 1);
     await t.mutation(api.insights.read.refresh, GAME);
     jobs = await scheduled(t);
     expect(jobs).toHaveLength(2);

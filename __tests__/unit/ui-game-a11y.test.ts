@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test } from "vite-plus/test";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { EntityAvatar } from "../../src/components/nfl-shared";

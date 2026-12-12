@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test } from "vite-plus/test";
 import { readdirSync, readFileSync } from "node:fs";
 import { KEPT_ID_SYSTEMS, slimLeagueData } from "../../scripts/build/slim-league-data";
 
