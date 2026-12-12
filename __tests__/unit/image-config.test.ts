@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vite-plus/test";
 import nextConfig from "../../next.config";
 import { allowedImage } from "../../convex/search/model";
 import { EntityAvatar } from "../../src/components/nfl-shared";

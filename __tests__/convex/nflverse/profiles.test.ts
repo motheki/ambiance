@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test, vi, setSystemTime } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { convexTest } from "convex-test";
 import { convexModules } from "../modules";
 import schema from "../../../convex/schema";
@@ -70,7 +70,7 @@ async function answers(t: Test) {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  setSystemTime(new Date("2026-11-20T12:00:00Z"));
+  vi.setSystemTime(new Date("2026-11-20T12:00:00Z"));
 });
 afterEach(() => vi.useRealTimers());
 

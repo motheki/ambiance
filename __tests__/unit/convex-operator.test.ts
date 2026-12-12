@@ -1,4 +1,4 @@
-import { expect, mock, test } from "bun:test";
+import { expect, test, vi } from "vite-plus/test";
 import { defaultRetention, retainPlays } from "../../convex/compact";
 import {
   HELP,
@@ -49,21 +49,23 @@ function harness(overrides: Partial<OperatorSession> = {}) {
     deployment,
     type: "dev",
     url: `https://${deployment}.convex.cloud`,
-    refresh: mock(async (args) => {
+    refresh: vi.fn(async (args) => {
       events.push(`${args.dryRun ? "plan" : "write"}:${args.season}`);
       return result(args);
     }),
-    status: mock(async (season) => {
+    status: vi.fn(async (season) => {
       events.push(`status:${season}`);
       return { root: "root", globalBytes: 42, latest: null };
     }),
     ...overrides,
   };
   const deps = {
-    connect: mock(async () => session),
+    connect: vi.fn(async () => session),
     now: () => now,
-    emit: mock<(value: unknown) => void>(() => {}),
-    saveProgress: mock<(path: string, progress: OperatorProgress) => Promise<void>>(async () => {}),
+    emit: vi.fn<(value: unknown) => void>(() => {}),
+    saveProgress: vi.fn<(path: string, progress: OperatorProgress) => Promise<void>>(
+      async () => {},
+    ),
   };
   return { session, deps, events };
 }
@@ -196,10 +198,10 @@ test("dry run passes dryRun:true once; confirmations alone cannot turn it into a
 
 test("writes pass dryRun:false once without preplan, budget, admission, ledger or telemetry", async () => {
   const h = harness();
-  const readUsage = mock(async () => {
+  const readUsage = vi.fn(async () => {
     throw new Error("telemetry unavailable");
   });
-  const readLedger = mock(async () => {
+  const readLedger = vi.fn(async () => {
     throw new Error("legacy ledger unavailable");
   });
   Object.assign(h.session, { readUsage, readLedger });
@@ -271,7 +273,7 @@ test("authorization errors are sanitized and never retried", async () => {
 test("status is read-only and allowlists latest fields without cursorSecret or raw errors", async () => {
   const h = harness({
     type: "prod",
-    status: mock(async () => ({
+    status: vi.fn(async () => ({
       active: "generation",
       root: "root",
       fingerprint: "fingerprint",
@@ -327,11 +329,11 @@ test.each(["dry-run", "status", "write"] as const)(
       inFlight--;
     };
     const h = harness({
-      refresh: mock(async (args) => {
+      refresh: vi.fn(async (args) => {
         await step(args.season);
         return result(args);
       }),
-      status: mock(async (season) => {
+      status: vi.fn(async (season) => {
         await step(season);
         return { latest: null };
       }),
@@ -358,7 +360,7 @@ test("resume rechecks every season through backend checkpoint fastpath, never a 
   const published = new Set<number>();
   const downloaded: number[] = [];
   let fail = true;
-  const refresh = mock<OperatorSession["refresh"]>(async (args) => {
+  const refresh = vi.fn<OperatorSession["refresh"]>(async (args) => {
     expect(args.dryRun).toBe(false);
     if (published.has(args.season)) {
       const old = result(args);
@@ -406,11 +408,11 @@ test.each(["dry-run", "status", "write"] as const)(
       if (season === 1920 || season === 1922) throw new Error("Bearer synthetic-secret");
     };
     const h = harness({
-      refresh: mock(async (args) => {
+      refresh: vi.fn(async (args) => {
         step(args.season);
         return result(args);
       }),
-      status: mock(async (season) => {
+      status: vi.fn(async (season) => {
         step(season);
         return { latest: null };
       }),
@@ -454,7 +456,7 @@ test.each(["dry-run", "status", "write"] as const)(
 
 test("default failure stops without retry and reports unattempted seasons, never complete", async () => {
   const h = harness({
-    refresh: mock(async () => {
+    refresh: vi.fn(async () => {
       throw new Error("synthetic-secret");
     }),
   });
@@ -486,7 +488,7 @@ test.each([
   { estimate: {} },
 ])("wrong or incomplete write result cannot claim success: %j", async (change) => {
   const h = harness({
-    refresh: mock(async (args) => ({ ...result(args), ...change }) as RefreshResult),
+    refresh: vi.fn(async (args) => ({ ...result(args), ...change }) as RefreshResult),
   });
   await expect(runOperator(options(...writeFlags), h.deps)).rejects.toThrow("SEASONS_FAILED");
   expect(h.deps.emit).toHaveBeenCalledWith({
@@ -498,7 +500,7 @@ test.each([
 
 test("dry run does not accept a published result", async () => {
   const h = harness({
-    refresh: mock(async (args) => result(args, { outcome: "published" })),
+    refresh: vi.fn(async (args) => result(args, { outcome: "published" })),
   });
   await expect(runOperator(options(), h.deps)).rejects.toThrow("SEASONS_FAILED");
 });
@@ -506,7 +508,7 @@ test("dry run does not accept a published result", async () => {
 test("upstream-unchanged noop is success in both dry-run and write modes", async () => {
   for (const flags of [[], writeFlags]) {
     const h = harness({
-      refresh: mock(async (args) =>
+      refresh: vi.fn(async (args) =>
         result(args, {
           outcome: "noop",
           generation: "existing" as RefreshResult["generation"],
@@ -520,7 +522,7 @@ test("upstream-unchanged noop is success in both dry-run and write modes", async
 
 test("progress is opt-in, data-only, persisted before/after work, with a truthful final state", async () => {
   const h = harness({
-    refresh: mock(async (args) => ({
+    refresh: vi.fn(async (args) => ({
       ...result(args),
       cursorSecret: "synthetic-secret",
       extra: { token: "synthetic-secret" },
@@ -599,7 +601,7 @@ test("entry point help and removed flags require neither auth nor remote access"
 
 test("entry point propagates partial failure instead of silently succeeding", async () => {
   const h = harness({
-    refresh: mock(async () => {
+    refresh: vi.fn(async () => {
       throw new Error("synthetic-secret");
     }),
   });

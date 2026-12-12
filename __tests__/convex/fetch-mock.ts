@@ -1,7 +1,6 @@
-import { mock } from "bun:test";
+import { vi } from "vite-plus/test";
 
 type Fetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
-/** A `fetch` mock accepted wherever `typeof fetch` is expected: Bun's `fetch`
- * type also carries `preconnect`, which a bare mock lacks. */
-export const fetchMock = () => Object.assign(mock<Fetch>(), { preconnect: () => {} });
+/** A `fetch` mock, typed by the two arguments the backend passes. */
+export const fetchMock = () => vi.fn<Fetch>();

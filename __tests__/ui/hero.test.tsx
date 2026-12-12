@@ -1,6 +1,6 @@
 import "./mocks/link";
 import { act, render } from "@testing-library/react";
-import { expect, test } from "bun:test";
+import { expect, test } from "vite-plus/test";
 import type { OrbitCards as OrbitCardsApi } from "../../src/components/hero/engine";
 import type { OrbitItem } from "../../src/components/hero/deck";
 import { StageContext } from "../../src/components/hero/hero-stage";

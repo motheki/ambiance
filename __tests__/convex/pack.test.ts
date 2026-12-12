@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test } from "vite-plus/test";
 import { packJson, unpackJson } from "../../convex/pack";
 
 test("a packed value reads back exactly, in a fraction of its size", () => {

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test, vi, setSystemTime } from "bun:test";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { fetchMock } from "../fetch-mock";
 import { convexTest } from "convex-test";
 import { convexModules } from "../modules";
@@ -195,7 +195,7 @@ async function guardedBeginArgs(
 }
 beforeEach(() => {
   vi.useFakeTimers();
-  setSystemTime(now);
+  vi.setSystemTime(now);
   process.env.CONVEX_CLOUD_URL = url;
   process.env.NFLVERSE_USAGE_DEPLOY_KEY = "";
 });

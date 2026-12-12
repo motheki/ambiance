@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { expect, test } from "bun:test";
+import { expect, test } from "vite-plus/test";
 
 for (const path of [
   "./convex/read.ts",
@@ -9,7 +9,7 @@ for (const path of [
 ]) {
   test(`content validators initialize with ${path} imported first`, () => {
     const child = spawnSync(
-      "node",
+      process.execPath,
       [
         "--import",
         "tsx",

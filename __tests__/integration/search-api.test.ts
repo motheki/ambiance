@@ -1,7 +1,7 @@
-import { beforeEach, expect, mock, test } from "bun:test";
+import { beforeEach, expect, test, vi } from "vite-plus/test";
 
-// Process-isolated: the real route and server adapter, stubbing only Convex and the cache.
-const suggest = mock<(input: unknown) => Promise<unknown>>(async () => [
+// The real route and server adapter, stubbing only Convex and the cache.
+const suggest = vi.fn<(input: unknown) => Promise<unknown>>(async () => [
   {
     league: "nfl",
     kind: "player",
@@ -14,7 +14,7 @@ const suggest = mock<(input: unknown) => Promise<unknown>>(async () => [
 ]);
 // Stands in for the data cache: runs the read, and records an entry only for a
 // read that returned, as the cache stores nothing for one that throws.
-const stored = mock<(keys: string[], options: unknown) => void>(() => {});
+const stored = vi.fn<(keys: string[], options: unknown) => void>(() => {});
 type Read = (...args: unknown[]) => Promise<unknown>;
 const unstable_cache =
   (read: Read, keys: string[], options: unknown): Read =>
@@ -23,11 +23,11 @@ const unstable_cache =
     stored(keys, options);
     return result;
   };
-mock.module("server-only", () => ({}));
-mock.module("next/cache", () => ({ unstable_cache, revalidateTag: mock() }));
-mock.module("../../src/lib/convex-store", () => ({
+vi.doMock("server-only", () => ({}));
+vi.doMock("next/cache", () => ({ unstable_cache, revalidateTag: vi.fn() }));
+vi.doMock("../../src/lib/convex-store", () => ({
   createConvexNflStore: () => ({}),
-  answerConvexQuestion: mock(),
+  answerConvexQuestion: vi.fn(),
   suggestConvex: suggest,
 }));
 const { GET } = await import("../../src/app/api/search/suggest/route");

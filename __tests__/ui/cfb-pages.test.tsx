@@ -3,7 +3,7 @@ import "./mocks/dynamic";
 import { run } from "./agent-steps";
 import { render, screen, within } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
-import { afterEach, expect, test, vi } from "bun:test";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 import { CfbLanding } from "../../src/components/cfb-landing";
 import { CfbLeadersPage, leaderGroups } from "../../src/components/cfb-leaders";
 import { CfbPlayerProfile, spiderAxes } from "../../src/components/cfb-player-profile";

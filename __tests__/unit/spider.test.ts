@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vite-plus/test";
 import { percentileRank } from "../../src/lib/football/percentiles";
 import {
   MIN_SPIDER_PEERS,

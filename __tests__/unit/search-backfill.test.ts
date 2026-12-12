@@ -1,4 +1,4 @@
-import { expect, mock, test } from "bun:test";
+import { expect, test, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import {
   HELP,
@@ -32,19 +32,19 @@ function harness(type = "dev", sync?: SearchOperatorSession["sync"]) {
     deployment,
     url,
     type,
-    seasons: mock(async (league) => (league === "nfl" ? [2026, 2025] : [2025])),
-    sync: mock(
+    seasons: vi.fn(async (league) => (league === "nfl" ? [2026, 2025] : [2025])),
+    sync: vi.fn(
       sync ??
         (async ({ league, season, dryRun }) =>
           result(league, season, dryRun ? "planned" : "synced")),
     ),
-    status: mock(async () => ({
+    status: vi.fn(async () => ({
       generation: "g",
       shards: 64,
       members: 2100,
       secret: "x",
     })),
-    build: mock(async ({ season, dryRun }) => ({
+    build: vi.fn(async ({ season, dryRun }) => ({
       season,
       outcome: dryRun ? ("planned" as const) : ("built" as const),
       generation: "generation-id",
@@ -52,7 +52,7 @@ function harness(type = "dev", sync?: SearchOperatorSession["sync"]) {
       peers: 9,
       ms: 900,
     })),
-    profiles: mock(async ({ season, dryRun }) => ({
+    profiles: vi.fn(async ({ season, dryRun }) => ({
       season,
       outcome: dryRun
         ? ("planned" as const)
@@ -67,7 +67,7 @@ function harness(type = "dev", sync?: SearchOperatorSession["sync"]) {
     })),
   };
   const emitted: unknown[] = [];
-  const connect = mock(async () => session);
+  const connect = vi.fn(async () => session);
   let clock = 0;
   return {
     session,
@@ -121,7 +121,7 @@ test("arguments need an explicit deployment; writes need a matching confirmation
 test("the default dry run plans every published season of both leagues", async () => {
   const { deps, session, emitted } = harness();
   const summary = await main(base, deps);
-  expect((session.sync as ReturnType<typeof mock>).mock.calls).toEqual([
+  expect((session.sync as ReturnType<typeof vi.fn>).mock.calls).toEqual([
     [{ league: "nfl", season: 2026, dryRun: true }],
     [{ league: "nfl", season: 2025, dryRun: true }],
     [{ league: "college", season: 2025, dryRun: true }],
@@ -147,7 +147,7 @@ test("production writes need the second confirmation; ranges narrow seasons", as
     [...write, "--confirm-production-write", deployment, "--league", "nfl", "--to", "2025"],
     confirmed.deps,
   );
-  expect((confirmed.session.sync as ReturnType<typeof mock>).mock.calls).toEqual([
+  expect((confirmed.session.sync as ReturnType<typeof vi.fn>).mock.calls).toEqual([
     [{ league: "nfl", season: 2025, dryRun: false }],
   ]);
 });
@@ -217,7 +217,7 @@ test("the session calls the internal search functions", async () => {
 test("the stats view builds NFL leaderboards per published season", async () => {
   const { deps, session, emitted } = harness();
   await main([...write, "--view", "stats"], deps);
-  expect((session.build as ReturnType<typeof mock>).mock.calls).toEqual([
+  expect((session.build as ReturnType<typeof vi.fn>).mock.calls).toEqual([
     [{ season: 2026, dryRun: false }],
     [{ season: 2025, dryRun: false }],
   ]);
@@ -239,7 +239,7 @@ test("the stats view builds NFL leaderboards per published season", async () => 
 test("the profiles view builds NFL profile rows per published season", async () => {
   const { deps, session, emitted } = harness();
   const summary = await main([...write, "--view", "profiles"], deps);
-  expect((session.profiles as ReturnType<typeof mock>).mock.calls).toEqual([
+  expect((session.profiles as ReturnType<typeof vi.fn>).mock.calls).toEqual([
     [{ season: 2026, dryRun: false }],
     [{ season: 2025, dryRun: false }],
   ]);
@@ -265,7 +265,7 @@ test("the profiles view builds NFL profile rows per published season", async () 
 
 test("a profile build that lost its snapshot fails the season", async () => {
   const { deps, session, emitted } = harness();
-  (session.profiles as ReturnType<typeof mock>).mockImplementation(async ({ season }) => ({
+  (session.profiles as ReturnType<typeof vi.fn>).mockImplementation(async ({ season }) => ({
     season,
     outcome: "stale",
     generation: "generation-id",

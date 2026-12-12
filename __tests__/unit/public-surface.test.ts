@@ -1,8 +1,8 @@
 /** Pages, components and API routes credit a publisher by name and say nothing
  * of how its data is collected or where it is kept. Acquisition and storage
  * belong in `src/lib` and `convex/`, which no browser receives as text. */
-import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { expect, test } from "vite-plus/test";
+import { globSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -15,10 +15,7 @@ const internals: [name: string, pattern: RegExp][] = [
 
 test("user-facing modules never name the backend or how data is acquired", () => {
   const found: string[] = [];
-  for (const path of new Bun.Glob("src/{app,components}/**/*.{ts,tsx}").scanSync({
-    cwd: root,
-    onlyFiles: true,
-  })) {
+  for (const path of globSync("src/{app,components}/**/*.{ts,tsx}", { cwd: root })) {
     readFileSync(root + path, "utf8")
       .split("\n")
       .forEach((line, index) => {

@@ -1,4 +1,4 @@
-import { expect, mock, test } from "bun:test";
+import { expect, test, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import {
   HELP,
@@ -32,10 +32,10 @@ function harness(type = "dev", refresh?: CfbOperatorSession["refresh"]) {
     deployment,
     url,
     type,
-    refresh: mock(
+    refresh: vi.fn(
       refresh ?? (async ({ season, dryRun }) => result(season, dryRun ? "planned" : "published")),
     ),
-    status: mock(async () => ({
+    status: vi.fn(async () => ({
       season: 2025,
       checkedAt: now,
       active: {
@@ -49,7 +49,7 @@ function harness(type = "dev", refresh?: CfbOperatorSession["refresh"]) {
     })),
   };
   const emitted: unknown[] = [];
-  const connect = mock(async () => session);
+  const connect = vi.fn(async () => session);
   const deps = {
     now: () => now,
     emit: (value: unknown) => void emitted.push(value),
@@ -97,7 +97,7 @@ test("arguments require an explicit deployment and a supported season range", ()
 test("the default mode is a dry run that plans every season in order", async () => {
   const { deps, session, emitted } = harness();
   const summary = await main(base, deps);
-  expect((session.refresh as ReturnType<typeof mock>).mock.calls).toEqual([
+  expect((session.refresh as ReturnType<typeof vi.fn>).mock.calls).toEqual([
     [{ season: 2024, dryRun: true }],
     [{ season: 2025, dryRun: true }],
   ]);
@@ -136,7 +136,7 @@ test("writes need a matching confirmation, and production a second one", async (
   const write = [...base, "--write", "--confirm-deployment", deployment];
   const dev = harness("dev");
   await main(write, dev.deps);
-  expect((dev.session.refresh as ReturnType<typeof mock>).mock.calls[0]).toEqual([
+  expect((dev.session.refresh as ReturnType<typeof vi.fn>).mock.calls[0]).toEqual([
     { season: 2024, dryRun: false },
   ]);
   const prod = harness("prod");
@@ -217,7 +217,7 @@ test("status reads each season and echoes scalar fields only", async () => {
   const { deps, session, emitted } = harness();
   await main([...base, "--status"], deps);
   expect(session.refresh).not.toHaveBeenCalled();
-  expect((session.status as ReturnType<typeof mock>).mock.calls).toEqual([[2024], [2025]]);
+  expect((session.status as ReturnType<typeof vi.fn>).mock.calls).toEqual([[2024], [2025]]);
   expect(emitted[1]).toEqual({
     season: 2024,
     status: {
@@ -235,14 +235,14 @@ test("status reads each season and echoes scalar fields only", async () => {
 
 test("the session adapter routes to the CFB refresh action and status query only", async () => {
   type Connection = Parameters<typeof createCfbSession>[0];
-  const query = mock<Connection["client"]["query"]>();
-  const action = mock<Connection["client"]["action"]>();
+  const query = vi.fn<Connection["client"]["query"]>();
+  const action = vi.fn<Connection["client"]["action"]>();
   const session = createCfbSession({
     deployment,
     url,
     type: "dev",
-    client: { query, action, setAdminAuth: mock(() => {}) },
-    readUsage: mock(async () => {
+    client: { query, action, setAdminAuth: vi.fn(() => {}) },
+    readUsage: vi.fn(async () => {
       throw new Error("not available");
     }),
   });

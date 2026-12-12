@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { expect, test } from "bun:test";
+import { expect, test } from "vite-plus/test";
 
 // Opt in: public, credential-free NFLverse GETs only. Every Convex call is mocked.
 // A fresh Node process avoids counting Vitest's heap or hiding peaks with forced GC.

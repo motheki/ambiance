@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test } from "vite-plus/test";
 import { canonical, canonicalJSON } from "../../convex/compact";
 
 test("canonical serialization caches repeated frozen scalar facts without changing hash bytes", () => {

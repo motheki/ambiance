@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test } from "vite-plus/test";
 import {
   ASK_EACH_TIME,
   EDGE_HEADER,

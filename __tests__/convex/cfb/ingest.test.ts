@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test } from "vite-plus/test";
 import { sourceRecord } from "../../../convex/sdv/client";
 import { SEASON_ASSETS, sourceOf } from "../../../convex/cfb/ingest";
 import { MODEL_VERSION } from "../../../convex/cfb/model";

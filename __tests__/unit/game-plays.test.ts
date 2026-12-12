@@ -1,4 +1,4 @@
-import { describe, expect, mock, test } from "bun:test";
+import { describe, expect, test, vi } from "vite-plus/test";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { isGamePlaysPage } from "../../src/lib/nfl-contracts";
@@ -64,7 +64,7 @@ describe("bounded game play contract", () => {
 });
 describe("on-demand loading and recovery", () => {
   test("encodes cursor, requests only one bounded page, and merges without duplicates", async () => {
-    const fetcher = mock(async () => Response.json(page));
+    const fetcher = vi.fn(async () => Response.json(page));
     const result = await loadGamePlays(
       "2025_01_KC_BUF",
       cursor,
@@ -80,7 +80,7 @@ describe("on-demand loading and recovery", () => {
     expect(mergeGamePlays([play], page, false)).toEqual([play]);
   });
   test("stale snapshot restarts once and replaces old plays instead of mixing snapshots", async () => {
-    const fetcher = mock(async () => Response.json(page));
+    const fetcher = vi.fn(async () => Response.json(page));
     fetcher.mockResolvedValueOnce(
       Response.json({ code: "INVALID_OR_STALE_PLAY_CURSOR" }, { status: 400 }),
     );
@@ -97,7 +97,7 @@ describe("on-demand loading and recovery", () => {
       Response.json({}),
       Response.json({ ...page, nextCursor: cursor }),
     ]) {
-      const fetcher = mock(async () => response);
+      const fetcher = vi.fn(async () => response);
       await expect(
         loadGamePlays("123", cursor, signal(), fetcher as unknown as typeof fetch),
       ).rejects.toThrow("More plays could not be loaded");
@@ -108,14 +108,14 @@ describe("on-demand loading and recovery", () => {
         "123",
         cursor,
         signal(),
-        mock(async () => {
+        vi.fn(async () => {
           throw new Error("private backend detail");
         }) as unknown as typeof fetch,
       ),
     ).rejects.toThrow("More plays could not be loaded");
   });
   test("failed stale recovery reports the change; retained detail can disappear safely", async () => {
-    const fetcher = mock(async () => Response.json({}, { status: 503 }));
+    const fetcher = vi.fn(async () => Response.json({}, { status: 503 }));
     fetcher.mockResolvedValueOnce(
       Response.json({ code: "INVALID_OR_STALE_PLAY_CURSOR" }, { status: 400 }),
     );

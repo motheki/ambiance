@@ -1,17 +1,17 @@
-import { expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { expect, test } from "vite-plus/test";
 import { fileURLToPath } from "node:url";
 const cwd = fileURLToPath(new URL("../../", import.meta.url));
 
 for (const key of ["NFL_LIVE_TEST", "ALLOW_DATABASE_WRITES"]) {
   test.each(["true", "1"])(`offline setup rejects inherited ${key}=%s`, (value) => {
-    const child = Bun.spawnSync([process.execPath, "--no-env-file", "run", "__tests__/setup.ts"], {
+    const child = spawnSync(process.execPath, ["__tests__/setup.ts"], {
       cwd,
-      env: { PATH: process.env.PATH, [key]: value },
-      stdout: "pipe",
-      stderr: "pipe",
+      env: { PATH: process.env.PATH, NODE_ENV: "test", [key]: value },
+      encoding: "utf8",
     });
-    expect(child.exitCode).not.toBe(0);
-    expect(new TextDecoder().decode(child.stderr)).toContain(`${key} must be disabled`);
+    expect(child.status).not.toBe(0);
+    expect(child.stderr).toContain(`${key} must be disabled`);
   });
 }
 
@@ -30,10 +30,10 @@ test("offline setup strips Convex credentials and deployment URLs while disablin
     VERCEL_OIDC_TOKEN: "synthetic-oidc-token",
     VERCEL_ENV: "development",
   };
-  const child = Bun.spawnSync(
+  const child = spawnSync(
+    process.execPath,
     [
-      process.execPath,
-      "--no-env-file",
+      "--input-type=module",
       "-e",
       `
         await import('./__tests__/setup.ts');
@@ -45,10 +45,9 @@ test("offline setup strips Convex credentials and deployment URLs while disablin
     ],
     {
       cwd,
-      env: { PATH: process.env.PATH, TEST_UNRELATED: "preserved", ...secrets },
-      stdout: "pipe",
-      stderr: "pipe",
+      env: { PATH: process.env.PATH, NODE_ENV: "test", TEST_UNRELATED: "preserved", ...secrets },
+      encoding: "utf8",
     },
   );
-  expect(child.exitCode, new TextDecoder().decode(child.stderr)).toBe(0);
+  expect(child.status, child.stderr).toBe(0);
 });

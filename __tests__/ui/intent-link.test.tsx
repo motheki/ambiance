@@ -1,6 +1,6 @@
 import "./mocks/link";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { expect, test } from "bun:test";
+import { expect, test } from "vite-plus/test";
 import { IntentLink } from "../../src/components/intent-link";
 
 for (const event of ["mouseEnter", "focus", "touchStart"] as const) {

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test, vi, setSystemTime } from "bun:test";
+import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import { convexTest } from "convex-test";
 import { convexModules } from "./modules";
 import schema from "../../convex/schema";
@@ -130,7 +130,7 @@ describe("college cadence", () => {
 describe("tick", () => {
   const run = async (now: string, policy: string | undefined, seasons = false) => {
     vi.useFakeTimers();
-    setSystemTime(at(now));
+    vi.setSystemTime(at(now));
     if (policy !== undefined) process.env.NFLVERSE_DAILY_POLICY = policy;
     const t = convexTest(schema, modules);
     if (seasons)

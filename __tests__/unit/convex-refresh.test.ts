@@ -1,4 +1,5 @@
-import { expect, mock, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { expect, test, vi } from "vite-plus/test";
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { getFunctionName } from "convex/server";
 import { createOperatorSession, main, saveProgress } from "../../scripts/convex/refresh";
@@ -21,18 +22,18 @@ const progress: OperatorProgress = {
 
 test("adapter routes one exact paid refresh action and read-only status query without exposing credentials or usage", async () => {
   type Connection = Parameters<typeof createOperatorSession>[0];
-  const query = mock<Connection["client"]["query"]>();
-  const action = mock<Connection["client"]["action"]>();
+  const query = vi.fn<Connection["client"]["query"]>();
+  const action = vi.fn<Connection["client"]["action"]>();
   query.mockResolvedValue({ latest: null });
   action.mockResolvedValue(null);
-  const readUsage = mock(async () => {
+  const readUsage = vi.fn(async () => {
     throw new Error("not available");
   });
   const target = createOperatorSession({
     deployment,
     url: `https://${deployment}.convex.cloud`,
     type: "dev",
-    client: { query, action, setAdminAuth: mock(() => {}) },
+    client: { query, action, setAdminAuth: vi.fn(() => {}) },
     readUsage,
   });
   for (const dryRun of [true, false]) {
@@ -98,7 +99,7 @@ test("progress writer rejects paths outside .tmp before opening files", async ()
 test("restart never trusts a local completion receipt to skip checkpoint-backed refresh", async () => {
   await mkdir(".tmp", { recursive: true });
   const dir = await mkdtemp(".tmp/convex-operator-test-");
-  const refresh = mock(async (args: { season: number }): Promise<RefreshResult> => ({
+  const refresh = vi.fn(async (args: { season: number }): Promise<RefreshResult> => ({
     season: args.season,
     generation: "existing" as RefreshResult["generation"],
     outcome: "noop",
@@ -122,7 +123,7 @@ test("restart never trusts a local completion receipt to skip checkpoint-backed 
     const path = `${dir}/progress.json`;
     // Even stale, corrupted or foreign receipts must not authorize skipping work.
     await writeFile(path, '{"state":"complete","credential":"synthetic-secret"');
-    const emit = mock(() => {});
+    const emit = vi.fn(() => {});
     await main(
       [
         "--deployment",
@@ -177,14 +178,12 @@ test.each([
     output: "INVALID_ARGUMENTS",
   },
 ])("CLI exits $exitCode without authentication for $args", ({ args, exitCode, output }) => {
-  const child = Bun.spawnSync(
-    [process.execPath, "--no-env-file", "run", "scripts/convex/refresh.ts", ...args],
-    {
-      env: { PATH: process.env.PATH },
-      stdout: "pipe",
-      stderr: "pipe",
-    },
+  // As the data:refresh script starts it.
+  const child = spawnSync(
+    process.execPath,
+    ["--import", "tsx", "scripts/convex/refresh.ts", ...args],
+    { env: { PATH: process.env.PATH, NODE_ENV: "test" }, encoding: "utf8" },
   );
-  expect(child.exitCode).toBe(exitCode);
-  expect(new TextDecoder().decode(exitCode ? child.stderr : child.stdout)).toContain(output);
+  expect(child.status).toBe(exitCode);
+  expect(exitCode ? child.stderr : child.stdout).toContain(output);
 });

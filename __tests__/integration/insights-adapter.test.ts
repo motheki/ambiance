@@ -1,14 +1,14 @@
-import { afterEach, expect, mock, test } from "bun:test";
-// Process isolated: the Convex client every request shares is replaced.
+import { afterEach, expect, test, vi } from "vite-plus/test";
+// The Convex client every request shares is replaced.
 const stored = { final: false, fetchedAt: 0, data: null };
 type Call = (...args: unknown[]) => Promise<unknown>;
-const query = mock<Call>(async () => ({ final: false, stored }));
-const mutation = mock<Call>(async () => null);
-const action = mock<Call>(async () => null);
-mock.module("server-only", () => ({}));
+const query = vi.fn<Call>(async () => ({ final: false, stored }));
+const mutation = vi.fn<Call>(async () => null);
+const action = vi.fn<Call>(async () => null);
+vi.doMock("server-only", () => ({}));
 // The data cache is left out: every call reads.
-mock.module("next/cache", () => ({ unstable_cache: (read: Call) => read }));
-mock.module("convex/browser", () => ({
+vi.doMock("next/cache", () => ({ unstable_cache: (read: Call) => read }));
+vi.doMock("convex/browser", () => ({
   ConvexHttpClient: class {
     query = query;
     mutation = mutation;

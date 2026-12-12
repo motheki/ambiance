@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test } from "vite-plus/test";
 import { crc32 } from "node:zlib";
 import { deflateSync } from "fflate/browser";
 import * as c from "../../convex/compact";

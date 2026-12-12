@@ -5,7 +5,7 @@ import "./mocks/dynamic";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createAgent } from "@ui-sdk/react/agent";
-import { afterEach, expect, test, vi } from "bun:test";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 import { NflExplorer } from "../../src/components/nfl-explorer";
 import { NflQuestion } from "../../src/components/nfl-question";
 import { NflTeams } from "../../src/components/nfl-teams";

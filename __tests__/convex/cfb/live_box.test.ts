@@ -1,4 +1,4 @@
-import { describe, expect, spyOn, test } from "bun:test";
+import { describe, expect, test, vi } from "vite-plus/test";
 import { fetchMock } from "../fetch-mock";
 import { cfbFixture, playerBoxRows, schedule, teamBox, toColumns } from "../../fixtures/cfb-season";
 import {
@@ -196,7 +196,7 @@ describe("filling an acquisition", () => {
     fetchMock().mockImplementation(async (input, init) => {
       const url = new URL(String(input));
       expect(url.hostname).toBe("site.api.espn.com");
-      expect(url.pathname).toEndWith("/college-football/summary");
+      expect(url.pathname).toMatch(/\/college-football\/summary$/);
       expect(init?.credentials).toBe("omit");
       return answer(url.searchParams.get("event") ?? "");
     });
@@ -231,7 +231,7 @@ describe("filling an acquisition", () => {
   });
   test("a summary that cannot be read leaves the season publishable", async () => {
     const { playerBox, teamBox: teams } = acquired();
-    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
       const live = await withSdv(
         espn(() => new Response("upstream is down", { status: 500 })),

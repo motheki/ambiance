@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test, vi, setSystemTime } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { convexTest } from "convex-test";
 import { convexModules } from "../modules";
 import schema from "../../../convex/schema";
@@ -57,7 +57,7 @@ const drain = async (t: Test) => {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  setSystemTime(new Date("2026-01-20T12:00:00Z"));
+  vi.setSystemTime(new Date("2026-01-20T12:00:00Z"));
 });
 afterEach(() => vi.useRealTimers());
 
@@ -102,7 +102,7 @@ describe("publication", () => {
     expect(first.outcome).toBe("published");
     const before = await counts(t);
     const published = (await t.query(api.cfb.overview, {}))!.retrievedAt;
-    setSystemTime(new Date("2026-01-21T12:00:00Z"));
+    vi.setSystemTime(new Date("2026-01-21T12:00:00Z"));
     const second = await publishModel(ctx(t), season(), false);
     expect(second).toMatchObject({
       outcome: "noop",
@@ -389,7 +389,7 @@ describe("source record", () => {
       generation,
     });
     const published = (await t.query(api.cfb.overview, {}))!.retrievedAt;
-    setSystemTime(new Date("2026-01-21T12:00:00Z"));
+    vi.setSystemTime(new Date("2026-01-21T12:00:00Z"));
     expect(await t.mutation(internal.cfb.store.confirm, { season: 2025, generation })).toBe(true);
     const checked = (await t.query(api.cfb.overview, {}))!.retrievedAt;
     expect(Math.abs(checked - (published + 86_400_000))).toBeLessThan(1000);

@@ -1,4 +1,4 @@
-import { expect, mock, test } from "bun:test";
+import { expect, test, vi } from "vite-plus/test";
 import { adminClient } from "../../scripts/convex/client";
 
 const deployment = "synthetic-pelican-449";
@@ -15,8 +15,8 @@ const credentials = {
 // All auth inputs are synthetic and per-test: no env changes or process-global module mocks.
 function offlineAuth(response = Response.json(credentials)) {
   return {
-    readAccessToken: mock(async () => accessToken),
-    fetch: mock<(url: string, init: RequestInit) => Promise<Response>>(async () => response),
+    readAccessToken: vi.fn(async () => accessToken),
+    fetch: vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => response),
   };
 }
 

@@ -4,7 +4,7 @@ An NFL and college football statistics explorer built with React and Convex, ser
 
 ## Development
 
-Use pnpm: it installs the Node.js `package.json` pins, `cf` and `vp` (Vite+). Tests run on Bun.
+Use pnpm: it installs the Node.js `package.json` pins, `cf` and `vp` (Vite+, which also runs the tests).
 
 ```sh
 pnpm install

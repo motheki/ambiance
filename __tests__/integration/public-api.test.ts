@@ -1,28 +1,28 @@
-import { afterEach, beforeEach, expect, mock, test } from "bun:test";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 
-// Process-isolated: exercise real server validation + routes, stub only I/O/cache boundaries.
+// Exercise real server validation + routes, stub only I/O/cache boundaries.
 const store = {
-  getDataset: mock<(season?: number) => Promise<unknown>>(async () => null),
-  getAvailableSeasons: mock(async () => [2025]),
-  searchPlayers: mock<(input: unknown) => Promise<unknown>>(async () => ({
+  getDataset: vi.fn<(season?: number) => Promise<unknown>>(async () => null),
+  getAvailableSeasons: vi.fn(async () => [2025]),
+  searchPlayers: vi.fn<(input: unknown) => Promise<unknown>>(async () => ({
     players: [],
     total: 0,
     hasMore: false,
   })),
-  getPlayerProfile: mock<(id: string, season?: number) => Promise<unknown>>(async () => null),
-  readPlayerCareer: mock<(id: string) => Promise<boolean>>(async () => false),
-  getTeamProfile: mock<(id: string, season?: number) => Promise<unknown>>(async () => null),
-  getGameProfile: mock<(id: string) => Promise<unknown>>(async () => null),
-  getGamePlays: mock<(input: unknown) => Promise<unknown>>(async () => ({
+  getPlayerProfile: vi.fn<(id: string, season?: number) => Promise<unknown>>(async () => null),
+  readPlayerCareer: vi.fn<(id: string) => Promise<boolean>>(async () => false),
+  getTeamProfile: vi.fn<(id: string, season?: number) => Promise<unknown>>(async () => null),
+  getGameProfile: vi.fn<(id: string) => Promise<unknown>>(async () => null),
+  getGamePlays: vi.fn<(input: unknown) => Promise<unknown>>(async () => ({
     plays: [],
     nextCursor: null,
     available: false,
   })),
 };
-const invalidate = mock(() => {});
+const invalidate = vi.fn(() => {});
 // Stands in for the data cache: runs the read, and records an entry only for a
 // read that returned, as the cache stores nothing for one that throws.
-const stored = mock<(keys: string[], options: unknown) => void>(() => {});
+const stored = vi.fn<(keys: string[], options: unknown) => void>(() => {});
 type Read = (...args: unknown[]) => Promise<unknown>;
 const unstable_cache =
   (read: Read, keys: string[], options: unknown): Read =>
@@ -31,7 +31,7 @@ const unstable_cache =
     stored(keys, options);
     return result;
   };
-const answer = mock<(question: string, season?: number) => Promise<unknown>>(async () => ({
+const answer = vi.fn<(question: string, season?: number) => Promise<unknown>>(async () => ({
   title: "Test",
   season: 2025,
   metric: { key: "passingYards", label: "Passing yards" },
@@ -48,9 +48,9 @@ const answer = mock<(question: string, season?: number) => Promise<unknown>>(asy
   sources: [],
   explanation: "Test",
 }));
-mock.module("server-only", () => ({}));
-mock.module("next/cache", () => ({ unstable_cache, revalidateTag: invalidate }));
-mock.module("../../src/lib/convex-store", () => ({
+vi.doMock("server-only", () => ({}));
+vi.doMock("next/cache", () => ({ unstable_cache, revalidateTag: invalidate }));
+vi.doMock("../../src/lib/convex-store", () => ({
   createConvexNflStore: () => store,
   answerConvexQuestion: answer,
 }));
